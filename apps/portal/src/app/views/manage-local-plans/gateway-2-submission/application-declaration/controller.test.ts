@@ -66,6 +66,8 @@ function createMockService() {
 				findUnique: async () => {
 					return {
 						id: 'case-1',
+						planType: 'local-plan',
+						lpas: [{ lpaName: 'Test Planning Authority' }],
 						contacts: [
 							{
 								email: 'lpa@example.com',
