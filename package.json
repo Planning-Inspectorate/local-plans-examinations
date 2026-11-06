@@ -59,6 +59,8 @@
     "@azure/identity": "^4.14.1",
     "@azure/msal-node": "^7.2.2",
     "@planning-inspectorate/core": "^1.15.1",
+    "@azure/service-bus": "^7.10.0",
+    "@planning-inspectorate/data-model": "github:Planning-Inspectorate/data-model#feat/LPBO-432-localPlans",
     "@planning-inspectorate/dynamic-forms": "^3.19.1",
     "@prisma/adapter-mssql": "^7.10.1",
     "@prisma/client": "^7.10.1",
