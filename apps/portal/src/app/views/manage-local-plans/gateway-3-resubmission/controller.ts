@@ -14,6 +14,7 @@ import { GATEWAY_3_DECISION_ID } from '@pins/local-plans-database/src/seed/stati
 import { DocumentUtil } from '@pins/local-plans-lib/util/documents.ts';
 import { sortGateway3Submissions, type Gateway3SubmissionSummary } from '#util/gateway-3-submission.ts';
 import { renderSubmissionFailurePage } from '../../static/error/submission-failure.ts';
+import { ODWServiceBusDataSender } from '@pins/local-plans-lib/odw/odw-service-bus.ts';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -516,6 +517,7 @@ export function buildPostDeclarationPage(service: PortalService): RequestHandler
 			service.logger.error({ error }, `Failed to complete resubmission for case ${planReference ?? ''}`);
 			return renderSubmissionFailurePage(res, { planReference });
 		}
+		new ODWServiceBusDataSender(service).sendUpdateMessage({ caseId: caseId }, false, false);
 
 		res.locals.submissionCompleted = true;
 		return res.redirect(`/manage-local-plans/${encodedPlanReference}/gateway-3-resubmission/submission-complete`);
