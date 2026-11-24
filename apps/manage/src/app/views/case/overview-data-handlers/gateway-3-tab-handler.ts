@@ -6,8 +6,9 @@ import { getParam } from '../controller.ts';
 import type { PrismaClient } from '@pins/local-plans-database/src/client/client.ts';
 import {
 	DOCUMENT_LABELS,
-	OPTIONAL_DOCUMENT_SETS,
-	REQUIRED_DOCUMENT_SETS
+	PROCEDURAL_DOCUMENTS_SET,
+	CONSULTATION_DOCUMENTS_SET,
+	PLAN_CONTENT_EVIDENCE_BACKGROUND_DOCUMENTS_SET
 } from '@pins/local-plans-database/src/seed/static-data/ids/document-set.ts';
 import { consumeAlertsFromSession } from '../../../util/alert.ts';
 import { buildAssessorTabLocals } from '../assessor-helper.ts';
@@ -34,7 +35,13 @@ export type Gateway3DocumentFile = {
 };
 
 export type CompiledGateway3Answers = Gateway3Answers & {
-	optionalData: {
+	proceduralData: {
+		[key: string]: string;
+	};
+	consultationData: {
+		[key: string]: string;
+	};
+	planContentData: {
 		[key: string]: string;
 	};
 	documentFiles: {
@@ -68,7 +75,11 @@ export const compileGateway3Data = async (
 			isDeleted: false,
 			isTemp: false,
 			documentSetId: {
-				in: [...Object.values(REQUIRED_DOCUMENT_SETS), ...Object.values(OPTIONAL_DOCUMENT_SETS)]
+				in: [
+					...Object.values(PROCEDURAL_DOCUMENTS_SET),
+					...Object.values(CONSULTATION_DOCUMENTS_SET),
+					...Object.values(PLAN_CONTENT_EVIDENCE_BACKGROUND_DOCUMENTS_SET)
+				]
 			}
 		},
 		include: { latestDocumentVersion: true }
@@ -147,9 +158,14 @@ export const compileGateway3Data = async (
 
 	const data = {
 		resubmissionDocumentFiles,
-		...documentsForFields(REQUIRED_DOCUMENT_SETS),
-		optionalData: documentsForFields(OPTIONAL_DOCUMENT_SETS),
-		documentFiles: filesForFields({ ...REQUIRED_DOCUMENT_SETS, ...OPTIONAL_DOCUMENT_SETS }),
+		proceduralData: documentsForFields(PROCEDURAL_DOCUMENTS_SET),
+		consultationData: documentsForFields(CONSULTATION_DOCUMENTS_SET),
+		planContentData: documentsForFields(PLAN_CONTENT_EVIDENCE_BACKGROUND_DOCUMENTS_SET),
+		documentFiles: filesForFields({
+			...PROCEDURAL_DOCUMENTS_SET,
+			...CONSULTATION_DOCUMENTS_SET,
+			...PLAN_CONTENT_EVIDENCE_BACKGROUND_DOCUMENTS_SET
+		}),
 		// Same address as the Overview and Examination tabs: read from where the Portal submitted it
 		examinationWebsite: resolveExaminationWebsite({ examinationInfo, gateway3Info })
 	};

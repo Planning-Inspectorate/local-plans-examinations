@@ -44,18 +44,22 @@
 			{% else %}
 			{% set documentGroups = [
 				{
-					id: "required-documents",
-					heading: "Required information",
-					description: "You must add each of these documents as a link or an attachment before submitting.",
-					data: rowsMapRequiredData,
-					files: requiredDocumentFiles
+					id: "procedural-documents",
+					heading: "Procedural documents",
+					data: rowsMapProceduralData,
+					files: proceduralDocumentFiles
 				},
 				{
-					id: "optional-documents",
-					heading: "Optional documents",
-					description: "You can add these additional documents if they are relevant to your plan.",
-					data: optionDataMap,
-					files: optionalDocumentFiles
+					id: "consultation-documents",
+					heading: "Consultation documents",
+					data: rowsMapConsultationData,
+					files: consultationDocumentFiles
+				},
+				{
+					id: "plan-content-evidence-bg-documents",
+					heading: "Plan content, evidence and background",
+					data: rowsMapPlanContentEvidenceBgData,
+					files: planContentEvidenceBgDocumentFiles
 				}
 			] %}
 			{% endif %}

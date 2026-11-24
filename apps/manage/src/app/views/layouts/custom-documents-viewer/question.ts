@@ -3,8 +3,9 @@ import { COMMON_CONSTS } from '../../../classes/common-consts.ts';
 import type { Journey } from '@planning-inspectorate/dynamic-forms';
 import {
 	DOCUMENT_LABELS,
-	OPTIONAL_DOCUMENT_SETS,
-	REQUIRED_DOCUMENT_SETS
+	PROCEDURAL_DOCUMENTS_SET,
+	CONSULTATION_DOCUMENTS_SET,
+	PLAN_CONTENT_EVIDENCE_BACKGROUND_DOCUMENTS_SET
 } from '@pins/local-plans-database/src/seed/static-data/ids/document-set.ts';
 import type { Gateway3DocumentFile } from '../../case/overview-data-handlers/gateway-3-tab-handler.ts';
 import { isGateway3SubmissionReceived } from '#util/util.ts';
@@ -59,10 +60,11 @@ export default class CustomDocumentsQuestion extends Question {
 		if (submissionNumber > 1) return answers.resubmissionDocumentFiles?.[submissionNumber]?.length ?? 0;
 		// Count the compiled files, not the joined file names, so a name containing ", " is still one document
 		const documentFiles = answers?.documentFiles ?? {};
-		return [...Object.keys(REQUIRED_DOCUMENT_SETS), ...Object.keys(OPTIONAL_DOCUMENT_SETS)].reduce(
-			(total, field) => total + (documentFiles[field]?.length ?? 0),
-			0
-		);
+		return [
+			...Object.keys(PROCEDURAL_DOCUMENTS_SET),
+			...Object.keys(CONSULTATION_DOCUMENTS_SET),
+			...Object.keys(PLAN_CONTENT_EVIDENCE_BACKGROUND_DOCUMENTS_SET)
+		].reduce((total, field) => total + (documentFiles[field]?.length ?? 0), 0);
 	}
 
 	public setActionLink(submissionId: string, reference: string, answers: ExtendedAnswers) {
@@ -100,8 +102,12 @@ export default class CustomDocumentsQuestion extends Question {
 		const toRows = (fields: string[], data: Record<string, unknown> = {}) =>
 			Object.fromEntries(fields.map((field) => [DOCUMENT_LABELS[field], data[field]]));
 
-		const rowsMapRequiredData = toRows(['examinationWebsite', ...Object.keys(REQUIRED_DOCUMENT_SETS)], viewAnswers);
-		const optionDataMap = toRows(Object.keys(OPTIONAL_DOCUMENT_SETS), viewAnswers.optionalData);
+		const rowsMapProceduralData = toRows(['examinationWebsite', ...Object.keys(PROCEDURAL_DOCUMENTS_SET)], viewAnswers);
+		const rowsMapConsultationData = toRows(Object.keys(CONSULTATION_DOCUMENTS_SET), viewAnswers.optionalData);
+		const rowsMapPlanContentData = toRows(
+			Object.keys(PLAN_CONTENT_EVIDENCE_BACKGROUND_DOCUMENTS_SET),
+			viewAnswers.optionalData
+		);
 
 		const documentFiles: Record<string, Gateway3DocumentFile[]> = answers.documentFiles ?? {};
 		const downloadUrlFor = (file: Gateway3DocumentFile) =>
@@ -118,8 +124,9 @@ export default class CustomDocumentsQuestion extends Question {
 				])
 			);
 
-		const requiredDocumentFiles = toFileRows(Object.keys(REQUIRED_DOCUMENT_SETS));
-		const optionalDocumentFiles = toFileRows(Object.keys(OPTIONAL_DOCUMENT_SETS));
+		const proceduralDocumentFiles = toFileRows(Object.keys(PROCEDURAL_DOCUMENTS_SET));
+		const consultationDocumentFiles = toFileRows(Object.keys(CONSULTATION_DOCUMENTS_SET));
+		const planContentDocumentFiles = toFileRows(Object.keys(PLAN_CONTENT_EVIDENCE_BACKGROUND_DOCUMENTS_SET));
 
 		// Prepend https:// when there is no scheme, matching the Examination website summary row
 		const examinationWebsite = isBlank(answers.examinationWebsite) ? '' : String(answers.examinationWebsite).trim();
@@ -144,10 +151,12 @@ export default class CustomDocumentsQuestion extends Question {
 
 		return {
 			...viewModel,
-			rowsMapRequiredData,
-			optionDataMap,
-			requiredDocumentFiles,
-			optionalDocumentFiles,
+			rowsMapProceduralData,
+			rowsMapConsultationData,
+			rowsMapPlanContentData,
+			proceduralDocumentFiles,
+			consultationDocumentFiles,
+			planContentDocumentFiles,
 			examinationWebsiteLink,
 			resubmissionDocumentFiles,
 			resubmissionDocumentData: { [RESUBMISSION_DOCUMENTS_LABEL]: '' },
