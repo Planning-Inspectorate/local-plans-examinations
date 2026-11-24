@@ -242,7 +242,7 @@ export async function markExaminationInProgress(service: PortalService, caseId: 
 		where: { caseId },
 		data: { status: EXAMINATION_STATUS_ID.IN_PROGRESS }
 	});
-	new ODWServiceBusDataSender(service).sendUpdateMessage({ caseId: caseId }, false, false);
+	await new ODWServiceBusDataSender(service).sendUpdateMessage({ caseId: caseId }, false, false);
 }
 
 export function buildSaveDataToCase(service: PortalService): SaveDataFn {
@@ -265,7 +265,7 @@ export function buildSaveDataToCase(service: PortalService): SaveDataFn {
 				status: EXAMINATION_STATUS_ID.IN_PROGRESS
 			}
 		});
-		new ODWServiceBusDataSender(service).sendUpdateMessage({ caseId: params.referenceId }, false, false);
+		await new ODWServiceBusDataSender(service).sendUpdateMessage({ caseId: params.referenceId }, false, false);
 	};
 }
 
@@ -481,7 +481,7 @@ export function buildGetJourneyResponseFromCase(service: PortalService): Request
 					examinationWebsiteUrl: gateway3ExaminationWebsiteUrl
 				}
 			});
-			new ODWServiceBusDataSender(service).sendUpdateMessage({ caseId: currentCase.id }, false, false);
+			await new ODWServiceBusDataSender(service).sendUpdateMessage({ caseId: currentCase.id }, false, false);
 		}
 		const examinationWebsiteUrl =
 			savedExaminationWebsiteUrl ?? gateway3ExaminationWebsiteUrl ?? currentCase.examinationInfo?.examinationWebsite;
@@ -617,7 +617,7 @@ export function buildPostDeclarationPage(service: PortalService): RequestHandler
 			service.logger.error({ error }, `Failed to record examination submission for case ${planReference ?? ''}`);
 			return renderSubmissionFailurePage(res, { planReference });
 		}
-		new ODWServiceBusDataSender(service).sendUpdateMessage({ caseId: caseId }, false, false);
+		await new ODWServiceBusDataSender(service).sendUpdateMessage({ caseId: caseId }, false, false);
 
 		res.locals.submissionCompleted = true;
 		return res.redirect(`${getExaminationSubmissionUrl(req)}/submission-complete`);
