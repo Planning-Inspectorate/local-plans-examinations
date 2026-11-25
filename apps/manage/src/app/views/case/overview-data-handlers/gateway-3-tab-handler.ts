@@ -8,7 +8,8 @@ import {
 	DOCUMENT_LABELS,
 	PROCEDURAL_DOCUMENTS_SET,
 	CONSULTATION_DOCUMENTS_SET,
-	PLAN_CONTENT_EVIDENCE_BACKGROUND_DOCUMENTS_SET
+	PLAN_CONTENT_EVIDENCE_BACKGROUND_DOCUMENTS_SET,
+	REQUIRED_DOCUMENT_SETS
 } from '@pins/local-plans-database/src/seed/static-data/ids/document-set.ts';
 import { consumeAlertsFromSession } from '../../../util/alert.ts';
 import { buildAssessorTabLocals } from '../assessor-helper.ts';
@@ -62,8 +63,8 @@ export type CompiledGateway3Answers = Gateway3Answers & {
  * @param {Gateway3Answers} currentData - The existing Gateway3 data that will be supplemented
  * with compiled document information.
  * @returns {Promise<CompiledGateway3Answers>} A promise that resolves to the compiled
- * Gateway3 data including document information grouped and formatted by required
- * and optional sets, plus the individual files for each field so they can be downloaded.
+ * Gateway3 data including document information grouped by page section, plus the individual
+ * files for each field so they can be downloaded.
  */
 export const compileGateway3Data = async (
 	db: PrismaClient,
@@ -179,7 +180,7 @@ export const getMissingRequiredDocuments = (answers: CompiledGateway3Answers, su
 			? []
 			: [RESUBMISSION_DOCUMENTS_FIELD]
 		: (Object.keys(REQUIRED_DOCUMENT_SETS) as Array<keyof typeof REQUIRED_DOCUMENT_SETS>).filter(
-				(field) => !answers[field as keyof CompiledGateway3Answers]
+				(field) => !answers.proceduralData[field] && !answers.consultationData[field] && !answers.planContentData[field]
 			);
 
 const toDocumentId = (field: string) =>

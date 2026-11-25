@@ -58,13 +58,14 @@
 				{
 					id: "plan-content-evidence-bg-documents",
 					heading: "Plan content, evidence and background",
-					data: rowsMapPlanContentEvidenceBgData,
-					files: planContentEvidenceBgDocumentFiles
+					data: rowsMapPlanContentData,
+					files: planContentDocumentFiles
 				}
 			] %}
 			{% endif %}
 
 			{% for group in documentGroups %}
+				{% if group.data %}
 				<div id="{{ group.id }}">
 					<h2 class="govuk-heading-l">{{ group.heading }}</h2>
 					<p class="govuk-body">{{ group.description }}</p>
@@ -77,24 +78,16 @@
 
 						{% if files and files.length %}
 							{% set fileNames = [] %}
-							{% set viewActions = [] %}
 
 							{% for file in files %}
 								{% set _ = fileNames.push('<a class="govuk-link" href="' + (file.downloadUrl | escape) + '">' + (file.fileName | escape) + '</a>') %}
-								{% set _ = viewActions.push({
-									href: file.downloadUrl,
-									text: "View",
-									visuallyHiddenText: file.fileName,
-									attributes: { "data-cy": "view-document-link" }
-								}) %}
 							{% endfor %}
 
 							{% set _ = rows.push({
 								key: { html: keyHtml },
 								value: { html: fileNames | join("<br>") },
 								actions: {
-									classes: "pins-custom-file-reviewer-actions",
-									items: viewActions
+									classes: "pins-custom-file-reviewer-actions"
 								}
 							}) %}
 						{% elif examinationWebsiteLink and label == examinationWebsiteLink.label %}
@@ -114,10 +107,11 @@
 
 					{{ govukSummaryList({ rows: rows }) }}
 				</div>
+				{% endif %}
 			{% endfor %}
 
 			{{ govukButton({
-				text: "Issue decision",
+				text: "Select GW3 outcome",
 				href: issueDecisionUrl,
 				attributes: { "data-cy": "issue-decision-button" }
 			}) }}

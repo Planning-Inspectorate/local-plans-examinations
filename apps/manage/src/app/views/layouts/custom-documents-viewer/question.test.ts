@@ -5,6 +5,7 @@ import { configureNunjucks } from '../../../nunjucks.ts';
 import {
 	DOCUMENT_LABELS,
 	OPTIONAL_DOCUMENT_SETS,
+	PLAN_CONTENT_EVIDENCE_BACKGROUND_DOCUMENTS_SET,
 	REQUIRED_DOCUMENT_SETS
 } from '@pins/local-plans-database/src/seed/static-data/ids/document-set.ts';
 
@@ -236,6 +237,23 @@ describe('CustomDocumentsQuestion', () => {
 	});
 
 	describe('toViewModel', () => {
+		it('should map document data from its page group', () => {
+			const question = buildQuestion();
+			const viewModel = question.toViewModel(
+				buildViewModelOptions(
+					buildAnswers({
+						proceduralData: { statementOfCompliance: 'compliance.pdf' },
+						consultationData: { scopingConsultationSummary: 'scoping.pdf' },
+						planContentData: { proposedLocalPlan: 'plan.pdf' }
+					})
+				)
+			);
+
+			assert.equal(viewModel.rowsMapProceduralData[DOCUMENT_LABELS.statementOfCompliance], 'compliance.pdf');
+			assert.equal(viewModel.rowsMapConsultationData[DOCUMENT_LABELS.scopingConsultationSummary], 'scoping.pdf');
+			assert.equal(viewModel.rowsMapPlanContentData[DOCUMENT_LABELS.proposedLocalPlan], 'plan.pdf');
+		});
+
 		it('should list the examination website first, then each required document by label', () => {
 			const question = buildQuestion();
 			const answers = buildAnswers({ proposedLocalPlan: 'plan.pdf', examinationWebsite: EXAMINATION_WEBSITE });
@@ -412,6 +430,20 @@ describe('CustomDocumentsQuestion', () => {
 			html
 				.match(new RegExp(`${label}</span>\\s*</dt>\\s*<dd class="govuk-summary-list__value">([\\s\\S]*?)</dd>`))?.[1]
 				.trim();
+
+		it('should display documents in their grouped page sections', () => {
+			const html = renderPage(
+				buildAnswers({
+					proceduralData: { statementOfCompliance: 'compliance.pdf' },
+					consultationData: { scopingConsultationSummary: 'scoping.pdf' },
+					planContentData: { proposedLocalPlan: 'plan.pdf' }
+				})
+			);
+
+			assert.equal(summaryValueFor(html, DOCUMENT_LABELS.statementOfCompliance), 'compliance.pdf');
+			assert.equal(summaryValueFor(html, DOCUMENT_LABELS.scopingConsultationSummary), 'scoping.pdf');
+			assert.equal(summaryValueFor(html, DOCUMENT_LABELS.proposedLocalPlan), 'plan.pdf');
+		});
 
 		it('should link both the filename and View action to each added file', () => {
 			const html = renderPage(
@@ -600,6 +632,20 @@ describe('CustomDocumentsQuestion', () => {
 			assert.equal(
 				summaryValueFor(html, DOCUMENT_LABELS.examinationWebsite),
 				'<a href="https://www.example.com/examination" class="govuk-link" rel="noreferrer noopener" target="_blank" data-cy="examination-website-link">www.example.com/examination</a>'
+			);
+		});
+
+		it('should show the examination website as the second row in the plan content group', () => {
+			const html = renderPage(buildAnswers({ examinationWebsite: EXAMINATION_WEBSITE }));
+			const [firstPlanContentField, secondPlanContentField] = Object.keys(
+				PLAN_CONTENT_EVIDENCE_BACKGROUND_DOCUMENTS_SET
+			);
+			const firstRowIndex = html.indexOf(DOCUMENT_LABELS[firstPlanContentField]);
+			const examinationWebsiteIndex = html.indexOf(DOCUMENT_LABELS.examinationWebsite);
+			const thirdRowIndex = html.indexOf(DOCUMENT_LABELS[secondPlanContentField]);
+
+			assert.ok(
+				firstRowIndex >= 0 && examinationWebsiteIndex > firstRowIndex && thirdRowIndex > examinationWebsiteIndex
 			);
 		});
 

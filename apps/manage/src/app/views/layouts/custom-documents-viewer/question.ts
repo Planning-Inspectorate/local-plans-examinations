@@ -15,6 +15,9 @@ const { RESUBMISSION_DOCUMENTS_LABEL } = COMMON_CONSTS;
 type JourneyAnswers = Journey['response']['answers'];
 type ExtendedAnswers = JourneyAnswers & {
 	optionalData?: Record<string, unknown>;
+	proceduralData?: Record<string, unknown>;
+	consultationData?: Record<string, unknown>;
+	planContentData?: Record<string, unknown>;
 	documentFiles?: Record<string, Gateway3DocumentFile[]>;
 	resubmissionDocumentFiles?: Record<number, Gateway3DocumentFile[]>;
 	[key: string]: unknown;
@@ -96,17 +99,21 @@ export default class CustomDocumentsQuestion extends Question {
 
 		const viewAnswers = {
 			...withNotAdded(answers),
-			...(answers.optionalData && { optionalData: withNotAdded(answers.optionalData) })
+			...(answers.optionalData && { optionalData: withNotAdded(answers.optionalData) }),
+			proceduralData: withNotAdded(answers.proceduralData ?? {}),
+			consultationData: withNotAdded(answers.consultationData ?? {}),
+			planContentData: withNotAdded(answers.planContentData ?? {})
 		};
 
 		const toRows = (fields: string[], data: Record<string, unknown> = {}) =>
 			Object.fromEntries(fields.map((field) => [DOCUMENT_LABELS[field], data[field]]));
 
-		const rowsMapProceduralData = toRows(['examinationWebsite', ...Object.keys(PROCEDURAL_DOCUMENTS_SET)], viewAnswers);
-		const rowsMapConsultationData = toRows(Object.keys(CONSULTATION_DOCUMENTS_SET), viewAnswers.optionalData);
+		const rowsMapProceduralData = toRows(Object.keys(PROCEDURAL_DOCUMENTS_SET), viewAnswers.proceduralData);
+		const rowsMapConsultationData = toRows(Object.keys(CONSULTATION_DOCUMENTS_SET), viewAnswers.consultationData);
+		const planContentFields = Object.keys(PLAN_CONTENT_EVIDENCE_BACKGROUND_DOCUMENTS_SET);
 		const rowsMapPlanContentData = toRows(
-			Object.keys(PLAN_CONTENT_EVIDENCE_BACKGROUND_DOCUMENTS_SET),
-			viewAnswers.optionalData
+			[...planContentFields.slice(0, 1), 'examinationWebsite', ...planContentFields.slice(1)],
+			viewAnswers.planContentData
 		);
 
 		const documentFiles: Record<string, Gateway3DocumentFile[]> = answers.documentFiles ?? {};

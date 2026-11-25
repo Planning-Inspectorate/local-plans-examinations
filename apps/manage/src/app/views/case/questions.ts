@@ -5,6 +5,7 @@ import {
 	questionClasses,
 	DateValidator,
 	type BaseQuestionProps,
+	type Question,
 	StringValidator
 } from '@planning-inspectorate/dynamic-forms';
 import { CUSTOM_COMPONENT_CLASSES, CUSTOM_COMPONENTS } from '../layouts/index.ts';
@@ -192,15 +193,12 @@ const gateway3BaseQuestions: Record<string, ManageQuestionConfig> = {
 			{ value: GATEWAY_3_DECISION_ID.PROCEED_TO_EXAMINATION, text: 'Ready: proceed to examination' },
 			{ value: GATEWAY_3_DECISION_ID.RESUBMISSION_REQUIRED, text: 'Not ready: resubmission required' }
 		],
-		question: 'What is the assessment',
+		question: 'What is the assessment outcome?',
 		fieldName: 'decision', //'decision',
 		url: 'gateway-3-decision',
 		title: 'Gateway 3 decision',
 		validators: [new RequiredValidator('Select a decision')],
-		continueButtonText: 'Continue',
-		text: {
-			caption: 'Example caption'
-		}
+		continueButtonText: 'Continue'
 	},
 	gateway3CompletionDate: {
 		type: COMPONENT_TYPES.DATE,
@@ -1750,12 +1748,50 @@ export const fileUploadQuestionProperties = Object.fromEntries(
 	Object.entries(caseQuestions).filter(([, v]) => v.type === CUSTOM_COMPONENTS.FILE_UPLOADER)
 ) as Record<string, FileUploaderQuestionProps>;
 
+function exposeViewDataOnQuestion(question: Question) {
+	const toViewModel = question.toViewModel.bind(question);
+	question.toViewModel = (options) => {
+		const viewModel = toViewModel(options);
+		Object.assign(viewModel.question, { viewData: question.viewData });
+		return viewModel;
+	};
+}
+
 export const questions = createQuestions(
 	caseQuestions,
 	allQuestionClasses,
 	{},
 	{ continueButtonText: 'Save and continue' }
 );
+
+Object.values(questions).forEach(exposeViewDataOnQuestion);
+
+/**
+ * Create a gateway 3 decision question. Stored here due to needing access to gateway3Questions.
+ * @param submissionId - the number of the submission.
+ * @param pageCaption - the page caption shown above the question title.
+ * @returns a Question object for the gateway 3 decision question.
+ */
+export function createGateway3DecisionQuestion(submissionId: number, pageCaption: string): Question {
+	const questionKey = `gateway3Decision-${submissionId}`;
+	const questionConfig = gateway3Questions[questionKey];
+
+	const decisionQuestion = createQuestions(
+		{
+			[questionKey]: {
+				...questionConfig,
+				viewData: { ...questionConfig.viewData, pageCaption }
+			}
+		},
+		allQuestionClasses,
+		{},
+		{ continueButtonText: 'Continue' }
+	)[questionKey];
+
+	exposeViewDataOnQuestion(decisionQuestion);
+	return decisionQuestion;
+}
+
 // Some questions require different submit button text
 for (const prefix of ['examinationPauseDetail', 'examinationRestartDetail']) {
 	const questionsStartingWithPrefix = Object.fromEntries(
