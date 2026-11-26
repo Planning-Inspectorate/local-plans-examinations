@@ -517,7 +517,7 @@ export function buildPostDeclarationPage(service: PortalService): RequestHandler
 			service.logger.error({ error }, `Failed to complete resubmission for case ${planReference ?? ''}`);
 			return renderSubmissionFailurePage(res, { planReference });
 		}
-		new ODWServiceBusDataSender(service).sendUpdateMessage({ caseId: caseId }, false, false);
+		new ODWServiceBusDataSender(service).sendUpdateMessageSafe({ caseId: caseId }, false, false);
 
 		res.locals.submissionCompleted = true;
 		return res.redirect(`/manage-local-plans/${encodedPlanReference}/gateway-3-resubmission/submission-complete`);
