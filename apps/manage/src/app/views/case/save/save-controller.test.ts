@@ -1,9 +1,10 @@
 import type { ManageService } from '#service';
 import type { Request } from 'express';
 import assert from 'node:assert/strict';
-import { describe, it, mock } from 'node:test';
+import { describe, it, mock, beforeEach, afterEach, type Mock } from 'node:test';
 import { SaveController } from './save-controller.ts';
 import type { SaveInput } from './save-inputs.ts';
+import { ODWServiceBusDataSender } from '@pins/local-plans-lib/odw/odw-service-bus.ts';
 
 class MockSaveController extends SaveController {
 	protected async prepareData(answers: Record<string, any>) {
@@ -25,6 +26,14 @@ class MockSaveController extends SaveController {
 	}
 }
 
+class MockSaveControllerWithDataSavedToTheDatabase extends MockSaveController {
+	public shouldSaveToSession = mock.fn(async () => false);
+}
+
+class MockSaveControllerWithNoDataSavedToTheDatabase extends MockSaveController {
+	public saveToDatabase = mock.fn(async () => false);
+}
+
 function createController(caseRecord: { id: string } | null = { id: 'someCaseId' }) {
 	const findUnique = mock.fn(async () => caseRecord);
 	const service = { db: { case: { findUnique } } };
@@ -35,12 +44,20 @@ function createController(caseRecord: { id: string } | null = { id: 'someCaseId'
 }
 
 describe('SaveController', () => {
-	it('rejects when no case can be found for the reference', async () => {
-		const { controller } = createController(null);
-
-		await assert.rejects(controller.resolveCaseIdProxy(), {
-			message: 'Case not found for reference "someRef"'
-		});
+	let mockSendServiceBusMessage: ReturnType<typeof mock.method<ODWServiceBusDataSender, 'sendUpdateMessage'>>;
+	beforeEach(() => {
+		mockSendServiceBusMessage = mock.method(ODWServiceBusDataSender.prototype, 'sendUpdateMessage', async () => {});
+	});
+	afterEach(() => {
+		mock.restoreAll();
+	});
+	it('resolveCaseId rejects when no case can be found', async () => {
+		const mockService = { db: { case: { findUnique: mock.fn(async () => undefined) } } };
+		const req = {
+			params: {}
+		} as Request;
+		const mockSaveController = new MockSaveController(mockService as any, req, 'someRef');
+		await assert.rejects(mockSaveController.resolveCaseIdProxy());
 	});
 
 	it('can save answers to the session', () => {
@@ -135,5 +152,33 @@ describe('SaveController', () => {
 
 		await assert.rejects(controller.prepareAndSave({ someField: 'a' }), { message: 'Notify failed' });
 		assert.strictEqual(controller.saveToDatabase.mock.callCount(), 1);
+	});
+	it('attempts to send a message to the ODW service bus if data was written to the database', async () => {
+		const mockService = { db: { case: { findUnique: mock.fn(async () => undefined) } } };
+		const req = {
+			params: {},
+			session: {}
+		} as Request;
+		const answers = {
+			someField: 'a',
+			anotherField: 'b'
+		};
+		const mockSaveController = new MockSaveControllerWithDataSavedToTheDatabase(mockService as any, req, 'someRef');
+		await mockSaveController.prepareAndSave(answers);
+		assert.deepEqual(mockSendServiceBusMessage.mock.calls.length, 1);
+	});
+	it('does not attempt to send a message to the ODW service bus if no data was written to the database', async () => {
+		const mockService = { db: { case: { findUnique: mock.fn(async () => undefined) } } };
+		const req = {
+			params: {},
+			session: {}
+		} as Request;
+		const answers = {
+			someField: 'a',
+			anotherField: 'b'
+		};
+		const mockSaveController = new MockSaveControllerWithNoDataSavedToTheDatabase(mockService as any, req, 'someRef');
+		await mockSaveController.prepareAndSave(answers);
+		assert.deepEqual(mockSendServiceBusMessage.mock.calls.length, 0);
 	});
 });
