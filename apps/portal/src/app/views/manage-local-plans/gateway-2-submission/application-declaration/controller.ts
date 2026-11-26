@@ -87,7 +87,7 @@ export function buildPostDeclarationPage(service: PortalService): RequestHandler
 			logger.error({ error }, `Failed to update submission date for case ${reference}`);
 			return renderSubmissionFailurePage(res, { planReference: reference });
 		}
-		new ODWServiceBusDataSender(service).sendUpdateMessage({ caseReference: reference }, false, false);
+		new ODWServiceBusDataSender(service).sendUpdateMessageSafe({ caseReference: reference }, false, false);
 
 		res.locals.submissionCompleted = true;
 
