@@ -41,6 +41,14 @@ export class CaseHistoryPage extends BasePage {
 				cy.getByData('case-history-user').should('contain.text', user);
 			});
 	}
+
+	verifyOnlyHistoryEvent(event: string) {
+		this.verifyHistoryEvent(event);
+
+		this.table.within(() => {
+			cy.getByData('case-history-event').should('have.length', 2); //includes case creation event
+		});
+	}
 }
 
 export const caseHistoryPage = new CaseHistoryPage();
