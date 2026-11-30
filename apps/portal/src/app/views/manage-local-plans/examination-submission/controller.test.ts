@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { describe, it, mock } from 'node:test';
+import { afterEach, beforeEach, describe, it, mock } from 'node:test';
 import type { NextFunction, Request, Response } from 'express';
 import multer from 'multer';
 import { JourneyResponse } from '@planning-inspectorate/dynamic-forms';
@@ -37,6 +37,16 @@ const documentSets = Object.values(EXAMINATION_FILE_UPLOAD_QUESTIONS).map((quest
 	id: `document-set-${index}`,
 	folderName: question.documentSetFolderName
 }));
+
+function formatTime(date: string, time: string): Date {
+	const utc = new Date(`${date}T${time}:00Z`);
+	const offset = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', timeZoneName: 'longOffset' })
+		.formatToParts(utc)
+		.find((part) => part.type === 'timeZoneName')!.value; // "GMT" or "GMT+01:00"
+	const [, sign = '+', hours = '0', minutes = '0'] = offset.match(/GMT(?:([+-])(\d{2}):(\d{2}))?/)!;
+	const offsetMs = (sign === '-' ? -1 : 1) * (Number(hours) * 60 + Number(minutes)) * 60_000;
+	return new Date(utc.getTime() - offsetMs);
+}
 
 function buildService(caseRecord: unknown) {
 	return {
@@ -81,7 +91,8 @@ describe('examination view data', () => {
 					planTitle: 'Test plan',
 					examinationInfo: {
 						status: 'ready-to-start',
-						expectedSubmissionForExaminationDate: new Date('2026-09-01T12:00:00.000Z'),
+						// UK midnight during BST falls on the previous UTC day.
+						expectedSubmissionForExaminationDate: new Date('2026-08-31T23:00:00.000Z'),
 						statusLookup: { displayName: 'Ready to start' }
 					}
 				}
@@ -887,8 +898,8 @@ describe('examination submitted view MIQ submitter', () => {
 				caseOfficerName: 'Test Officer',
 				examinationInfo: {
 					status: EXAMINATION_STATUS_ID.IN_EXAMINATION,
-					submissionForExaminationDate: new Date('2026-10-21T10:30:00Z'),
-					miqDocumentSharedDate: new Date('2026-10-25T09:15:00Z'),
+					submissionForExaminationDate: formatTime('2026-10-21', '10:30'),
+					miqDocumentSharedDate: formatTime('2026-10-25', '09:15'),
 					...examinationInfo
 				}
 			}
@@ -906,27 +917,155 @@ describe('examination submitted view MIQ submitter', () => {
 		return { req, res, service };
 	}
 
-	it('shows the email of the BO user who shared the MIQ documents', async () => {
-		const next = mock.fn();
-		const { req, res, service } = buildMiqContext({ miqDocumentSharedBy: 'test.officer@planninginspectorate.gov.uk' });
+	// The page must always show UK time, whatever time zone the machine running the tests is set to.
+	const machineTimeZones = ['UTC', 'Europe/London'];
+	const originalTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-		await buildSubmittedExaminationView(service)(req, res, next as unknown as NextFunction);
+	for (const machineTimeZone of machineTimeZones) {
+		describe(`on a machine set to ${machineTimeZone}`, () => {
+			beforeEach(() => {
+				process.env.TZ = machineTimeZone;
+			});
 
-		assert.equal(res.locals.submissionDate, '25 October 2026');
-		assert.equal(res.locals.submitter, 'test.officer@planninginspectorate.gov.uk');
-		assert.equal(next.mock.callCount(), 1);
-	});
+			afterEach(() => {
+				// Deleting TZ does not reset Node's time zone, so set the original zone back explicitly
+				process.env.TZ = originalTimeZone;
+			});
 
-	it('falls back to the case email, not the case officer, when the sharer was not recorded', async () => {
-		const next = mock.fn();
-		const { req, res, service } = buildMiqContext({ miqDocumentSharedBy: null });
+			it('is running with the machine time zone set', () => {
+				assert.equal(Intl.DateTimeFormat().resolvedOptions().timeZone, machineTimeZone);
+			});
 
-		await buildSubmittedExaminationView(service)(req, res, next as unknown as NextFunction);
+			it('shows the LPA email, not the case officer email, when the MIQ documents were shared', async () => {
+				const next = mock.fn();
+				const { req, res, service } = buildMiqContext({
+					miqDocumentSharedBy: 'test.officer@planninginspectorate.gov.uk'
+				});
 
-		assert.equal(res.locals.submitter, 'planner@example.com');
-		assert.notEqual(res.locals.submitter, 'Test Officer');
-		assert.equal(next.mock.callCount(), 1);
-	});
+				await buildSubmittedExaminationView(service)(req, res, next as unknown as NextFunction);
+
+				assert.equal(res.locals.submissionDate, '21 October 2026');
+				assert.equal(res.locals.submitter, 'planner@example.com');
+				assert.notEqual(res.locals.submitter, 'test.officer@planninginspectorate.gov.uk');
+				assert.equal(next.mock.callCount(), 1);
+			});
+
+			it('shows the LPA email when the sharer was not recorded', async () => {
+				const next = mock.fn();
+				const { req, res, service } = buildMiqContext({ miqDocumentSharedBy: null });
+
+				await buildSubmittedExaminationView(service)(req, res, next as unknown as NextFunction);
+
+				assert.equal(res.locals.submitter, 'planner@example.com');
+				assert.notEqual(res.locals.submitter, 'Test Officer');
+				assert.equal(next.mock.callCount(), 1);
+			});
+
+			it('shows the submission date and time alongside the LPA email for the submission', async () => {
+				const next = mock.fn();
+				const { req, res, service } = buildMiqContext({
+					miqDocumentSharedBy: 'test.officer@planninginspectorate.gov.uk'
+				});
+
+				await buildSubmittedExaminationView(service)(req, res, next as unknown as NextFunction);
+
+				assert.equal(res.locals.submissionDate, '21 October 2026');
+				assert.equal(res.locals.submissionTime, '10:30');
+				assert.equal(res.locals.submitter, 'planner@example.com');
+				assert.equal(next.mock.callCount(), 1);
+			});
+
+			describe('shows the submission date and time in UK time, adjusting for daylight saving', () => {
+				// Clocks go forward at 01:00 UTC on 29 March 2026 and back at 01:00 UTC on 25 October 2026.
+				for (const { label, submittedAt, expectedDate, expectedTime } of [
+					{
+						label: 'in winter (GMT, UTC+0)',
+						submittedAt: '2026-01-15T10:30:00.000Z',
+						expectedDate: '15 January 2026',
+						expectedTime: '10:30'
+					},
+					{
+						label: 'in summer (BST, UTC+1)',
+						submittedAt: '2026-07-15T09:30:00.000Z',
+						expectedDate: '15 July 2026',
+						expectedTime: '10:30'
+					},
+					{
+						label: 'in autumn before the clocks go back (BST, UTC+1)',
+						submittedAt: '2026-10-21T09:30:00.000Z',
+						expectedDate: '21 October 2026',
+						expectedTime: '10:30'
+					},
+					{
+						label: 'just before the clocks go forward (GMT)',
+						submittedAt: '2026-03-29T00:30:00.000Z',
+						expectedDate: '29 March 2026',
+						expectedTime: '00:30'
+					},
+					{
+						label: 'just after the clocks go forward (BST)',
+						submittedAt: '2026-03-29T01:30:00.000Z',
+						expectedDate: '29 March 2026',
+						expectedTime: '02:30'
+					},
+					{
+						label: 'just before the clocks go back (BST)',
+						submittedAt: '2026-10-25T00:30:00.000Z',
+						expectedDate: '25 October 2026',
+						expectedTime: '01:30'
+					},
+					{
+						label: 'just after the clocks go back (GMT)',
+						submittedAt: '2026-10-25T01:30:00.000Z',
+						expectedDate: '25 October 2026',
+						expectedTime: '01:30'
+					},
+					{
+						label: 'late in the UTC evening that is already the next day in the UK (BST)',
+						submittedAt: '2026-07-15T23:30:00.000Z',
+						expectedDate: '16 July 2026',
+						expectedTime: '00:30'
+					}
+				]) {
+					it(`shows ${expectedDate} at ${expectedTime} for a submission ${label}`, async () => {
+						const next = mock.fn();
+						const { req, res, service } = buildMiqContext({
+							submissionForExaminationDate: new Date(submittedAt)
+						});
+
+						await buildSubmittedExaminationView(service)(req, res, next as unknown as NextFunction);
+
+						assert.equal(res.locals.submissionDate, expectedDate);
+						assert.equal(res.locals.submissionTime, expectedTime);
+						assert.equal(next.mock.callCount(), 1);
+					});
+				}
+			});
+		});
+	}
+});
+
+describe('formatTime test helper', () => {
+	for (const { label, date, time, expectedUtc } of [
+		{ label: 'GMT in winter', date: '2026-01-15', time: '10:30', expectedUtc: '2026-01-15T10:30:00.000Z' },
+		{ label: 'BST in summer', date: '2026-07-15', time: '10:30', expectedUtc: '2026-07-15T09:30:00.000Z' },
+		{
+			label: 'BST before the clocks go back',
+			date: '2026-10-21',
+			time: '10:30',
+			expectedUtc: '2026-10-21T09:30:00.000Z'
+		},
+		{
+			label: 'GMT after the clocks go back',
+			date: '2026-10-25',
+			time: '09:15',
+			expectedUtc: '2026-10-25T09:15:00.000Z'
+		}
+	]) {
+		it(`treats ${date} ${time} as UK time (${label})`, () => {
+			assert.equal(formatTime(date, time).toISOString(), expectedUtc);
+		});
+	}
 });
 
 describe('examination document handlers', () => {

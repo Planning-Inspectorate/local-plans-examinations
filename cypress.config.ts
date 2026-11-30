@@ -23,6 +23,7 @@ import { seedGateway2SubmittedDocuments } from './cypress/tasks/gateway-2.ts';
 import { seedGateway3SubmissionDocuments } from './cypress/tasks/gateway-3.ts';
 import { seedExaminationInExamination } from './packages/database/src/seed/seed-examination-in-examination.ts';
 import { seedExaminationReportIssued } from './packages/database/src/seed/seed-examination-report-issued.ts';
+import { seedPaginationCases, clearPaginationCases } from './packages/database/src/seed/seed-pagination.ts';
 
 // prettier-ignore
 try { loadEnvFile(); } catch {/* ignore errors*/}
@@ -117,6 +118,8 @@ export default defineConfig({
 				setDocumentVirusCheckStatus,
 				seedGateway2SubmittedDocuments,
 				seedGateway3DeclarationDocuments,
+				seedPaginationCases,
+				clearPaginationCases,
 				seedGateway3SubmissionDocuments,
 				seedGateway3Submitted,
 				seedExaminationReadyToStart,
@@ -147,11 +150,11 @@ export default defineConfig({
 					await runCommand('node packages/database/src/seed/seed-gw3-resubmission-dev.ts');
 					return null;
 				},
-				seedPortalSmokeCase: async (options?: { email?: string }) => {
-					const stdout = await runCommand(
-						'node packages/database/src/seed/seed-portal-smoke.ts',
-						options?.email ? { CYPRESS_PORTAL_SMOKE_EMAIL: options.email } : {}
-					);
+				seedPortalSmokeCase: async (options?: { email?: string; stage?: 'in-examination' }) => {
+					const stdout = await runCommand('node packages/database/src/seed/seed-portal-smoke.ts', {
+						...(options?.email && { CYPRESS_PORTAL_SMOKE_EMAIL: options.email }),
+						...(options?.stage && { CYPRESS_SMOKE_STAGE: options.stage })
+					});
 					const jsonLine = stdout.split('\n').find((line) => line.trim().startsWith('{'));
 					if (!jsonLine) {
 						throw new Error('Portal smoke seed script did not return a result');
