@@ -210,22 +210,28 @@ describe('Case overview updates', () => {
 	});
 
 	it('deletes a case from the case overview', { tags: ['regression'] }, () => {
-		caseOverviewPage.navigateToDeletePage();
+		cy.url().then((caseUrl) => {
+			caseOverviewPage.navigateToDeletePage();
 
-		deleteCaseReasonPage.verifyLoaded();
-		deleteCaseReasonPage.enterDeleteReason(deleteCaseReason.value);
+			deleteCaseReasonPage.verifyLoaded();
+			deleteCaseReasonPage.enterDeleteReason(deleteCaseReason.value);
 
-		deleteCasePage.verifyLoaded();
-		deleteCasePage.verifyCaseDetails(
-			seededPlanTitle,
-			planType.display,
-			`${localPlanningAuthority.lpa1Value}, ${localPlanningAuthority.lpa2Value}`,
-			caseOfficer.display
-		);
-		deleteCasePage.verifyDeleteReason(deleteCaseReason.value);
-		deleteCasePage.deleteCase();
+			deleteCasePage.verifyLoaded();
+			deleteCasePage.verifyCaseDetails(
+				seededPlanTitle,
+				planType.display,
+				`${localPlanningAuthority.lpa1Value}, ${localPlanningAuthority.lpa2Value}`,
+				caseOfficer.display
+			);
+			deleteCasePage.verifyDeleteReason(deleteCaseReason.value);
+			deleteCasePage.deleteCase();
 
-		manageHomePage.verifyNoCasesMessage('No cases have been created yet.');
+			manageHomePage.verifyNoCasesMessage('No cases have been created yet.');
+
+			cy.visit(caseUrl, { failOnStatusCode: false });
+
+			caseOverviewPage.verifyPageNotFound(caseUrl);
+		});
 	});
 
 	it('changes the delete reason from the check page', { tags: ['regression'] }, () => {
