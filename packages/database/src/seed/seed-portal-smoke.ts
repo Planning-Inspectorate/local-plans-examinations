@@ -3,13 +3,14 @@ import { loadConfig } from '../configuration/config.ts';
 import { seedStaticData } from './data-static.ts';
 import { loadSeedEnv } from './load-env.ts';
 import { assertEnvironmentSmokeDatabase } from './environment-smoke-safety.ts';
-import { PLAN_TYPE_ID } from './static-data/ids/index.ts';
+import { PLAN_TYPE_ID, EXAMINATION_STATUS_ID, GATEWAY_3_DECISION_ID } from './static-data/ids/index.ts';
 
 loadSeedEnv();
 
 const planTitle = process.env.CYPRESS_PORTAL_SMOKE_PLAN_TITLE || 'Portal Cypress smoke';
 const email = getRequiredSmokeEmail();
 const maxReferenceAttempts = 20;
+const inExamination = process.env.CYPRESS_SMOKE_STAGE === 'in-examination';
 
 const lpas = [
 	{ lpaCode: 'portal-smoke-council', lpaName: 'Portal Smoke Council' },
@@ -103,12 +104,24 @@ async function createSmokeCase(dbClient: ReturnType<typeof newDatabaseClient>) {
 					},
 					gateway3Info: {
 						create: {
-							expectedDate: new Date('2026-08-01T12:00:00.000Z')
+							expectedDate: new Date('2026-08-01T12:00:00.000Z'),
+							...(inExamination && {
+								submissions: {
+									create: {
+										decision: GATEWAY_3_DECISION_ID.PROCEED_TO_EXAMINATION,
+										completionDate: new Date('2026-09-01T12:00:00.000Z')
+									}
+								}
+							})
 						}
 					},
 					examinationInfo: {
 						create: {
-							expectedSubmissionForExaminationDate: new Date('2026-09-01T12:00:00.000Z')
+							expectedSubmissionForExaminationDate: new Date('2026-09-01T12:00:00.000Z'),
+							...(inExamination && {
+								status: EXAMINATION_STATUS_ID.IN_EXAMINATION,
+								submissionForExaminationDate: new Date('2026-09-01T12:00:00.000Z')
+							})
 						}
 					},
 					caseHistories: {
