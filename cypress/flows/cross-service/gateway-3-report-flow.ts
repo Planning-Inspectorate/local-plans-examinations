@@ -13,12 +13,13 @@ export const verifyGateway3CompletedInPortal = (
 
 			cy.visit(`/manage-local-plans/${encodeURIComponent(reference)}`);
 
-			progressRow('Gateway 3 - readiness check')
+			progressRow('Gateway 3')
 				.should('contain.text', `Completed: ${completedDate}`)
-				.and('contain.text', 'Completed');
+				.find('.govuk-task-list__status')
+				.should('contain.text', 'Completed');
 
 			progressRow('Examination')
-				.should('contain.text', `Target date: ${examinationTargetDate}`)
+				.should('contain.text', `Submission expected: ${examinationTargetDate}`)
 				.and('contain.text', 'Ready to start');
 
 			planProgress().contains('a', 'Examination').click();

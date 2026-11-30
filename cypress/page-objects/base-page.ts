@@ -71,7 +71,7 @@ export class BasePage {
 	}
 
 	get cancelButton() {
-		return cy.getByData('button-back');
+		return cy.getByData('button-cancel');
 	}
 
 	get addListItemButton() {
@@ -146,6 +146,18 @@ export class BasePage {
 		this.summaryRowValue(key).find('a').should('be.visible').should('have.attr', 'href').and(assertion, href);
 	}
 
+	verifyFileDownload(link: Cypress.Chainable, fileName: string) {
+		link
+			.should('be.visible')
+			.invoke('attr', 'href')
+			.then((href) => cy.request({ url: String(href), encoding: 'binary' }))
+			.then(({ status, headers, body }) => {
+				expect(status).to.equal(200);
+				expect(headers['content-disposition']).to.include('attachment').and.include(fileName);
+				cy.fixture(`files/${fileName}`, 'binary').should('equal', body);
+			});
+	}
+
 	listItemRemoveLink(index = 1) {
 		return cy.getByData(`remove-list-item-${index}`);
 	}
@@ -218,7 +230,12 @@ export class BasePage {
 	}
 
 	cancelChanges() {
-		this.cancelButton.should('be.visible').click();
+		this.cancelButton
+			.should('be.visible')
+			.and('match', 'a.govuk-link[href]')
+			.and('not.have.attr', 'href', '')
+			.and('not.have.class', 'govuk-button')
+			.click();
 	}
 
 	addListItem() {
@@ -357,5 +374,34 @@ export class BasePage {
 				values.forEach((value) => row.should('contain.text', value));
 			});
 		});
+	}
+
+	get pagination() {
+		return cy.get('.govuk-pagination');
+	}
+
+	get nextPageLink() {
+		return this.pagination.find('.govuk-pagination__next a');
+	}
+
+	get previousPageLink() {
+		return this.pagination.find('.govuk-pagination__prev a');
+	}
+
+	openNextPage() {
+		this.nextPageLink.should('be.visible').and('contain.text', 'Next').click();
+	}
+
+	openPreviousPage() {
+		this.previousPageLink.should('be.visible').and('contain.text', 'Previous').click();
+	}
+
+	verifyNoPreviousPageLink() {
+		this.pagination.find('.govuk-pagination__prev').should('not.exist');
+	}
+
+	verifyCurrentPage(page: number) {
+		this.verifySearch(`?page=${page}`);
+		this.pagination.find('[aria-current="page"]').should('contain.text', String(page));
 	}
 }

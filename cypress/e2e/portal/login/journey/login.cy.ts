@@ -20,6 +20,8 @@ describe('Portal login journey', () => {
 		}
 	});
 
+	after(() => cy.task('clearDb'));
+
 	it('shows page not found when accessing the OTP page directly without a session', { tags: ['regression'] }, () => {
 		cy.visit('/login/enter-code', { failOnStatusCode: false });
 		portalLoginOtpPage.verifyPageNotFound('/login/enter-code');
@@ -29,6 +31,8 @@ describe('Portal login journey', () => {
 		startPortalOtpLogin();
 
 		portalLoginOtpPage.verifyPath();
+		portalLoginOtpPage.errorSummary.should('not.exist');
+		portalLoginOtpPage.fieldErrors.should('not.exist');
 	});
 
 	it('logs in and shows the my plans page', { tags: ['smoke', 'environment-smoke'] }, () => {

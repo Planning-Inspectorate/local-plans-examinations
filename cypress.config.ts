@@ -13,10 +13,17 @@ import { seedExaminationReadyToStart } from './packages/database/src/seed/seed-e
 import { seedGateway3TriggerResubmission } from './packages/database/src/seed/seed-gateway-3-trigger-resubmission.ts';
 import { existsSync, rmSync, mkdirSync } from 'fs';
 import { setDocumentVirusCheckStatus } from './packages/database/src/seed/set-virus-check-status.ts';
-import { clearExaminationReportFiles, seedExaminationReport } from './cypress/tasks/examination.ts';
+import {
+	clearExaminationReportFiles,
+	seedExaminationReport,
+	seedExaminationReportIssuedDocuments,
+	seedExaminationSubmissionDocuments
+} from './cypress/tasks/examination.ts';
 import { seedGateway2SubmittedDocuments } from './cypress/tasks/gateway-2.ts';
 import { seedGateway3SubmissionDocuments } from './cypress/tasks/gateway-3.ts';
 import { seedExaminationInExamination } from './packages/database/src/seed/seed-examination-in-examination.ts';
+import { seedExaminationReportIssued } from './packages/database/src/seed/seed-examination-report-issued.ts';
+import { seedPaginationCases, clearPaginationCases } from './packages/database/src/seed/seed-pagination.ts';
 
 // prettier-ignore
 try { loadEnvFile(); } catch {/* ignore errors*/}
@@ -24,11 +31,13 @@ try { loadEnvFile(); } catch {/* ignore errors*/}
 const target = process.env.TEST_TARGET || 'portal';
 const baseUrls: Record<string, string> = {
 	'cross-service': process.env.MANAGE_BASE_URL || 'http://localhost:8090',
+	'full-journey': process.env.MANAGE_BASE_URL || 'http://localhost:8090',
 	manage: process.env.MANAGE_BASE_URL || 'http://localhost:8090',
 	portal: process.env.PORTAL_BASE_URL || 'http://localhost:8080'
 };
 const specPatterns: Record<string, string> = {
 	'cross-service': 'cypress/e2e/cross-service/**/*',
+	'full-journey': 'cypress/e2e/full-journey/**/*',
 	manage: 'cypress/e2e/manage/**/*',
 	portal: 'cypress/e2e/portal/**/*'
 };
@@ -103,15 +112,20 @@ export default defineConfig({
 				},
 				seedDb: seedCy,
 				seedExaminationReport,
+				seedExaminationReportIssuedDocuments,
+				seedExaminationSubmissionDocuments,
 				clearExaminationReportFiles,
 				setDocumentVirusCheckStatus,
 				seedGateway2SubmittedDocuments,
 				seedGateway3DeclarationDocuments,
+				seedPaginationCases,
+				clearPaginationCases,
 				seedGateway3SubmissionDocuments,
 				seedGateway3Submitted,
 				seedExaminationReadyToStart,
 				seedExaminationDeclarationDocuments,
 				seedExaminationInExamination,
+				seedExaminationReportIssued,
 				seedGateway3TriggerResubmission,
 				seedUpdateGateway2Workshop: async ({ reference, workshopData }) => {
 					return seedUpdateGateway2Workshop({ reference, workshopData });
@@ -120,8 +134,8 @@ export default defineConfig({
 					await runCommand('node packages/database/src/seed/seed-prod.ts');
 					return null;
 				},
-				seedCase: async () => {
-					await seedPortalCases({ caseOnly: true });
+				seedCase: async (options?: { singleLpa?: boolean }) => {
+					await seedPortalCases({ caseOnly: true, singleLpa: options?.singleLpa });
 					return null;
 				},
 				seedAssignedToMeCase: async () => {
@@ -136,11 +150,11 @@ export default defineConfig({
 					await runCommand('node packages/database/src/seed/seed-gw3-resubmission-dev.ts');
 					return null;
 				},
-				seedPortalSmokeCase: async (options?: { email?: string }) => {
-					const stdout = await runCommand(
-						'node packages/database/src/seed/seed-portal-smoke.ts',
-						options?.email ? { CYPRESS_PORTAL_SMOKE_EMAIL: options.email } : {}
-					);
+				seedPortalSmokeCase: async (options?: { email?: string; stage?: 'in-examination' }) => {
+					const stdout = await runCommand('node packages/database/src/seed/seed-portal-smoke.ts', {
+						...(options?.email && { CYPRESS_PORTAL_SMOKE_EMAIL: options.email }),
+						...(options?.stage && { CYPRESS_SMOKE_STAGE: options.stage })
+					});
 					const jsonLine = stdout.split('\n').find((line) => line.trim().startsWith('{'));
 					if (!jsonLine) {
 						throw new Error('Portal smoke seed script did not return a result');

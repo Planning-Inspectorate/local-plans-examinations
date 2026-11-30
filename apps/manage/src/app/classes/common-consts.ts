@@ -2,6 +2,8 @@ export const COMMON_CONSTS = {
 	OVERVIEW_JOURNEY_ID: 'edit-case-overview',
 	GATEWAY_1_JOURNEY_ID: 'gateway-1',
 	GATEWAY_2_JOURNEY_ID: 'gateway-2',
+	GATEWAY_2_ASSESSOR_JOURNEY_ID: 'gateway-2-assessor-journey',
+	GATEWAY_3_ASSESSOR_JOURNEY_ID: 'gateway-3-assessor-journey',
 	GATEWAY_2_WORKSHOP_JOURNEY_ID: 'gateway-2-workshop',
 	GATEWAY_3_JOURNEY_ID: 'gateway-3',
 	RESUBMISSION_DOCUMENTS_FIELD: 'resubmissionDocuments',
@@ -55,7 +57,7 @@ export const COMMON_CONSTS = {
 		'scoping-cons',
 		'cons-summ',
 		'summary-of-consultation',
-		'subsequent-work-towards-a-draft-plan'
+		'evidence-on-engagement'
 	]
 };
 export const GATEWAY_SUBMISSION_FILE_UPLOAD_LIMIT_BYTES = 250 * 1000 * 1000; // 250MB
@@ -66,5 +68,8 @@ export const NUM_EXAMINATION_HEARING_QUESTIONS = 200;
 export const questionPrefix = [
 	'examination-hearing-location-type-',
 	'examination-hearing-remote-meeting-link-known-',
-	'examination-hearing-location-known-'
+	'examination-hearing-location-known-',
+	'gateway-2-location-type-',
+	'gateway-2-workshop-location-known-',
+	'gateway-2-remote-meeting-link-known-'
 ];

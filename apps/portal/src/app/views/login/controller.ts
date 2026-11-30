@@ -4,6 +4,8 @@ import type { Request, Response } from 'express';
 import bcrypt from 'bcrypt';
 import { sendAuthCodeNotification } from '../auth/send-code.ts';
 import { createOneTimePassword } from '../auth/one-time-password.ts';
+import { canViewCase } from '../../auth/can-view-case.ts';
+import { NotifyError, NotifyErrorReason } from '@pins/local-plans-lib/govnotify/notify-error.ts';
 
 const MAX_ATTEMPTS = 3;
 const LOCAL_ONE_TIME_PASSWORD = '12345';
@@ -11,12 +13,12 @@ const LOCAL_ONE_TIME_PASSWORD = '12345';
 export function buildEnterEmailPage(viewData = {}): AsyncRequestHandler {
 	return async (req: Request, res: Response) => {
 		delete req.session.email;
+		delete req.session.otpDeliveryFailed;
 
 		return res.render('views/login/enter-email-page.njk', {
 			pageTitle: 'Sign-in',
 			pageHeading: 'Sign-in',
 			emailQuestionText: 'What is your email address?',
-			backLinkUrl: `/`,
 			...viewData
 		});
 	};
@@ -26,6 +28,8 @@ export function buildSubmitEmailPage(service: PortalService): AsyncRequestHandle
 	const { logger, db } = service;
 	return async (req: Request, res: Response) => {
 		const { email } = req.body;
+		// each submission starts clean: only a failed send below may set this again
+		delete req.session.otpDeliveryFailed;
 
 		if (!email || typeof email !== 'string' || email.trim().length === 0) {
 			logger.info('Email address not provided');
@@ -33,7 +37,7 @@ export function buildSubmitEmailPage(service: PortalService): AsyncRequestHandle
 				pageTitle: 'Sign-in',
 				pageHeading: 'Sign-in',
 				emailQuestionText: 'What is your email address?',
-				backLinkUrl: `/`,
+
 				errors: { email: { msg: 'Enter an email address in the correct format, like name@example.com' } },
 				errorSummaryTitle: 'There is a problem',
 				errorSummary: [{ text: 'Enter an email address in the correct format, like name@example.com', href: '#email' }]
@@ -51,7 +55,7 @@ export function buildSubmitEmailPage(service: PortalService): AsyncRequestHandle
 				pageTitle: 'Sign-in',
 				pageHeading: 'Sign-in',
 				emailQuestionText: 'What is your email address?',
-				backLinkUrl: `/`,
+
 				errors: { email: { msg: 'Enter an email address in the correct format, like name@example.com' } },
 				errorSummaryTitle: 'There is a problem',
 				errorSummary: [{ text: 'Enter an email address in the correct format, like name@example.com', href: '#email' }]
@@ -60,9 +64,10 @@ export function buildSubmitEmailPage(service: PortalService): AsyncRequestHandle
 
 		try {
 			const emailIsAssociatedToACase = await db.case.findFirst({
-				where: { email: sanitisedEmail, deletedDate: null },
+				where: canViewCase(sanitisedEmail),
 				orderBy: { createdAt: 'desc' }
 			});
+
 			if (!emailIsAssociatedToACase) {
 				logger.info('Login attempt with unrecognised email');
 				delete req.session.email;
@@ -70,7 +75,7 @@ export function buildSubmitEmailPage(service: PortalService): AsyncRequestHandle
 					pageTitle: 'Sign-in',
 					pageHeading: 'Sign-in',
 					emailQuestionText: 'What is your email address?',
-					backLinkUrl: `/`,
+
 					errors: { email: { msg: 'Enter an email address linked to a case on this service' } },
 					errorSummaryTitle: 'There is a problem',
 					errorSummary: [{ text: 'We did not recognise that email address', href: '#email' }]
@@ -124,9 +129,14 @@ export function buildSubmitEmailPage(service: PortalService): AsyncRequestHandle
 					signInUrl
 				});
 			} catch (error) {
-				logger.error({ error }, 'Failed to send OTP email');
+				const reason = error instanceof NotifyError ? error.getReason() : undefined;
+				if (reason === NotifyErrorReason.TEAM_ONLY_KEY || reason === NotifyErrorReason.TRIAL_MODE) {
+					logger.error({ error }, `Failed to send OTP email due to ${reason} error`);
+				} else {
+					req.session.otpDeliveryFailed = true;
+					logger.error({ error }, `Failed to send OTP email due to ${reason ?? 'unexpected'} error`);
+				}
 				// Redirect so the OTP form posts to /enter-code, not back to this handler
-				req.session.otpDeliveryFailed = true;
 				return res.redirect(`${req.baseUrl}/enter-code`);
 			}
 
@@ -140,7 +150,7 @@ export function buildSubmitEmailPage(service: PortalService): AsyncRequestHandle
 				pageTitle: 'Sign-in',
 				pageHeading: 'Sign-in',
 				emailQuestionText: 'What is your email address?',
-				backLinkUrl: `/`,
+
 				errors: { email: { msg: 'Something went wrong. Please try again later.' } },
 				errorSummaryTitle: 'We could not sign you in',
 				errorSummary: [{ text: 'Something went wrong. Please try again later.', href: '#email' }]
@@ -220,7 +230,7 @@ export function buildSubmitOtpPage(service: PortalService) {
 
 		try {
 			const emailIsAssociatedToACase = await db.case.findFirst({
-				where: { email, deletedDate: null }
+				where: canViewCase(email)
 			});
 			if (!emailIsAssociatedToACase) {
 				logger.info('OTP verification attempted for an unrecognised email');
@@ -388,7 +398,7 @@ export function buildRequestNewCode(service: PortalService): AsyncRequestHandler
 		}
 
 		try {
-			const caseRecord = await db.case.findFirst({ where: { email, deletedDate: null } });
+			const caseRecord = await db.case.findFirst({ where: canViewCase(email) });
 			if (!caseRecord) {
 				logger.info('New code requested for unrecognised email');
 				return res.redirect(`${req.baseUrl}/enter-code`);

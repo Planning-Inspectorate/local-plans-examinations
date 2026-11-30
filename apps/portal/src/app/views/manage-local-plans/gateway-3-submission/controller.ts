@@ -7,6 +7,7 @@ import {
 	buildList,
 	buildSave,
 	buildSaveDataToSession,
+	type Journey,
 	JourneyResponse,
 	question,
 	type SaveDataFn,
@@ -21,7 +22,8 @@ import {
 	CHECK_ANSWERS_REDIRECTS,
 	createGateway3Questions,
 	GW3_FILE_UPLOAD_QUESTIONS,
-	GW3_REQUIRED_FILE_UPLOAD_QUESTIONS
+	GW3_REQUIRED_FILE_UPLOAD_QUESTIONS,
+	REQUIRED_GATEWAY_3_ITEM_TITLES
 } from './questions.ts';
 import {
 	getDocumentSetIdsByFolderName,
@@ -50,6 +52,7 @@ import {
 	sortGateway3Submissions,
 	type Gateway3SubmissionSummary
 } from '#util/gateway-3-submission.ts';
+import { formatDisplayDate } from '#util/date.ts';
 import { DocumentUtil } from '@pins/local-plans-lib/util/documents.ts';
 
 // ---------------------------------------------------------------------------
@@ -147,17 +150,6 @@ function redirectToFileUploaderQuestion(req: Request) {
 	const planReference = getRoutePlanReference(req);
 	const planPath = planReference ? `/${encodeURIComponent(planReference)}` : '';
 	return `${req.baseUrl}${planPath}/gateway-3-submission/${req.params.section}/${req.params.question}`;
-}
-
-function formatDisplayDate(date: Date | null | undefined) {
-	if (!date) {
-		return undefined;
-	}
-	return date.toLocaleDateString('en-GB', {
-		day: 'numeric',
-		month: 'long',
-		year: 'numeric'
-	});
 }
 
 function formatDisplayTime(date: Date) {
@@ -459,7 +451,8 @@ export function buildGateway3CheckAnswersList(): RequestHandler {
 	return (req, res, next) => {
 		const request = req as Gateway3Request;
 		return buildList({
-			pageCaption: request.currentCase?.planTitle
+			pageCaption: request.currentCase?.planTitle,
+			requiredItemTitles: REQUIRED_GATEWAY_3_ITEM_TITLES
 		})(req, res, next);
 	};
 }
@@ -712,6 +705,13 @@ export function buildGetJourneyResponseFromCase(service: PortalService): Request
 
 const GATEWAY_3_SUBMIT_ERROR = 'Add all required documents before submitting';
 
+const REQUIRED_GATEWAY_3_FIELD_NAMES = [
+	'examinationWebsite',
+	...gateway3RequiredFileUploadQuestionConfigs.map((question) => question.fieldName)
+];
+
+const REQUIRED_GATEWAY_3_FIELD_NAME_SET = new Set(REQUIRED_GATEWAY_3_FIELD_NAMES);
+
 function hasRequiredQuestionAnswer(answers: Record<string, unknown>, fieldName: string) {
 	const answer = answers[fieldName];
 	if (Array.isArray(answer)) {
@@ -724,11 +724,19 @@ function hasRequiredQuestionAnswer(answers: Record<string, unknown>, fieldName: 
 }
 
 function hasAllRequiredAnswers(answers: Record<string, unknown>) {
-	const requiredFieldNames = [
-		'examinationWebsite',
-		...gateway3RequiredFileUploadQuestionConfigs.map((q) => q.fieldName)
-	];
-	return requiredFieldNames.every((fieldName) => hasRequiredQuestionAnswer(answers, fieldName));
+	return REQUIRED_GATEWAY_3_FIELD_NAMES.every((fieldName) => hasRequiredQuestionAnswer(answers, fieldName));
+}
+
+function getFirstIncompleteRequiredSection(answers: Record<string, unknown>, journey: Journey | undefined) {
+	const section = journey?.sections.find((section) =>
+		section.questions.some(
+			(question) =>
+				REQUIRED_GATEWAY_3_FIELD_NAME_SET.has(question.fieldName) &&
+				!hasRequiredQuestionAnswer(answers, question.fieldName)
+		)
+	);
+
+	return section?.segment ?? 'ready-to-submit';
 }
 
 export function buildValidateGateway3Submission(): RequestHandler {
@@ -749,7 +757,7 @@ export function buildValidateGateway3Submission(): RequestHandler {
 		res.locals.errorSummary = [
 			{
 				text: GATEWAY_3_SUBMIT_ERROR,
-				href: '#required-information'
+				href: `#${getFirstIncompleteRequiredSection(answers, res.locals.journey as Journey | undefined)}`
 			}
 		];
 
@@ -801,6 +809,11 @@ export function buildPostDeclarationPage(service: PortalService): RequestHandler
 		const encodedPlanReference = planReference ? encodeURIComponent(planReference) : undefined;
 		const submissionDate = new Date();
 		const caseId = request.currentCase?.id;
+		const latestSubmission = sortGateway3Submissions(request.currentCase?.gateway3Info?.submissions ?? []).at(-1);
+		const existingOpenSubmission =
+			latestSubmission?.id && latestSubmission.decision == null && latestSubmission.completionDate == null
+				? latestSubmission
+				: null;
 
 		if (!caseId) {
 			service.logger.error(`No case loaded for Gateway 3 declaration submission ${planReference ?? ''}`);
@@ -819,7 +832,17 @@ export function buildPostDeclarationPage(service: PortalService): RequestHandler
 				}),
 				service.db.gateway3Info.update({
 					where: { caseId },
-					data: { actualDate: submissionDate }
+					data: {
+						actualDate: submissionDate,
+						submissions: existingOpenSubmission
+							? {
+									update: {
+										where: { id: existingOpenSubmission.id },
+										data: { submittedDate: submissionDate }
+									}
+								}
+							: { create: { submittedDate: submissionDate } }
+					}
 				}),
 				DocumentUtil.commitTempDocuments(service, caseId, [...documentSetIds.values()])
 			]);

@@ -1,5 +1,7 @@
 import type { PortalService } from '#service';
+import { formatDisplayDate } from '#util/date.ts';
 import { getExaminationStatusTagClass } from '#util/examination-status-tag.ts';
+import { getEffectiveExaminationStatus, type ExaminationPause } from '#util/examination-pause.ts';
 import { type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import multer from 'multer';
 import {
@@ -25,6 +27,7 @@ import {
 } from '@pins/local-plans-lib/forms/custom-components/file-uploader/index.ts';
 import { DocumentUtil } from '@pins/local-plans-lib/util/documents.ts';
 import { EXAMINATION_STATUS_ID } from '@pins/local-plans-database/src/seed/static-data/ids/index.ts';
+import { DOCUMENT_SET_ID } from '@pins/local-plans-database/src/seed/static-data/ids/document-set.ts';
 import { DOCUMENT_SET_FOLDER_NAME } from '@pins/local-plans-database/src/seed/static-data/ids/document-set.ts';
 import type { CaseModel } from '@pins/local-plans-database/src/client/models/Case.ts';
 import lusca from 'lusca';
@@ -42,9 +45,11 @@ type ExaminationInfoRecord = {
 	examinationWebsiteUrl: string | null;
 	expectedSubmissionForExaminationDate: Date | null;
 	submissionForExaminationDate: Date | null;
+	soundUnsoundDate: Date | null;
 	miqDocumentSharedDate: Date | null;
 	miqDocumentSharedBy?: string | null;
 	statusLookup: { displayName: string } | null;
+	planPauseHistory?: ExaminationPause[];
 };
 
 type CaseWithExaminationInfo = CaseModel & {
@@ -117,20 +122,27 @@ function getExaminationSubmissionUrl(req: Request) {
 	return `${getPlanDetailsUrl(req)}/examination`;
 }
 
-function formatDisplayDate(date: Date) {
-	return date.toLocaleDateString('en-GB', {
-		day: 'numeric',
-		month: 'long',
-		year: 'numeric'
-	});
-}
-
 function formatDisplayTime(date: Date) {
 	return date.toLocaleTimeString('en-GB', {
 		hour: '2-digit',
 		minute: '2-digit',
-		hour12: false
+		hour12: false,
+		timeZone: 'Europe/London'
 	});
+}
+
+function effectiveExaminationStatus(examinationInfo: ExaminationInfoRecord | null | undefined) {
+	return examinationInfo
+		? getEffectiveExaminationStatus(examinationInfo.status, examinationInfo.planPauseHistory)
+		: undefined;
+}
+
+function decodeFileName(fileName: string) {
+	try {
+		return decodeURIComponent(fileName);
+	} catch {
+		return fileName;
+	}
 }
 
 function getRouteFileUploadQuestion(req: Request): ExaminationFileUploadQuestion {
@@ -273,13 +285,17 @@ export function setExaminationViewLocals(req: Request, res: Response) {
 	res.locals.requiredItemTitles = REQUIRED_EXAMINATION_ITEM_TITLES;
 
 	const examinationInfo = currentCase?.examinationInfo;
+	const examinationStatus = effectiveExaminationStatus(examinationInfo);
 	if (examinationInfo?.expectedSubmissionForExaminationDate) {
 		res.locals.targetDate = formatDisplayDate(examinationInfo.expectedSubmissionForExaminationDate);
 	}
-	if (examinationInfo && examinationInfo.status !== EXAMINATION_STATUS_ID.CANNOT_START_YET) {
+	if (examinationInfo && examinationStatus && examinationStatus !== EXAMINATION_STATUS_ID.CANNOT_START_YET) {
 		res.locals.statusTag = {
-			label: examinationInfo.statusLookup?.displayName ?? examinationInfo.status,
-			class: getExaminationStatusTagClass(examinationInfo.status) ?? 'govuk-tag govuk-tag--blue'
+			label:
+				examinationStatus === EXAMINATION_STATUS_ID.PAUSED
+					? 'Paused'
+					: (examinationInfo.statusLookup?.displayName ?? examinationStatus),
+			class: getExaminationStatusTagClass(examinationStatus) ?? 'govuk-tag govuk-tag--blue'
 		};
 	} else {
 		delete res.locals.statusTag;
@@ -299,7 +315,7 @@ export function setExaminationViewData(req: Request, res: Response, next: NextFu
 
 export function buildGuardExaminationAvailable(): RequestHandler {
 	return (req, res, next) => {
-		const status = (req as ExaminationRequest).currentCase?.examinationInfo?.status;
+		const status = effectiveExaminationStatus((req as ExaminationRequest).currentCase?.examinationInfo);
 		if (status && status !== EXAMINATION_STATUS_ID.CANNOT_START_YET) {
 			return next();
 		}
@@ -309,7 +325,7 @@ export function buildGuardExaminationAvailable(): RequestHandler {
 
 export function buildGuardExaminationEdit(): RequestHandler {
 	return (req, res, next) => {
-		const status = (req as ExaminationRequest).currentCase?.examinationInfo?.status;
+		const status = effectiveExaminationStatus((req as ExaminationRequest).currentCase?.examinationInfo);
 		if (status && EDITABLE_EXAMINATION_STATUSES.has(status)) {
 			return next();
 		}
@@ -326,7 +342,7 @@ export function buildSubmittedExaminationView(service: PortalService): RequestHa
 		const examinationInfo = request.currentCase?.examinationInfo;
 		const submissionDate = examinationInfo?.submissionForExaminationDate;
 
-		if (!examinationInfo || EDITABLE_EXAMINATION_STATUSES.has(examinationInfo.status)) {
+		if (!examinationInfo || EDITABLE_EXAMINATION_STATUSES.has(effectiveExaminationStatus(examinationInfo) ?? '')) {
 			return next();
 		}
 
@@ -336,11 +352,7 @@ export function buildSubmittedExaminationView(service: PortalService): RequestHa
 		}
 		res.locals.pageTitle = 'Examination submission';
 		res.locals.pageHeading = 'Examination submission';
-		if (examinationInfo.miqDocumentSharedDate) {
-			res.locals.submissionDate = formatDisplayDate(examinationInfo.miqDocumentSharedDate);
-			res.locals.submissionTime = formatDisplayTime(examinationInfo.miqDocumentSharedDate);
-			res.locals.submitter = examinationInfo.miqDocumentSharedBy || request.currentCase?.email;
-		} else if (submissionDate) {
+		if (submissionDate) {
 			res.locals.submissionDate = formatDisplayDate(submissionDate);
 			res.locals.submissionTime = formatDisplayTime(submissionDate);
 			res.locals.submitter = request.currentCase?.email;
@@ -424,7 +436,10 @@ export function buildGetJourneyResponseFromCase(service: PortalService): Request
 			where: { reference: planReference },
 			include: {
 				examinationInfo: {
-					include: { statusLookup: true }
+					include: {
+						statusLookup: true,
+						planPauseHistory: true
+					}
 				},
 				gateway3Info: {
 					select: { examinationWebsiteUrl: true }
@@ -457,6 +472,26 @@ export function buildGetJourneyResponseFromCase(service: PortalService): Request
 		if (examinationWebsiteUrl) {
 			answers.examinationWebsiteUrl = examinationWebsiteUrl;
 		}
+
+		const examinationReportFiles = await DocumentUtil.loadUploadedDocuments(
+			service,
+			currentCase.id,
+			DOCUMENT_SET_ID.EXAMINATION_REPORT
+		);
+		const issuedDate = currentCase.examinationInfo?.soundUnsoundDate;
+		res.locals.examinationReportFiles = examinationReportFiles.flatMap((file) => {
+			const documentGuid = file.metadata?.documentGuid;
+			if (typeof documentGuid !== 'string') {
+				return [];
+			}
+			return [
+				{
+					fileName: decodeFileName(file.fileName),
+					href: `${getExaminationSubmissionUrl(req)}/download-document/${encodeURIComponent(documentGuid)}`,
+					...(issuedDate && { issuedDate: formatDisplayDate(issuedDate) })
+				}
+			];
+		});
 
 		const documentSetIdsByFolderName = await DocumentUtil.getDocumentSetIdsByFolderName(
 			service,

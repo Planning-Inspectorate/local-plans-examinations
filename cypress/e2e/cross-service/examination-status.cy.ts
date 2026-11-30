@@ -22,21 +22,21 @@ describe('Cross-service examination status', { baseUrl: Cypress.env('portalBaseU
 		() => {
 			loadPlanDetails().then((plan) => {
 				openSeededExaminationSubmission(plan);
-				planDetailsPage.verifyProgressRow('Examination', `Submitted: ${todayDisplay}`, plan.status5);
+				planDetailsPage.verifyProgressRow('Examination', `Submitted: ${todayDisplay}`, plan.submitted);
 
 				examinationPage.visit(plan.urlReference);
 				examinationPage.verifyLoaded();
-				examinationPage.verifyStatusTag(plan.status5);
+				examinationPage.verifyStatusTag(plan.submitted);
 
 				assignExaminationInspectorInManage(plan.reference, 'Inspector 1');
 
 				examinationPage.visit(plan.urlReference);
 				examinationPage.verifyLoaded();
-				examinationPage.verifyStatusTag(plan.status6);
+				examinationPage.verifyStatusTag(plan.inExamination);
 				examinationPage.backLink.click();
 
 				planDetailsPage.verifyLoaded();
-				planDetailsPage.verifyProgressRow('Examination', `Submitted: ${todayDisplay}`, plan.status6);
+				planDetailsPage.verifyProgressRow('Examination', `Submitted: ${todayDisplay}`, plan.inExamination);
 			});
 		}
 	);

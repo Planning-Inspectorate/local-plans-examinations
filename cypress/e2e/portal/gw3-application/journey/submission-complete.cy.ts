@@ -6,8 +6,7 @@ import { openSeededGateway3DeclarationPage } from '../../../../flows/portal/gate
 import { planDetailsPage } from '../../../../page-objects/portal/plan-details/plan-details-page.ts';
 
 const loadPlanDetails = () => cy.fixture<PlanDetailsFixture>('portal/plan-details.json');
-const today = new Date();
-const todayDisplay = today.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+const todayDisplay = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 
 describe('Gateway 3 application complete page journeys', () => {
 	beforeEach(() => {
@@ -30,7 +29,7 @@ describe('Gateway 3 application complete page journeys', () => {
 			gateway3SubmissionCompletePage.checkSubmissionStatusLink(plan.urlReference).click();
 
 			planDetailsPage.verifyLoaded();
-			planDetailsPage.verifyProgressRow('Gateway 3 - readiness check', `Submitted: ${todayDisplay}`, 'Under review');
+			planDetailsPage.verifyProgressRow('Gateway 3', `Submitted: ${todayDisplay}`, 'Under review');
 		});
 	});
 });

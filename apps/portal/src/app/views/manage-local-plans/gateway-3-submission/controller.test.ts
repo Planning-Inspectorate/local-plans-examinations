@@ -24,6 +24,9 @@ import type { PortalService } from '#service';
 import type { NextFunction, Request, Response } from 'express';
 import multer from 'multer';
 import { GATEWAY_3_DECISION_ID, GATEWAY_3_STATUS } from '@pins/local-plans-database/src/seed/static-data/ids/index.ts';
+import { JourneyResponse } from '@planning-inspectorate/dynamic-forms';
+import { createJourney, JOURNEY_ID } from './journey.ts';
+import { createGateway3Questions } from './questions.ts';
 
 function buildMockDocumentSets() {
 	const folderNames = [
@@ -84,7 +87,8 @@ describe('setGateway3ViewLocals', () => {
 		const req = {
 			currentCase: {
 				planTitle: 'Test Local Plan',
-				gateway3Info: { expectedDate: new Date('2026-06-12T00:00:00.000Z') }
+				// UK midnight during BST falls on the previous UTC day.
+				gateway3Info: { expectedDate: new Date('2026-06-11T23:00:00.000Z') }
 			},
 			params: { planReference: 'PLAN-003' }
 		} as any;
@@ -737,6 +741,32 @@ describe('buildGateway3CheckAnswersList', () => {
 });
 
 describe('buildValidateGateway3Submission', () => {
+	async function validateMissingAnswers(answers: Record<string, unknown>) {
+		const handler = buildValidateGateway3Submission();
+		let statusCode: number | undefined;
+		const req = {
+			baseUrl: '/manage-local-plans',
+			params: { planReference: 'PLAN-001' },
+			session: {}
+		} as unknown as Request;
+		const journeyResponse = new JourneyResponse(JOURNEY_ID, 'case-id', answers);
+		const res = {
+			status(code: number) {
+				statusCode = code;
+				return res;
+			},
+			render: () => {},
+			locals: {
+				journey: createJourney(req, journeyResponse, createGateway3Questions('PLAN-001')),
+				journeyResponse
+			}
+		} as unknown as Response;
+
+		await handler(req, res, (() => {}) as NextFunction);
+
+		return { statusCode, locals: res.locals };
+	}
+
 	it('calls next when all required answers are present', () => {
 		const handler = buildValidateGateway3Submission();
 		const req = { params: { planReference: 'PLAN-001' } } as unknown as Request;
@@ -769,41 +799,34 @@ describe('buildValidateGateway3Submission', () => {
 	});
 
 	it('renders the check your answers page with an error when required answers are missing', async () => {
-		const handler = buildValidateGateway3Submission();
-		const req = { params: { planReference: 'PLAN-001' }, session: {} } as unknown as Request;
-		let statusCode: number | undefined;
-		const res = {
-			status(code: number) {
-				statusCode = code;
-				return res;
-			},
-			render: () => {},
-			locals: {
-				journey: {
-					sections: [
-						{
-							name: 'Required Information',
-							segment: 'required-information',
-							getStatus: () => 'in-progress',
-							questions: []
-						}
-					],
-					isComplete: () => false,
-					taskListTemplate: 'views/layouts/main.njk',
-					journeyTitle: 'Gateway 3 submission'
-				},
-				journeyResponse: { answers: {} }
-			}
-		} as unknown as Response;
-		const next = () => {};
-
-		await handler(req, res, next as NextFunction);
+		const { statusCode, locals } = await validateMissingAnswers({});
 
 		assert.strictEqual(statusCode, 400);
-		assert.strictEqual(res.locals.errors?.submit?.text, 'Add all required documents before submitting');
-		assert.deepStrictEqual(res.locals.errorSummary, [
-			{ text: 'Add all required documents before submitting', href: '#required-information' }
+		assert.strictEqual(locals.errors?.submit?.text, 'Add all required documents before submitting');
+		assert.deepStrictEqual(locals.errorSummary, [
+			{ text: 'Add all required documents before submitting', href: '#procedural-documents' }
 		]);
+	});
+
+	it('links the error to the first section with a missing required answer', async () => {
+		const { locals: consultationLocals } = await validateMissingAnswers({
+			statementOfCompliance: [{}],
+			statementOfSoundness: [{}],
+			consultationProposedPlanSummary: [{}]
+		});
+
+		assert.strictEqual(consultationLocals.errorSummary?.[0]?.href, '#consultation-documents');
+
+		const { locals: planContentLocals } = await validateMissingAnswers({
+			statementOfCompliance: [{}],
+			statementOfSoundness: [{}],
+			consultationProposedPlanSummary: [{}],
+			consultationEngagementSummary: [{}],
+			scopingConsultationSummary: [{}],
+			consultationContentEvidenceSummary: [{}]
+		});
+
+		assert.strictEqual(planContentLocals.errorSummary?.[0]?.href, '#plan-content-evidence-and-background');
 	});
 });
 
@@ -853,7 +876,11 @@ describe('handleMulterFileSizeError', () => {
 	it('redirects with error when multer file size limit is exceeded', () => {
 		const err = new multer.MulterError('LIMIT_FILE_SIZE');
 		const req = {
-			params: { planReference: 'PLAN-001', section: 'required-information', question: 'proposed-local-plan' },
+			params: {
+				planReference: 'PLAN-001',
+				section: 'plan-content-evidence-and-background',
+				question: 'proposed-local-plan'
+			},
 			baseUrl: '/manage-local-plans',
 			session: {}
 		} as unknown as Request;
@@ -1174,7 +1201,7 @@ describe('buildPostDeclarationPage', () => {
 		};
 	}
 
-	it('updates the case submission date, Gateway 3 actual date and redirects to the submission-complete page', async () => {
+	it('records a Gateway 3 submission and redirects to the submission-complete page', async () => {
 		const declarationService = buildDeclarationService();
 		const transaction = declarationService.db.$transaction;
 		const caseUpdate = declarationService.db.case.update;
@@ -1201,8 +1228,46 @@ describe('buildPostDeclarationPage', () => {
 		const gateway3InfoUpdateArgs = gateway3InfoUpdate.mock.calls[0].arguments[0];
 		assert.deepStrictEqual(gateway3InfoUpdateArgs.where, { caseId: 'case-1' });
 		assert.strictEqual(gateway3InfoUpdateArgs.data.actualDate, caseUpdateArgs.data.submissionDate);
+		assert.strictEqual(
+			gateway3InfoUpdateArgs.data.submissions.create.submittedDate,
+			caseUpdateArgs.data.submissionDate
+		);
 
 		assert.strictEqual(redirectUrl, '/manage-local-plans/PLAN-001/gateway-3-submission/submission-complete');
+	});
+
+	it('marks an existing open Gateway 3 submission as submitted', async () => {
+		const declarationService = buildDeclarationService();
+		const handler = buildPostDeclarationPage(declarationService as unknown as PortalService);
+		const req = {
+			currentCase: {
+				id: 'case-1',
+				gateway3Info: {
+					submissions: [
+						{
+							id: 'gateway-3-submission-1',
+							decision: null,
+							completionDate: null,
+							submittedDate: null
+						}
+					]
+				}
+			},
+			params: { planReference: 'PLAN-001' }
+		} as unknown as Request;
+		const res = { redirect: () => {} } as unknown as Response;
+
+		await handler(req, res, () => {});
+
+		const caseUpdateArgs = declarationService.db.case.update.mock.calls[0].arguments[0];
+		const gateway3InfoUpdateArgs = declarationService.db.gateway3Info.update.mock.calls[0].arguments[0];
+		assert.deepStrictEqual(gateway3InfoUpdateArgs.data.submissions.update.where, {
+			id: 'gateway-3-submission-1'
+		});
+		assert.strictEqual(
+			gateway3InfoUpdateArgs.data.submissions.update.data.submittedDate,
+			caseUpdateArgs.data.submissionDate
+		);
 	});
 
 	it('commits the temporary Gateway 3 documents in the same transaction as the submission', async () => {

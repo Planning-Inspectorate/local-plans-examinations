@@ -24,7 +24,11 @@ import { OverviewSaveController } from './save/overview-save-controller.ts';
 import { Gateway1SaveController } from './save/gateway-1-save-controller.ts';
 import { Gateway2SaveController } from './save/gateway-2-save-controller.ts';
 import { Gateway3SaveController, saveGateway3Submissions } from './save/gateway-3-save-controller.ts';
-import { ExaminationSaveController } from './save/examination-save-controller.ts';
+import {
+	ExaminationSaveController,
+	PENDING_EXAMINATION_INSPECTOR_NOTIFICATION,
+	type PendingExaminationInspectorNotification
+} from './save/examination-save-controller.ts';
 import { formatDateToString } from '../../util/date.ts';
 import type { FileUploaderControllerOptions } from '@pins/local-plans-lib/forms/custom-components/file-uploader/upload-controller.ts';
 import { resolveSessionKey } from '@pins/local-plans-lib/forms/custom-components/file-uploader/upload-controller.ts';
@@ -34,7 +38,7 @@ import {
 } from '@pins/local-plans-database/src/seed/static-data/ids/index.ts';
 import { checkSoundUnsoundManuallySet } from '../../util/util.ts';
 import { pushAlertToSession } from '../../util/alert.ts';
-import { EXAMINING_INSPECTOR_FIELDS } from '../../classes/case-field-mappings.ts';
+import { EXAMINING_INSPECTOR_FIELDS, QA_INSPECTOR_FIELDS } from '../../classes/case-field-mappings.ts';
 import { TimetableSaveController } from './save/timetable-save-controller.ts';
 import {
 	sendGw2AssessorAppointedNotifyEmail,
@@ -42,11 +46,13 @@ import {
 	sendWorkshopReportUploadedNotifyEmail,
 	sendGw3AssessorAppointedNotifyEmail,
 	sendGw3PassNotifyEmail,
-	sendGw3ResubmissionNeededNotifyEmail
+	sendGw3ResubmissionNeededNotifyEmail,
+	sendExaminationNotifyEmail
 } from '../../../app/notify/notify-helper.ts';
+import { resolveAssessorDisplayName } from './assessor-helper.ts';
 
 import type CustomDocumentsQuestion from '../layouts/custom-documents-viewer/question.ts';
-type ManageListAction = 'edit' | 'remove' | undefined;
+type ManageListAction = 'add' | 'edit' | 'remove' | undefined;
 
 /** the name of the contacts section. */
 const CONTACTS_SECTION = 'contacts';
@@ -110,10 +116,41 @@ export function updateCaseField(service: ManageService): SaveDataFn {
 		const section = getParam(req.params.section);
 		const action = req.params.manageListAction as ManageListAction;
 		const currentItemId = getParam(req.params.manageListItemId);
+		const caseId = await resolveCaseIdFromReference(db, reference);
+		let existing;
 
 		if (action === 'remove') {
-			await removeItem({ db, reference, section, currentItemId });
+			await removeItem({ db, reference, section, currentItemId, service, req });
 			return;
+		}
+		switch (true) {
+			case req.url.includes('check-lpas') && action === 'edit':
+				existing =
+					req.url.includes('check-lpas') && action === 'edit'
+						? (
+								await db.lPA.findUnique({
+									where: { lpaCode: currentItemId },
+									select: { lpaName: true }
+								})
+							)?.lpaName
+						: null;
+				break;
+			case req.url.includes('assessor-gateway-2'):
+				existing = (
+					await db.gateway2Info.findUnique({
+						where: { caseId },
+						select: { assessorName: true }
+					})
+				)?.assessorName;
+				break;
+			case req.url.includes('assessor-gateway-3'):
+				existing = (
+					await db.gateway3Info.findUnique({
+						where: { caseId },
+						select: { assessorName: true }
+					})
+				)?.assessorName;
+				break;
 		}
 
 		let writeResponse: { dataWritten: boolean; writtenToDB: boolean };
@@ -144,6 +181,9 @@ export function updateCaseField(service: ManageService): SaveDataFn {
 			}
 			case COMMON_CONSTS.EXAMINATION_JOURNEY_ID: {
 				writeResponse = await new ExaminationSaveController(service, req, reference).prepareAndSave(data.answers);
+				if (writeResponse.writtenToDB && req.params.question === COMMON_CONSTS.PROGRAMME_OFFICER_QUESTION) {
+					pushAlertToSession(req, 'success', 'Changes saved');
+				}
 				break;
 			}
 			case COMMON_CONSTS.EXAMINATION_PAUSE_JOURNEY_ID: {
@@ -187,7 +227,89 @@ export function updateCaseField(service: ManageService): SaveDataFn {
 			const account = authSession.getAccount(req.session);
 			const currentUser = account?.name ?? 'Unknown';
 
-			await updateCaseHistory(service, req, db, oldValues, data.answers, reference, currentUser);
+			switch (true) {
+				case req.url.includes('check-lpas'): {
+					const lpa = await db.lPA.findUnique({
+						where: { lpaCode: data.answers.lpa },
+						select: {
+							lpaName: true
+						}
+					});
+					const lpaName = lpa?.lpaName ?? data.answers.lpa;
+					if (action == 'edit' && req.url.includes('check-lpas')) {
+						await updateCaseHistory(service, req, db, oldValues, data.answers, reference, currentUser, {
+							lpa: existing + ' updated to ' + lpaName
+						});
+					} else if (action == 'add') {
+						await updateCaseHistory(service, req, db, oldValues, data.answers, reference, currentUser, {
+							lpa: lpaName + ' added'
+						});
+					}
+					break;
+				}
+				case req.url.includes('assessor-gateway-2'): {
+					const assessor = (
+						await db.gateway2Info.findUnique({
+							where: { caseId },
+							select: { assessorName: true }
+						})
+					)?.assessorName;
+					const assessorName =
+						typeof assessor === 'string'
+							? await resolveAssessorDisplayName(service, req, 'gateway-2', assessor)
+							: assessor;
+
+					if (existing != null) {
+						//edit
+						const existingName =
+							typeof existing === 'string'
+								? await resolveAssessorDisplayName(service, req, 'gateway-2', existing)
+								: existing;
+						await updateCaseHistory(service, req, db, oldValues, data.answers, reference, currentUser, {
+							assessorName: 'Gateway 2 Assessor updated from ' + existingName + ' to ' + assessorName
+						});
+					} else {
+						//add
+						await updateCaseHistory(service, req, db, oldValues, data.answers, reference, currentUser, {
+							assessorName: 'Gateway 2 Assessor ' + assessorName + ' added'
+						});
+					}
+					break;
+				}
+				case req.url.includes('assessor-gateway-3'): {
+					const assessor = (
+						await db.gateway3Info.findUnique({
+							where: { caseId },
+							select: { assessorName: true }
+						})
+					)?.assessorName;
+					const assessorName =
+						typeof assessor === 'string'
+							? await resolveAssessorDisplayName(service, req, 'gateway-3', assessor)
+							: assessor;
+
+					if (existing != null) {
+						//edit
+						const existingName =
+							typeof existing === 'string'
+								? await resolveAssessorDisplayName(service, req, 'gateway-3', existing)
+								: existing;
+						await updateCaseHistory(service, req, db, oldValues, data.answers, reference, currentUser, {
+							gateway3AssessorName: 'Gateway 3 Assessor updated from ' + existingName + ' to ' + assessorName
+						});
+					} else {
+						//add
+						await updateCaseHistory(service, req, db, oldValues, data.answers, reference, currentUser, {
+							gateway3AssessorName: 'Gateway 3 Assessor ' + assessorName + ' added'
+						});
+					}
+					break;
+				}
+				default: {
+					await updateCaseHistory(service, req, db, oldValues, data.answers, reference, currentUser);
+					break;
+				}
+			}
 
 			if (data.answers.assessorName) {
 				if (firstSegmentUrl === COMMON_CONSTS.GATEWAY_3_JOURNEY_ID) {
@@ -218,21 +340,39 @@ async function removeItem({
 	db,
 	reference,
 	section,
-	currentItemId
+	currentItemId,
+	service,
+	req
 }: {
 	db: ManageService['db'];
 	reference: string;
 	section: string;
 	currentItemId: string;
+	service: ManageService;
+	req: Request;
 }): Promise<void> {
+	const account = authSession.getAccount(req.session);
+	const currentUser = account?.name ?? 'Unknown';
+
 	if (section === CONTACTS_SECTION) {
 		await db.contact.delete({ where: { id: currentItemId } });
 		return;
+	} else {
+		const lpa = await db.lPA.findUnique({
+			where: { lpaCode: currentItemId },
+			select: {
+				lpaName: true
+			}
+		});
+		const existingLpa = lpa?.lpaName ?? currentItemId;
+		await db.case.update({
+			where: { reference },
+			data: { lpas: { disconnect: { lpaCode: currentItemId } } }
+		});
+		await updateCaseHistory(service, req, db, { lpa: currentItemId }, { lpa: null }, reference, currentUser, {
+			lpa: existingLpa + ' removed'
+		});
 	}
-	await db.case.update({
-		where: { reference },
-		data: { lpas: { disconnect: { lpaCode: currentItemId } } }
-	});
 }
 
 /** Normalises a route param that may be a string, string array, or undefined. */
@@ -262,10 +402,11 @@ export function buildGetJourneyMiddleware(
 
 		const caseRecord = await db.case.findUnique({
 			where: { reference },
-			select: { id: true, planTitle: true }
+			select: { id: true, planTitle: true, deletedDate: true }
 		});
 
 		if (!caseRecord) return res.status(404).render('views/errors/404.njk');
+		if (caseRecord.deletedDate) return res.status(404).render('views/errors/404.njk');
 
 		res.locals.planTitle = caseRecord.planTitle;
 		res.locals.reference = reference;
@@ -322,7 +463,7 @@ export function buildCheckReportMiddleware(service: ManageService, journeyId: st
 		const questionUrl = getParam(req.params.question);
 		const caseReference = getParam(req.params.reference);
 		const caseId = await resolveCaseIdFromReference(service.db, caseReference);
-		const questionConfig = fileUploadQuestionConfigs.find((question) => question.url == questionUrl);
+		const questionConfig = Object.values(questions).find((question) => question.url == questionUrl);
 		if (!questionConfig) {
 			throw new Error(`Could not find question config for question url '${questionUrl}'`);
 		}
@@ -335,9 +476,12 @@ export function buildCheckReportMiddleware(service: ManageService, journeyId: st
 			questionUrl,
 			req.originalUrl,
 			service,
-			req.session.fileUploader?.[fileUploaderCaseSessionKeyForField(req, questionConfig.fieldName)]?.uploadedFiles ??
-				[],
-			questionConfig.title
+			questionConfig.fieldName
+				? (req.session.fileUploader?.[fileUploaderCaseSessionKeyForField(req, questionConfig.fieldName)]
+						?.uploadedFiles ?? [])
+				: [],
+			questionConfig.title,
+			req
 		);
 		res.render('views/layouts/submit-documents-check-your-answers', submissionCheckData);
 		return;
@@ -485,12 +629,34 @@ async function formatCaseHistoryEvent(
 	if (overrideLabel) {
 		return overrideLabel;
 	}
-	const label = key in caseHistoryLabels ? caseHistoryLabels[key] : key;
-	let oldValueText = 'updated to';
+	const label = Object.hasOwn(caseHistoryLabels, key) ? (caseHistoryLabels[key] ?? key) : key;
+
+	const formattedNewValue = await formatCaseHistoryValue(service, req, key, newValue);
+
 	if (oldValue != null && oldValue != '') {
-		oldValueText = `updated from ${await formatCaseHistoryValue(service, req, key, oldValue)} to`;
+		// edit
+		return `${label} updated from ${await formatCaseHistoryValue(service, req, key, oldValue)} to ${formattedNewValue}`;
 	}
-	return `${label} ${oldValueText} ${await formatCaseHistoryValue(service, req, key, newValue)}`;
+	const fieldsUsingUpdateWording = new Set([
+		'letterSentToMHCLGDate',
+		'letterIssueDate',
+		'factCheckDateReceivedFromInspector',
+		'factCheckDueDate',
+		'factCheckActualDate',
+		'factCheckReceivedBackFromLPADate',
+		'finalReportIssueDate',
+		'withdrawnDate',
+		'isSound',
+		'soundUnsoundDate',
+		'adoptionDate',
+		'approvedForCILDate',
+		'examinationWebsite'
+	]);
+
+	if (fieldsUsingUpdateWording.has(key)) {
+		return `${label} updated to ${formattedNewValue}`;
+	}
+	return `${label} ${formattedNewValue} added`; //add
 }
 
 async function formatCaseHistoryValue(service: ManageService, req: Request, question: string, value: unknown) {
@@ -515,6 +681,20 @@ async function formatCaseHistoryValue(service: ManageService, req: Request, ques
 	if (typeof value === 'boolean') {
 		return value;
 	}
+
+	const qaInspectorQuestions = new Set<string>(QA_INSPECTOR_FIELDS);
+
+	const qaInspectorLabels: Record<string, string> = {
+		'inspector-1': 'Inspector 1',
+		'inspector-2': 'Inspector 2',
+		'inspector-3': 'Inspector 3',
+		'inspector-4': 'Inspector 4'
+	};
+
+	if (qaInspectorQuestions.has(question)) {
+		return qaInspectorLabels[String(value)] ?? String(value ?? '');
+	}
+
 	const entraUserQuestions = new Set(['caseOfficer', ...EXAMINING_INSPECTOR_FIELDS]);
 	if (entraUserQuestions.has(question)) {
 		const entraClient = service.getEntraClient(req.session as authSession.SessionWithAuth);
@@ -841,11 +1021,10 @@ export function issueExaminationReport(service: ManageService, journeyId: string
 		if (existingExaminationDetails?.soundUnsoundDate && returnToManage) {
 			const manuallySetInFirstSubmission = await checkSoundUnsoundManuallySet(service, caseId);
 			const reportIssuedDate = manuallySetInFirstSubmission ? existingExaminationDetails.soundUnsoundDate : new Date();
-			if (!manuallySetInFirstSubmission) {
-				await new ExaminationSaveController(service, req, caseReference).prepareAndSave({
-					soundUnsoundDate: reportIssuedDate
-				});
-			}
+			await new ExaminationSaveController(service, req, caseReference).prepareAndSave({
+				status: EXAMINATION_STATUS_ID.REPORT_ISSUED,
+				...(!manuallySetInFirstSubmission && { soundUnsoundDate: reportIssuedDate })
+			});
 			await updateCaseHistory(service, req, service.db, { examinationReport: null }, {}, caseReference, currentUser, {
 				examinationReport: `Examination report document added; report issued on ${await formatCaseHistoryValue(service, req, '', reportIssuedDate)}`
 			});
@@ -859,11 +1038,10 @@ export function issueExaminationReport(service: ManageService, journeyId: string
 		}
 
 		const reportIssuedDate = existingExaminationDetails?.soundUnsoundDate ?? new Date();
-		if (!existingExaminationDetails?.soundUnsoundDate) {
-			await new ExaminationSaveController(service, req, caseReference).prepareAndSave({
-				soundUnsoundDate: reportIssuedDate
-			});
-		}
+		await new ExaminationSaveController(service, req, caseReference).prepareAndSave({
+			status: EXAMINATION_STATUS_ID.REPORT_ISSUED,
+			...(!existingExaminationDetails?.soundUnsoundDate && { soundUnsoundDate: reportIssuedDate })
+		});
 		await updateCaseHistory(
 			service,
 			req,
@@ -883,6 +1061,57 @@ export function issueExaminationReport(service: ManageService, journeyId: string
 		// After first time exam doc upload, go back to examination tab
 		res.redirect(`/case/${encodeURIComponent(caseReference)}/${encodeURIComponent(journeyId)}`);
 		return;
+	};
+}
+
+export function confirmExaminationInspectorAppointment(service: ManageService, journeyId: string): AsyncRequestHandler {
+	return async (req, res) => {
+		const caseReference = getParam(req.params.reference);
+		const session = req.session as typeof req.session & {
+			[PENDING_EXAMINATION_INSPECTOR_NOTIFICATION]?: PendingExaminationInspectorNotification;
+		};
+		const pending = session[PENDING_EXAMINATION_INSPECTOR_NOTIFICATION];
+		delete session[PENDING_EXAMINATION_INSPECTOR_NOTIFICATION];
+
+		if (!pending?.inspectorIds.length) {
+			pushAlertToSession(req, 'important', 'Examining inspector notification already sent');
+			res.redirect(`/case/${encodeURIComponent(caseReference)}/${encodeURIComponent(journeyId)}`);
+			return;
+		}
+
+		const caseRecord = await service.db.case.findUnique({
+			where: { reference: caseReference },
+			select: {
+				examinationInfo: {
+					select: {
+						examiningInspector1: true,
+						examiningInspector2: true,
+						examiningInspector3: true
+					}
+				}
+			}
+		});
+		const currentInspectorIds = new Set(
+			EXAMINING_INSPECTOR_FIELDS.map((field) => caseRecord?.examinationInfo?.[field]).filter((id): id is string =>
+				Boolean(id)
+			)
+		);
+		const inspectorIds = pending.inspectorIds.filter((id) => currentInspectorIds.has(id));
+
+		if (!inspectorIds.length) {
+			pushAlertToSession(req, 'important', 'No newly appointed inspectors remain to notify');
+			res.redirect(`/case/${encodeURIComponent(caseReference)}/${encodeURIComponent(journeyId)}`);
+			return;
+		}
+
+		await sendExaminationNotifyEmail(service, caseReference, 'appointedInspectorLpa', { request: req });
+		await sendExaminationNotifyEmail(service, caseReference, 'appointedInspector', {
+			request: req,
+			inspectorIds
+		});
+
+		pushAlertToSession(req, 'success', 'Examining inspector appointment confirmed and notification sent');
+		res.redirect(`/case/${encodeURIComponent(caseReference)}/${encodeURIComponent(journeyId)}`);
 	};
 }
 
@@ -1310,7 +1539,15 @@ export function preprocessQuestionProperties(
 			if (!submissionDetails) {
 				throw new Error(`No submission details found for case reference '${reference}'`);
 			}
-			const submissionDetailsSorted = sortGateway3Submissions(submissionDetails);
+			const submissionDetailsSorted: {
+				decision: string | null;
+				completionDate: Date | null;
+				submittedDate?: Date | null;
+			}[] = sortGateway3Submissions(submissionDetails);
+			if (submissionDetailsSorted.length === 0) {
+				// No submission rows yet: show submission 1 as not started. The row is created when a decision is saved.
+				submissionDetailsSorted.push({ decision: null, completionDate: null, submittedDate: null });
+			}
 			// todo update this to account for multiple gw3 submission questions
 			for (let i = 0; i < submissionDetailsSorted.length; i++) {
 				const submissionId = i + 1;

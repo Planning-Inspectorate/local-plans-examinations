@@ -47,7 +47,7 @@ import {
 	COMMON_CONSTS
 } from '../../classes/common-consts.ts';
 import { formatDateToString, parseDate } from '../../../app/util/date.ts';
-import { GW2QUESTIONS } from '../../../../../portal/src/app/views/manage-local-plans/gateway-2-submission/questions.ts';
+import { FRONT_OFFICE_GW2_QUESTIONS } from '@pins/local-plans-lib/app/questions.ts';
 import { fileUploadCountFormat } from '@pins/local-plans-lib/forms/custom-components/file-uploader/question.ts';
 
 type ManageQuestionConfig = BaseQuestionProps & Record<string, any>;
@@ -137,7 +137,7 @@ const MIQ_DOCUMENTS_FILE_UPLOAD_LIMIT_BYTES = 250 * 1000 * 1000; // 250MB
 
 const gw2QuestionsWithContinue = Object.fromEntries(
 	//front office has save and return not continue
-	Object.entries(GW2QUESTIONS).map(([key, question]) => [
+	Object.entries(FRONT_OFFICE_GW2_QUESTIONS).map(([key, question]) => [
 		key,
 		{
 			...question,
@@ -561,8 +561,9 @@ const examinationHearingBaseQuestions: Record<string, ManageQuestionConfig> = {
 				value: 'yes',
 				text: 'Yes',
 				conditional: {
-					question: 'Expected number of days to carry out the hearing',
-					type: 'number',
+					label: 'Number of days',
+					type: 'bold-number',
+					suffix: 'Days',
 					fieldName: 'hearingExpectedDays'
 				}
 			},
@@ -753,7 +754,7 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		question: 'What is the plan title?',
 		fieldName: 'planTitle',
 		url: 'plan-title',
-		title: 'Plan title',
+		title: 'Title',
 		validators: [new RequiredValidator('Enter a plan title')]
 	},
 	deleteCaseWhy: {
@@ -763,7 +764,7 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		inputAttributes: { 'data-cy': 'delete-case-reason' },
 		url: COMMON_CONSTS.DELETE_CASE_REASON,
 		title: 'Reason for deletion',
-		viewData: { continueButtonText: 'Continue', cancelLinkClasses: 'govuk-link' },
+		viewData: { continueButtonText: 'Continue' },
 		validators: [new RequiredValidator('Enter a reason for deleting this case')]
 	},
 	planBand: {
@@ -776,7 +777,7 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		question: 'What is the plan band?',
 		fieldName: 'planBand',
 		url: 'plan-band',
-		title: 'Plan band',
+		title: 'Band',
 		validators: [new RequiredValidator('Select a plan band')]
 	},
 	planType: {
@@ -788,7 +789,7 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		question: 'What is the plan type?',
 		fieldName: 'planType',
 		url: 'plan-type',
-		title: 'Plan type',
+		title: 'Type',
 		validators: [new RequiredValidator('Select a plan type')]
 	},
 	lpa: {
@@ -843,30 +844,35 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 				type: COMPONENT_TYPES.SINGLE_LINE_INPUT,
 				fieldName: 'firstName',
 				label: 'First name',
+				title: 'First name',
 				attributes: { 'data-cy': 'contact-first-name' }
 			},
 			{
 				type: COMPONENT_TYPES.SINGLE_LINE_INPUT,
 				fieldName: 'lastName',
 				label: 'Last name',
+				title: 'Last name',
 				attributes: { 'data-cy': 'contact-last-name' }
 			},
 			{
 				type: COMPONENT_TYPES.SINGLE_LINE_INPUT,
 				fieldName: 'email',
 				label: 'Email address',
+				title: 'Email address',
 				attributes: { 'data-cy': 'contact-email' }
 			},
 			{
 				type: COMPONENT_TYPES.SINGLE_LINE_INPUT,
 				fieldName: 'phone',
 				label: 'Phone number (optional)',
+				title: 'Phone number',
 				attributes: { 'data-cy': 'contact-phone' }
 			},
 			{
 				type: COMPONENT_TYPES.RADIO,
 				fieldName: 'lpaContact',
 				legend: 'Select the organisation for this contact',
+				title: 'Planning authority',
 				options: []
 			}
 		],
@@ -1050,6 +1056,7 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		validators: [new RequiredValidator('Input QA Inspector 3')],
 		inputAttributes: { 'data-cy': 'inspector-qa-3' }
 	},
+
 	//gateway 1
 	noticeOfIntentionPublishDate: {
 		type: COMPONENT_TYPES.DATE,
@@ -1185,6 +1192,69 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		url: 'programme-officer',
 		title: 'Programme officer'
 	},
+	examinationDocumentsCheck: {
+		type: CUSTOM_COMPONENTS.CUSTOM_EXAMINATION_DOCUMENTS_VIEW,
+		title: 'Examination documents',
+		question: 'Examination documents',
+		fieldName: 'examinationDocuments',
+		url: 'examination-documents'
+	},
+	programmeOfficerDetailsExam: {
+		type: CUSTOM_COMPONENTS.CUSTOM_MULTI_FIELD_INPUT,
+		inputFields: [
+			{
+				type: COMPONENT_TYPES.SINGLE_LINE_INPUT,
+				fieldName: 'programmeOfficerFirstName',
+				label: 'First name',
+				title: 'Programme Officer first name',
+				attributes: { 'data-cy': 'programme-officer-first-name' }
+			},
+			{
+				type: COMPONENT_TYPES.SINGLE_LINE_INPUT,
+				fieldName: 'programmeOfficerLastName',
+				label: 'Last name',
+				title: 'Programme Officer last name',
+				attributes: { 'data-cy': 'programme-officer-last-name' }
+			},
+			{
+				type: COMPONENT_TYPES.SINGLE_LINE_INPUT,
+				fieldName: 'programmeOfficerEmail',
+				label: 'Email address',
+				title: 'Programme Officer email address',
+				attributes: { 'data-cy': 'programme-officer-email' }
+			},
+			{
+				type: COMPONENT_TYPES.SINGLE_LINE_INPUT,
+				fieldName: 'programmeOfficerPhone',
+				label: 'Phone number (optional)',
+				title: 'Programme officer phone number',
+				excludeFromSummary: true,
+				attributes: { 'data-cy': 'programme-officer-phone' }
+			}
+		],
+		validators: [
+			new MultiFieldInputValidator({
+				fields: [
+					{
+						fieldName: 'programmeOfficerFirstName',
+						validators: [new RequiredValidator('Input a first name')]
+					},
+					{
+						fieldName: 'programmeOfficerLastName',
+						validators: [new RequiredValidator('Input a last name')]
+					},
+					{
+						fieldName: 'programmeOfficerEmail',
+						validators: [new RequiredValidator('Input an email address')]
+					}
+				]
+			})
+		],
+		question: 'Programme officer details',
+		fieldName: 'programmeOfficerDetails',
+		url: 'programme-officer',
+		title: 'Programme officer'
+	},
 	//gateway 2
 	gateway2ExpectedDate: {
 		type: COMPONENT_TYPES.DATE,
@@ -1223,6 +1293,7 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		fieldName: 'assessorName',
 		url: 'assessor-gateway-2',
 		title: 'Assessor',
+		viewData: { continueButtonText: 'Continue' },
 		validators: [new RequiredValidator('Select a name')],
 		inputAttributes: { 'data-cy': 'gateway-2-assessor' }
 	},
@@ -1360,6 +1431,7 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		fieldName: 'assessorName',
 		url: 'gateway-3-assessor-name',
 		title: 'Assessor',
+		viewData: { continueButtonText: 'Continue' },
 		validators: [new RequiredValidator('Select a name')],
 		inputAttributes: { 'data-cy': 'gateway-3-assessor' }
 	},
@@ -1694,6 +1766,10 @@ Object.keys(examinationHearingQuestions).forEach((key) => {
 	questions[key].continueButtonText = 'Continue';
 });
 
+Object.keys(gateway2WorkshopQuestions).forEach((key) => {
+	questions[key].continueButtonText = 'Continue';
+});
+
 // The plan outcome / is sound question appears before the file upload so it's row must be hidden.
 questions.isSoundNavigation.taskList = false;
 questions.examinationReportManage.taskList = false;
@@ -1719,11 +1795,7 @@ questions.examinationWebsite.formatAnswerForSummary = function (sectionSegment: 
 export async function updateQuestionsWithOptions(service: ManageService, req: Request, questions: Record<string, any>) {
 	await loadCaseOfficerOptions(service, req, questions);
 	await loadInspectorOptions(service, req, questions);
-
-	const lpaOptions = await loadLpaOptions(service);
-	if (lpaOptions.length > 0) {
-		questions.lpa.options = [{ value: '', text: '' }, ...lpaOptions];
-	}
+	questions.lpa.options = await loadLpaOptions(service, true);
 }
 
 export async function getQuestions(
@@ -1731,6 +1803,23 @@ export async function getQuestions(
 	req: Request
 ): Promise<Record<string, ManageQuestionConfig>> {
 	await updateQuestionsWithOptions(service, req, questions);
+
+	const rawReference = req.params?.reference;
+	const reference = Array.isArray(rawReference) ? rawReference[0] : rawReference;
+
+	let lpaCount = 0;
+
+	if (reference) {
+		const currentCase = await service.db.case.findUnique({
+			where: { reference },
+			select: { _count: { select: { lpas: true } } }
+		});
+
+		lpaCount = currentCase ? currentCase._count.lpas : 0;
+	}
+
+	questions.checkLpas.title = lpaCount > 1 ? 'Planning authorities' : 'Planning authority';
+
 	return questions;
 }
 
@@ -1862,7 +1951,9 @@ Object.entries(questions)
 			const hearingDetails = sortByDateColumn(answersFull.hearings, 'createdDate')[hearingId - 1];
 			const expectedDaysKnown = {
 				key: this.title,
-				value: hearingDetails.hearingExpectedDaysKnown,
+				value:
+					this.options.find((option: { value: string }) => option.value === hearingDetails.hearingExpectedDaysKnown)
+						?.text ?? hearingDetails.hearingExpectedDaysKnown,
 				action: this.getAction(sectionSegment, journey, answer)
 			};
 
@@ -1890,7 +1981,9 @@ Object.entries(questions)
 			const hearingDetails = sortByDateColumn(answersFull.hearings, 'createdDate')[hearingId - 1];
 			const locationType = {
 				key: this.title,
-				value: hearingDetails.hearingLocationType,
+				value:
+					this.options.find((option: { value: string }) => option.value === hearingDetails.hearingLocationType)?.text ??
+					hearingDetails.hearingLocationType,
 				action: this.getAction(sectionSegment, journey, answer)
 			};
 

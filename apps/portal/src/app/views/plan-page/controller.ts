@@ -18,8 +18,12 @@ function examinationStatusTag(plan: Plan) {
 export function buildPlanPage(service: PortalService): AsyncRequestHandler {
 	const { logger } = service;
 	return async (req, res) => {
+		const email = req.session?.authenticatedEmail;
+		if (!email) {
+			return res.redirect('/login');
+		}
 		const planRef = String(req.params.refNum);
-		const rawPlans = await service.getPlans();
+		const rawPlans = await service.getPlans(email);
 		const plan = (rawPlans as Plan[]).find((plan) => plan.refNum === planRef);
 		if (!validPlan(plan)) {
 			logger.warn({ planRef }, 'Plan not found');
@@ -44,7 +48,7 @@ export function buildPlanPage(service: PortalService): AsyncRequestHandler {
 					? gateway3ResubBase
 					: plan.stage === STAGE.Gateway3
 						? gateway3Base
-						: `${applicationBase}/application-declaration`;
+						: `/manage-local-plans/${encodedPlanRef}/gateway-2/declaration`;
 		const applicationLink = () => applicationBase;
 		const gateway3Link = () => (isResubmissionRequired ? gateway3ResubBase : gateway3Base);
 		const examinationLink = () => examinationBase;
@@ -60,63 +64,84 @@ export function buildPlanPage(service: PortalService): AsyncRequestHandler {
 
 		const notificationBanner = plan.status === STATUS.ActionNeeded;
 
-		// Task list tags and links based on current stage
+		const submissionExpected = 'Submission expected: ';
+		// Task list tags and links based on current stage.
 		let tagG2, tagG3, tagE;
-		let dateTextG2, dateTextG3, dateTextE;
 		let hrefG2, hrefG3, hrefE;
 		hrefG2 = hrefG3 = hrefE = null;
 		tagG2 = tagG3 = tagE = 'Cannot start yet';
-		dateTextG2 = dateTextG3 = dateTextE = 'Target date: ';
+		let dateTextG2 = submissionExpected;
+		let dateTextG3 = submissionExpected;
+		let dateTextE = submissionExpected;
+		let dateG2 = plan.dates.G2;
+		let dateG3 = plan.dates.G3;
+		let dateE = plan.dates.E;
 		switch (plan.stage) {
 			case STAGE.Gateway2:
 				hrefG2 = applicationLink();
 				tagG2 = planStatus;
-				if (plan.status === STATUS.UnderReview) {
+				if (plan.submittedDates.G2) {
 					dateTextG2 = 'Submitted: ';
+					dateG2 = plan.submittedDates.G2;
 				}
 				break;
 			case STAGE.Gateway3:
-				dateTextG2 = 'Completed: ';
-				if (plan.status === STATUS.UnderReview) {
-					dateTextG3 = 'Submitted: ';
-				}
 				hrefG2 = applicationLink();
 				hrefG3 = gateway3Link();
 				tagG2 = 'Completed';
 				tagG3 = planStatus;
-				if (isResubmissionRequired || plan.status === STATUS.UnderReview) {
+				if (plan.completedDates.G2) {
+					dateTextG2 = 'Completed: ';
+					dateG2 = plan.completedDates.G2;
+				}
+				if (plan.submittedDates.G3) {
 					dateTextG3 = 'Submitted: ';
+					dateG3 = plan.submittedDates.G3;
 				}
 				break;
 			case STAGE.Examination:
 				hrefG2 = applicationLink();
 				hrefG3 = gateway3Link();
 				hrefE = examinationAvailable ? examinationLink() : null;
+				tagG2 = tagG3 = 'Completed';
+				if (plan.completedDates.G2) {
+					dateTextG2 = 'Completed: ';
+					dateG2 = plan.completedDates.G2;
+				}
+				if (plan.completedDates.G3) {
+					dateTextG3 = 'Completed: ';
+					dateG3 = plan.completedDates.G3;
+				}
 				if (plan.status === STATUS.Completed) {
-					dateTextG2 = dateTextG3 = dateTextE = 'Completed: ';
-					tagG2 = tagG3 = tagE = 'Completed';
+					tagE = 'Completed';
 				} else {
-					dateTextG2 = dateTextG3 = 'Completed: ';
-					if (
-						plan.examinationStatus === EXAMINATION_STATUS_ID.SUBMITTED ||
-						plan.examinationStatus === EXAMINATION_STATUS_ID.IN_EXAMINATION
-					) {
-						dateTextE = 'Submitted: ';
+					if (plan.examinationStatus === EXAMINATION_STATUS_ID.REPORT_ISSUED) {
+						dateTextE = 'Report issued: ';
 					}
 					tagE = examinationAvailable ? examinationStatusTag(plan) : 'Cannot start yet';
-					tagG2 = tagG3 = 'Completed';
+				}
+				if (plan.examinationStatus === EXAMINATION_STATUS_ID.PLAN_ADOPTED) {
+					dateTextE = 'Adopted: ';
+					tagE = examinationStatusTag(plan);
+				} else if (plan.submittedDates.E && plan.examinationStatus !== EXAMINATION_STATUS_ID.REPORT_ISSUED) {
+					dateTextE = 'Submitted: ';
+					dateE = plan.submittedDates.E;
 				}
 				break;
 		}
 
+		const planLPAs = plan.lpaNames ?? [];
+		const lpaText = planLPAs.length > 1 ? 'Joint local planning authorities' : 'Local planning authority';
+
 		const viewModel = {
 			dateG1: plan.dates.G1,
-			dateG2: plan.dates.G2,
-			dateG3: plan.dates.G3,
-			dateE: plan.dates.E,
+			dateG2,
+			dateG3,
+			dateE,
 			dateTextG2,
 			dateTextG3,
 			dateTextE,
+			pauseStartDate: plan.pause?.startDate,
 			tagG2,
 			tagG3,
 			tagE,
@@ -126,13 +151,13 @@ export function buildPlanPage(service: PortalService): AsyncRequestHandler {
 		};
 
 		return res.render('views/plan-page/view.njk', {
-			pageCaption: planRef,
+			planRef,
 			pageTitle: plan.title,
 			currentStage,
 			planStatus,
 			status: plan.status,
-			leadLPA: plan.leadLPA,
-			linkedLPA: plan.linkedLPA,
+			lpaText,
+			planLPAs,
 			button,
 			notificationBanner,
 			backLinkUrl: '/manage-local-plans/your-plans',

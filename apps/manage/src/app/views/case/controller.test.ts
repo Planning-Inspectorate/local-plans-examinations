@@ -14,6 +14,7 @@ import {
 	issueGateway3Document,
 	issueGateway2WorkshopDocuments,
 	issueExaminationReport,
+	confirmExaminationInspectorAppointment,
 	issueMiqs,
 	fileUploaderCaseSessionKeyForField,
 	redirectToFileUploaderQuestion,
@@ -45,6 +46,8 @@ import {
 	REQUIRED_DOCUMENT_SETS
 } from '@pins/local-plans-database/src/seed/static-data/ids/document-set.ts';
 import CustomDocumentsQuestion from '../layouts/custom-documents-viewer/question.ts';
+import { CUSTOM_COMPONENTS, CUSTOM_COMPONENT_CLASSES } from '../layouts/index.ts';
+import { resetGovNotifyConfig } from '../../config.ts';
 
 const REFERENCE = 'PLAN-123456';
 const JOURNEY_ID = 'edit-case-overview';
@@ -62,10 +65,13 @@ const MOCK_DOCUMENT_SETS = [
 	{ id: '9', folderName: 'g1-self-assess' },
 	{ id: '10', folderName: 'cons-of-proposed' },
 	{ id: '11', folderName: 'summary-of-consultation' },
-	{ id: '12', folderName: 'subsequent-work-towards-a-draft-plan' },
+	{ id: '12', folderName: 'evidence-on-engagement' },
 	{ id: '13', folderName: 'gateway-2-report' },
 	{ id: '14', folderName: 'signed-sla' },
 	{ id: '15', folderName: 'gateway-3-document' },
+	{ id: '16', folderName: 'plan-content' },
+	{ id: '17', folderName: 'evidence-and-progress' },
+	{ id: '18', folderName: 'latest-policies-map' },
 	{ id: '16', folderName: 'gateway-3-document-1' },
 	{ id: '17', folderName: 'gateway-2-workshop-documents' },
 	{ id: '18', folderName: 'examination-report' },
@@ -107,6 +113,9 @@ function createService(): any {
 			delete: mock.fn(async () => ({})),
 			upsert: mock.fn(async () => ({}))
 		},
+		lPA: {
+			findUnique: mock.fn(async () => null)
+		},
 		gateway1Info: {
 			upsert: mock.fn(async () => ({})),
 			findUnique: mock.fn(async () => null)
@@ -117,6 +126,7 @@ function createService(): any {
 		},
 		gateway3Info: {
 			upsert: mock.fn(async () => ({})),
+			updateMany: mock.fn(async () => ({ count: 1 })),
 			findUnique: mock.fn(async () => null)
 		},
 		examinationInfo: {
@@ -289,7 +299,7 @@ describe('updateCaseField', () => {
 		assert.equal(service.db.case.update.mock.callCount(), 0);
 	});
 
-	it('disconnects an LPA when removing from a non-contact section', async () => {
+	it('disconnects an LPA and records its removal in case history', async () => {
 		const service = createService();
 		const handler = updateCaseField(service);
 		const context = createSaveContext({
@@ -302,7 +312,7 @@ describe('updateCaseField', () => {
 
 		await save(handler, context);
 
-		assert.equal(service.db.case.update.mock.callCount(), 1);
+		assert.equal(service.db.case.update.mock.callCount(), 2);
 		assert.deepEqual(service.db.case.update.mock.calls[0].arguments[0], {
 			where: {
 				reference: REFERENCE
@@ -315,6 +325,9 @@ describe('updateCaseField', () => {
 				}
 			}
 		});
+
+		const caseHistory = service.db.case.update.mock.calls[1].arguments[0];
+		assert.deepEqual(caseHistory.data.caseHistories.create[0].event, 'E60000001 removed');
 
 		assert.equal(service.db.contact.delete.mock.callCount(), 0);
 	});
@@ -440,6 +453,13 @@ describe('updateCaseField', () => {
 				},
 				data: { status: EXAMINATION_STATUS_ID.IN_EXAMINATION }
 			});
+			// The website is also updated wherever the Portal submitted it, as that is where Manage reads it from
+			const portalWebsiteUpdate = {
+				where: { caseId: CASE_ID, examinationWebsiteUrl: { not: null } },
+				data: { examinationWebsiteUrl: 'https://example.com' }
+			};
+			assert.deepEqual(service.db.examinationInfo.updateMany.mock.calls[1].arguments[0], portalWebsiteUpdate);
+			assert.deepEqual(service.db.gateway3Info.updateMany.mock.calls[0].arguments[0], portalWebsiteUpdate);
 		});
 	});
 
@@ -762,6 +782,88 @@ describe('updateCaseHistory', () => {
 	const context = createSaveContext({
 		url: '/case'
 	});
+
+	it('uses question and multi-field titles for case history labels', async () => {
+		const service = createService();
+
+		await updateCaseHistory(
+			service,
+			context.req,
+			service.db,
+			{ planTitle: 'Old plan', firstName: 'Jane', email: null },
+			{ planTitle: 'New plan', firstName: 'Joan', email: 'joan@example.com' },
+			REFERENCE,
+			CURRENT_USER
+		);
+
+		const entries = service.db.case.update.mock.calls[0].arguments[0].data.caseHistories.create;
+		assert.deepEqual(entries, [
+			{ event: 'Title updated from Old plan to New plan', username: CURRENT_USER },
+			{ event: 'First name updated from Jane to Joan', username: CURRENT_USER },
+			{ event: 'Email address joan@example.com added', username: CURRENT_USER }
+		]);
+	});
+
+	it('uses a defined label for every configured question and multi-field input', async () => {
+		const service = createService();
+
+		const questionList = Object.values(questions);
+		const inputFields = questionList
+			.filter((question) => question instanceof CUSTOM_COMPONENT_CLASSES[CUSTOM_COMPONENTS.CUSTOM_MULTI_FIELD_INPUT])
+			.flatMap((question) => question.inputFields);
+		const configuredFields = [...questionList, ...inputFields];
+		const fieldNames = new Set(
+			configuredFields.map((question) => question.fieldName).filter((fieldName) => !!fieldName)
+		);
+		const previousValues = Object.fromEntries([...fieldNames].map((fieldName) => [fieldName, 'old value']));
+		const newValues = Object.fromEntries([...fieldNames].map((fieldName) => [fieldName, 'new value']));
+
+		await updateCaseHistory(service, context.req, service.db, previousValues, newValues, REFERENCE, CURRENT_USER);
+
+		const entries = service.db.case.update.mock.calls[0].arguments[0].data.caseHistories.create;
+		for (const [index, fieldName] of [...fieldNames].entries()) {
+			const label = entries[index].event.split(' updated from ')[0];
+			const question = configuredFields.findLast((question) => question.fieldName === fieldName);
+			assert.equal(label, question?.title ?? fieldName, `Incorrect label for ${fieldName}`);
+			assert.notEqual(label, 'undefined', `Missing label for ${fieldName}`);
+		}
+	});
+
+	it('falls back to the field name when no question title provided', async () => {
+		const service = createService();
+
+		await updateCaseHistory(
+			service,
+			context.req,
+			service.db,
+			{ exampleFieldName: 'old value' },
+			{ exampleFieldName: 'new value' },
+			REFERENCE,
+			CURRENT_USER
+		);
+
+		const entries = service.db.case.update.mock.calls[0].arguments[0].data.caseHistories.create;
+		assert.equal(entries[0].event, 'exampleFieldName updated from old value to new value');
+	});
+
+	it('uses an override event when provided', async () => {
+		const service = createService();
+
+		await updateCaseHistory(
+			service,
+			context.req,
+			service.db,
+			{ firstName: 'Jane' },
+			{ firstName: 'Joan' },
+			REFERENCE,
+			CURRENT_USER,
+			{ firstName: 'Contact updated' }
+		);
+
+		const entries = service.db.case.update.mock.calls[0].arguments[0].data.caseHistories.create;
+		assert.equal(entries[0].event, 'Contact updated');
+	});
+
 	it('uses readable copy for Examination letter date updates', async () => {
 		const db = {
 			case: {
@@ -972,7 +1074,8 @@ describe('buildGetJourneyMiddleware', () => {
 			},
 			select: {
 				id: true,
-				planTitle: true
+				planTitle: true,
+				deletedDate: true
 			}
 		});
 
@@ -985,6 +1088,23 @@ describe('buildGetJourneyMiddleware', () => {
 		assert.equal(ctx.next.mock.callCount(), 0);
 	});
 
+	it('renders a 404 when the case has been deleted', async () => {
+		const ctx = createMiddlewareContext();
+
+		ctx.service.db.case.findUnique.mock.mockImplementation(async () => {
+			return {
+				deletedDate: new Date(2026, 0, 1)
+			};
+		});
+		await ctx.handler(ctx.req, ctx.res, ctx.next);
+		assert.equal(ctx.res.status.mock.callCount(), 1);
+		assert.equal(ctx.res.status.mock.calls[0].arguments[0], 404);
+
+		assert.equal(ctx.res.render.mock.callCount(), 1);
+		assert.equal(ctx.res.render.mock.calls[0].arguments[0], 'views/errors/404.njk');
+
+		assert.equal(ctx.next.mock.callCount(), 0);
+	});
 	it('loads overview journey data and maps list answers', async () => {
 		const ctx = createMiddlewareContext({
 			url: '/overview'
@@ -1048,7 +1168,7 @@ describe('buildGetJourneyMiddleware', () => {
 
 		assert.deepEqual(ctx.service.db.case.findUnique.mock.calls[0].arguments[0], {
 			where: { reference: 'PLAN-123456' },
-			select: { id: true, planTitle: true }
+			select: { id: true, planTitle: true, deletedDate: true }
 		});
 
 		assert.deepEqual(ctx.service.db.case.findUnique.mock.calls[1].arguments[0], {
@@ -1073,7 +1193,8 @@ describe('buildGetJourneyMiddleware', () => {
 						programmeOfficerFirstName: true,
 						programmeOfficerLastName: true,
 						programmeOfficerEmail: true,
-						assessorName: true
+						assessorName: true,
+						examinationWebsiteUrl: true
 					}
 				},
 				examinationInfo: {
@@ -1082,6 +1203,7 @@ describe('buildGetJourneyMiddleware', () => {
 						examiningInspector2: true,
 						examiningInspector3: true,
 						examinationWebsite: true,
+						examinationWebsiteUrl: true,
 						qaInspector1: true,
 						qaInspector2: true,
 						qaInspector3: true
@@ -1298,6 +1420,32 @@ describe('buildGetJourneyMiddleware', () => {
 
 		assert.equal(ctx.res.locals.journeyResponse.answers.examinationWebsite, 'www.lpa-example.com');
 		assert.equal(ctx.next.mock.callCount(), 1);
+	});
+
+	it('shows the Portal examination submission website on Gateway 3 ahead of the other saved addresses', async () => {
+		const ctx = createMiddlewareContext({
+			url: '/gateway-3',
+			pageLoadHandler: Gateway3TabHandler
+		});
+
+		ctx.service.db.case.findUnique.mock.mockImplementation(async () => ({
+			id: CASE_ID,
+			planTitle: 'Southshire Local Plan'
+		}));
+		ctx.service.db.gateway3Info.findUnique.mock.mockImplementation(async () => ({
+			caseId: CASE_ID,
+			examinationWebsiteUrl: 'www.lpa-example.com',
+			submissions: [{ id: 'someId', decision: undefined, completionDate: undefined, gateway3InfoId: undefined }]
+		}));
+		ctx.service.db.examinationInfo.findUnique.mock.mockImplementation(async () => ({
+			examinationWebsite: 'www.manage-example.com',
+			examinationWebsiteUrl: 'www.lpa-examination-example.com'
+		}));
+		ctx.service.db.documentSet.findMany.mock.mockImplementation(async () => MOCK_DOCUMENT_SETS);
+
+		await ctx.handler(ctx.req, ctx.res, ctx.next);
+
+		assert.equal(ctx.res.locals.journeyResponse.answers.examinationWebsite, 'www.lpa-examination-example.com');
 	});
 
 	it('continues the Gateway 3 document page when no files have been uploaded', async () => {
@@ -1522,6 +1670,91 @@ describe('buildGetJourneyMiddleware', () => {
 		assert.equal(ctx.next.mock.callCount(), 1);
 	});
 
+	describe('examination website on the Examination tab', () => {
+		async function loadExaminationAnswers(
+			examinationInfo: Record<string, unknown>,
+			gateway3Info: Record<string, unknown> | null,
+			url = '/examination'
+		) {
+			const ctx = createMiddlewareContext({ url, pageLoadHandler: ExaminationTabHandler });
+			ctx.service.db.case.findUnique.mock.mockImplementation(async () => ({
+				id: CASE_ID,
+				planTitle: 'Southshire Local Plan'
+			}));
+			ctx.service.db.examinationInfo.findUnique.mock.mockImplementation(async () => ({
+				caseId: CASE_ID,
+				...examinationInfo
+			}));
+			ctx.service.db.gateway3Info.findUnique.mock.mockImplementation(async () => gateway3Info);
+
+			await ctx.handler(ctx.req, ctx.res, ctx.next);
+
+			return ctx.res.locals.journeyResponse.answers;
+		}
+
+		it('uses the website the LPA submitted in the Portal Gateway 3 submission instead of showing not started', async () => {
+			const answers = await loadExaminationAnswers(
+				{ examinationWebsite: null, examinationWebsiteUrl: null },
+				{ examinationWebsiteUrl: 'www.lpa-gateway-3.example' }
+			);
+
+			assert.equal(answers.examinationWebsite, 'www.lpa-gateway-3.example');
+		});
+
+		it('uses the Portal examination submission website ahead of the Gateway 3 one', async () => {
+			const answers = await loadExaminationAnswers(
+				{ examinationWebsite: null, examinationWebsiteUrl: 'www.lpa-examination.example' },
+				{ examinationWebsiteUrl: 'www.lpa-gateway-3.example' }
+			);
+
+			assert.equal(answers.examinationWebsite, 'www.lpa-examination.example');
+		});
+
+		it('reads the Portal website even when a different address is saved in Manage', async () => {
+			const answers = await loadExaminationAnswers(
+				{ examinationWebsite: 'www.manage.example', examinationWebsiteUrl: 'www.lpa-examination.example' },
+				{ examinationWebsiteUrl: 'www.lpa-gateway-3.example' }
+			);
+
+			assert.equal(answers.examinationWebsite, 'www.lpa-examination.example');
+		});
+
+		it('uses the website saved in Manage when the Portal has not submitted one', async () => {
+			const answers = await loadExaminationAnswers(
+				{ examinationWebsite: 'www.manage.example', examinationWebsiteUrl: null },
+				{ examinationWebsiteUrl: null }
+			);
+
+			assert.equal(answers.examinationWebsite, 'www.manage.example');
+		});
+
+		it('leaves the website empty when it has not been provided anywhere', async () => {
+			const answers = await loadExaminationAnswers({ examinationWebsite: null, examinationWebsiteUrl: null }, null);
+
+			assert.equal(answers.examinationWebsite, null);
+		});
+
+		it('adds the programme officer saved against Gateway 3, including the phone number', async () => {
+			const answers = await loadExaminationAnswers(
+				{ examinationWebsiteUrl: 'www.lpa-examination.example' },
+				{
+					programmeOfficerFirstName: 'Pat',
+					programmeOfficerLastName: 'Officer',
+					programmeOfficerEmail: 'pat@example.com',
+					programmeOfficerPhone: '01234 567890',
+					examinationWebsiteUrl: 'www.lpa-gateway-3.example'
+				}
+			);
+
+			assert.equal(answers.programmeOfficerFirstName, 'Pat');
+			assert.equal(answers.programmeOfficerLastName, 'Officer');
+			assert.equal(answers.programmeOfficerEmail, 'pat@example.com');
+			assert.equal(answers.programmeOfficerPhone, '01234 567890');
+			// The Gateway 3 website must not replace the examination row's own Portal answer
+			assert.equal(answers.examinationWebsiteUrl, 'www.lpa-examination.example');
+		});
+	});
+
 	it('marks Manage-page uploads as returning to Manage after confirmation', async () => {
 		const ctx = createMiddlewareContext({
 			url: '/examination/outcome/examination-report-manage',
@@ -1739,7 +1972,7 @@ describe('Gateway 3 document loading', () => {
 			await addUploadedDocumentDetailsToAnswers(service, { id: CASE_ID }, req, answers, 'gateway-3-report');
 
 			const fieldName = question.replace('gateway-3-document-', 'gateway3Documents-');
-			assert.deepEqual(answers[fieldName], temporary ? [savedFile, draftFile] : [savedFile]);
+			assert.deepEqual(answers[fieldName], temporary ? [draftFile] : [savedFile]);
 			assert.deepEqual(req.session.fileUploader?.[`${REFERENCE}:${fieldName}`].uploadedFiles, answers[fieldName]);
 		});
 	}
@@ -1754,7 +1987,7 @@ describe('compileGateway3Data', () => {
 		return service;
 	}
 
-	it('looks up the current required and optional Gateway 3 documents for the case', async () => {
+	it('looks up only the submitted required and optional Gateway 3 documents for the case', async () => {
 		const service = createServiceWithDocuments([]);
 
 		await compileGateway3Data(service.db, gateway3Answers);
@@ -1763,6 +1996,7 @@ describe('compileGateway3Data', () => {
 			where: {
 				caseId: CASE_ID,
 				isDeleted: false,
+				isTemp: false,
 				documentSetId: {
 					in: [...Object.values(REQUIRED_DOCUMENT_SETS), ...Object.values(OPTIONAL_DOCUMENT_SETS)]
 				}
@@ -2015,7 +2249,12 @@ describe('issueExaminationReport', () => {
 		await issueExaminationReport(service, 'examination')(req, { redirect } as unknown as Response, mock.fn());
 
 		assert.equal(redirect.mock.calls[0].arguments[0], `/case/${REFERENCE}/examination`);
-		assert.equal(service.db.examinationInfo.upsert.mock.callCount(), 0);
+		assert.equal(service.db.examinationInfo.upsert.mock.callCount(), 1);
+		assert.equal(
+			service.db.examinationInfo.upsert.mock.calls[0].arguments[0].update.status,
+			EXAMINATION_STATUS_ID.REPORT_ISSUED
+		);
+		assert.equal(service.db.examinationInfo.upsert.mock.calls[0].arguments[0].update.soundUnsoundDate, undefined);
 		assert.equal(req.session.alerts[0].text, 'Final report and supporting documents saved and notification sent');
 		assert.equal(
 			service.db.case.update.mock.calls[0].arguments[0].data.caseHistories.create[0].event,
@@ -2038,6 +2277,10 @@ describe('issueExaminationReport', () => {
 		await issueExaminationReport(service, 'examination')(req, { redirect } as unknown as Response, mock.fn());
 
 		assert.equal(redirect.mock.calls[0].arguments[0], `/case/${REFERENCE}/examination`);
+		assert.equal(
+			service.db.examinationInfo.upsert.mock.calls[0].arguments[0].update.status,
+			EXAMINATION_STATUS_ID.REPORT_ISSUED
+		);
 		const expectedMessage = {
 			type: 'success',
 			text: 'Final report and supporting documents saved and notification sent',
@@ -2069,6 +2312,10 @@ describe('issueExaminationReport', () => {
 		const savedDate = service.db.examinationInfo.upsert.mock.calls[0].arguments[0].update.soundUnsoundDate;
 		assert.ok(savedDate instanceof Date);
 		assert.ok(savedDate.getTime() >= beforeConfirm.getTime());
+		assert.equal(
+			service.db.examinationInfo.upsert.mock.calls[0].arguments[0].update.status,
+			EXAMINATION_STATUS_ID.REPORT_ISSUED
+		);
 		assert.equal((req.session as any).examinationReportReturnToManage, undefined);
 	});
 
@@ -2089,11 +2336,90 @@ describe('issueExaminationReport', () => {
 
 		await issueExaminationReport(service, 'examination')(req, res, mock.fn());
 
-		assert.equal(service.db.examinationInfo.upsert.mock.callCount(), 0);
+		assert.equal(service.db.examinationInfo.upsert.mock.callCount(), 1);
+		assert.deepEqual(service.db.examinationInfo.upsert.mock.calls[0].arguments[0].update, {
+			status: EXAMINATION_STATUS_ID.REPORT_ISSUED
+		});
 		assert.equal(
 			redirect.mock.calls[0].arguments[0],
 			`/case/${REFERENCE}/examination/outcome/examination-report-manage`
 		);
+	});
+});
+
+describe('confirmExaminationInspectorAppointment', () => {
+	const templateIds = {
+		appointedInspector: 'appointed-inspector-template',
+		appointedInspectorLpa: 'appointed-inspector-lpa-template'
+	};
+
+	it('sends the LPA and newly appointed inspector notifications only on confirmation', async () => {
+		process.env.GOV_NOTIFY_DISABLED = 'false';
+		process.env.PORTAL_URL = 'https://portal.example.com';
+		process.env.GOV_NOTIFY_API_KEY = 'test-key';
+		process.env.GOV_NOTIFY_WEBHOOK_TOKEN = 'test-token';
+		process.env.GOV_NOTIFY_APPOINTED_INSPECTOR_TEMPLATE_ID = templateIds.appointedInspector;
+		process.env.GOV_NOTIFY_APPOINTED_INSPECTOR_LPA_TEMPLATE_ID = templateIds.appointedInspectorLpa;
+		resetGovNotifyConfig();
+
+		try {
+			const service = createService();
+			const sendEmail = mock.fn(async () => ({}));
+			const examinationInfo = {
+				examiningInspector1: 'inspector-1',
+				examiningInspector2: 'inspector-2',
+				examiningInspector3: null
+			};
+			service.notifyClient = { sendEmail };
+			service.localPlansTeamEmail = 'team@example.com';
+			service.db.case.findUnique.mock.mockImplementation(async () => ({
+				id: CASE_ID,
+				examinationInfo,
+				lpas: [{ lpaName: 'Test Council' }],
+				planType: 'local-plan',
+				contacts: [{ email: 'lpa@example.com' }]
+			}));
+			service.db.examinationInfo.findUnique.mock.mockImplementation(async () => examinationInfo);
+			const entraClient = {
+				getUserName: mock.fn(async (id: string) => ({
+					givenName: id === 'inspector-1' ? 'Jane' : 'Alex',
+					surname: id === 'inspector-1' ? 'Smith' : 'Jones'
+				})),
+				getUserEmailFromId: mock.fn(async (id: string) => `${id}@example.com`)
+			};
+			service.getEntraClient.mock.mockImplementation(() => entraClient);
+			const req = {
+				params: { reference: REFERENCE },
+				session: {
+					pendingExaminationInspectorNotification: { inspectorIds: ['inspector-2', 'removed-inspector'] }
+				}
+			} as unknown as Request;
+			const redirect = mock.fn();
+			const res = { redirect } as unknown as Response;
+
+			await confirmExaminationInspectorAppointment(service, 'examination')(req, res, mock.fn());
+
+			assert.deepEqual(
+				sendEmail.mock.calls.map(({ arguments: args }) => args.slice(0, 2)),
+				[
+					[templateIds.appointedInspectorLpa, 'lpa@example.com'],
+					[templateIds.appointedInspector, 'inspector-2@example.com']
+				]
+			);
+			assert.equal((req.session as any).pendingExaminationInspectorNotification, undefined);
+			assert.equal(redirect.mock.calls[0].arguments[0], `/case/${REFERENCE}/examination`);
+
+			await confirmExaminationInspectorAppointment(service, 'examination')(req, res, mock.fn());
+			assert.equal(sendEmail.mock.callCount(), 2);
+		} finally {
+			process.env.GOV_NOTIFY_DISABLED = 'true';
+			delete process.env.PORTAL_URL;
+			delete process.env.GOV_NOTIFY_API_KEY;
+			delete process.env.GOV_NOTIFY_WEBHOOK_TOKEN;
+			delete process.env.GOV_NOTIFY_APPOINTED_INSPECTOR_TEMPLATE_ID;
+			delete process.env.GOV_NOTIFY_APPOINTED_INSPECTOR_LPA_TEMPLATE_ID;
+			resetGovNotifyConfig();
+		}
 	});
 });
 
@@ -2352,6 +2678,61 @@ describe('buildCheckReportMiddleware', () => {
 		];
 		assert.deepEqual(res.render.mock.calls[0].arguments, expected_call_args);
 	});
+	it('renders an examining inspector appointment confirmation page', async () => {
+		const res = { render: mock.fn(() => {}) };
+		const appointmentDate = new Date('2026-11-20T00:00:00.000Z');
+		service.db.examinationInfo.findUnique.mock.mockImplementation(async () => ({
+			examiningInspector1: 'inspector-1',
+			examiningInspector2: 'inspector-2',
+			examiningInspector3: null,
+			examiningInspectorAppointmentDate: appointmentDate
+		}));
+		service.getEntraClient.mock.mockImplementation(() => ({
+			getUserDisplayName: mock.fn(async (id: string) => (id === 'inspector-1' ? 'Jane Smith' : 'Alex Jones'))
+		}));
+		const req = {
+			session: {},
+			params: {
+				reference: caseReference,
+				question: questions.examiningInspectorAppointmentDate.url,
+				section: 'inspectors'
+			},
+			originalUrl: `/case/${caseReference}/${journeyId}/inspectors/${questions.examiningInspectorAppointmentDate.url}/check`
+		} as unknown as Request;
+
+		await buildCheckReportMiddleware(service, journeyId)(req, res as unknown as Response);
+
+		assert.deepEqual(res.render.mock.calls[0].arguments, [
+			'views/layouts/submit-documents-check-your-answers',
+			{
+				titleHeading: 'Confirm and send notification',
+				answersToReview: [
+					{
+						name: 'Examining Inspector 1',
+						value: 'Jane Smith',
+						url: `/case/${caseReference}/${journeyId}/inspectors/${questions.examiningInspector1.url}?returnTo=check`
+					},
+					{
+						name: 'Examining Inspector 2',
+						value: 'Alex Jones',
+						url: `/case/${caseReference}/${journeyId}/inspectors/${questions.examiningInspector2.url}?returnTo=check`
+					},
+					{
+						name: questions.examiningInspectorAppointmentDate.title,
+						value: '20 November 2026',
+						url: `/case/${caseReference}/${journeyId}/inspectors/${questions.examiningInspectorAppointmentDate.url}?returnTo=check`
+					}
+				],
+				caseReference,
+				journeyId,
+				section: 'inspectors',
+				question: questions.examiningInspectorAppointmentDate.url,
+				backLink: `/case/${caseReference}/${journeyId}/inspectors/${questions.examiningInspectorAppointmentDate.url}`,
+				submitButtonText: 'Confirm and send',
+				notificationTextLPA: 'A notification will be sent to the examining inspectors and the planning authority.'
+			}
+		]);
+	});
 	it('rejects when there is an unexpected question', async () => {
 		const res = {
 			render: mock.fn(() => {})
@@ -2449,7 +2830,12 @@ describe('preprocessQuestionProperties', () => {
 		const res = {
 			render: mock.fn(() => {}),
 			locals: {
-				journeyResponse: { answers: { proposedLocalPlan: 'plan.pdf' } }
+				journeyResponse: {
+					answers: {
+						proposedLocalPlan: 'plan.pdf',
+						documentFiles: { proposedLocalPlan: [{ guid: 'plan-guid', fileName: 'plan.pdf' }] }
+					}
+				}
 			}
 		};
 		const req = {
@@ -2499,6 +2885,36 @@ describe('preprocessQuestionProperties', () => {
 		assert.equal(documentsRow.action, undefined);
 	});
 
+	it('prepares submission 1 as not started when there are no submission rows yet', async () => {
+		const service = createService();
+		service.db.case.findUnique.mock.mockImplementation(async () => ({
+			gateway3Info: { actualDate: null, submissions: [] }
+		}));
+		const res = { locals: { journeyResponse: { answers: {} } } };
+		const req = { session: {}, params: { reference: caseReference } };
+		const questions: Record<string, any> = {
+			'gateway3Decision-1': {},
+			'gateway3Documents-1': { config: {} },
+			'gateway3DocumentsCheck-1': createDocumentsCheckQuestion()
+		};
+
+		const next = mock.fn(() => {});
+		await preprocessQuestionProperties(service, journeyId, questions)(
+			req as unknown as Request,
+			res as unknown as Response,
+			next
+		);
+
+		assert.equal(next.mock.callCount(), 1);
+		assert.deepEqual(questions['gateway3Decision-1'].actionLink, {
+			href: `/case/${caseReference}/gateway-3-report/gateway-3-submission-1/gateway-3-decision-1`,
+			text: 'Add'
+		});
+		assert.equal(questions['gateway3Decision-1'].formatSummaryValue(), 'Not started');
+		assert.equal(questions['gateway3Documents-1'].editable, true);
+		assert.equal(questions['gateway3DocumentsCheck-1'].config.actionButtonVisibleInSummary, false);
+	});
+
 	it('can preprocess gateway3 when the documents have submitted', async () => {
 		const service = createService();
 		service.db.case.findUnique.mock.mockImplementation(async () => ({
@@ -2517,7 +2933,12 @@ describe('preprocessQuestionProperties', () => {
 		const res = {
 			render: mock.fn(() => {}),
 			locals: {
-				journeyResponse: { answers: { proposedLocalPlan: 'plan.pdf' } }
+				journeyResponse: {
+					answers: {
+						proposedLocalPlan: 'plan.pdf',
+						documentFiles: { proposedLocalPlan: [{ guid: 'plan-guid', fileName: 'plan.pdf' }] }
+					}
+				}
 			}
 		};
 		const req = {
@@ -2589,6 +3010,7 @@ describe('preprocessQuestionProperties', () => {
 					journeyResponse: {
 						answers: {
 							proposedLocalPlan: 'plan.pdf',
+							documentFiles: { proposedLocalPlan: [{ guid: 'plan-guid', fileName: 'plan.pdf' }] },
 							resubmissionDocumentFiles: { 2: [{ guid: 'guid', fileName: 'new.pdf' }] }
 						}
 					}
