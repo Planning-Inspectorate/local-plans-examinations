@@ -4,9 +4,9 @@ import CustomDocumentsQuestion from './question.ts';
 import { configureNunjucks } from '../../../nunjucks.ts';
 import {
 	DOCUMENT_LABELS,
-	OPTIONAL_DOCUMENT_SETS,
+	CONSULTATION_DOCUMENTS_SET,
 	PLAN_CONTENT_EVIDENCE_BACKGROUND_DOCUMENTS_SET,
-	REQUIRED_DOCUMENT_SETS
+	PROCEDURAL_DOCUMENTS_SET
 } from '@pins/local-plans-database/src/seed/static-data/ids/document-set.ts';
 
 const REFERENCE = 'PLAN-123456';
@@ -15,9 +15,6 @@ const SUBMISSION_SECTION = `gateway-3-submission-${SUBMISSION_ID}`;
 const SUBMISSION_URL = `/case/${REFERENCE}/gateway-3/${SUBMISSION_SECTION}`;
 const EXAMINATION_WEBSITE = 'https://example.com/examination';
 const NOT_PROVIDED = 'Not provided';
-
-const requiredDocumentFields = Object.keys(REQUIRED_DOCUMENT_SETS);
-const optionalDocumentFields = Object.keys(OPTIONAL_DOCUMENT_SETS);
 
 const baseParams = {
 	title: 'Documents',
@@ -43,16 +40,24 @@ const submittedSubmission = (submittedDate = new Date('2026-03-01T10:00:00.000Z'
 	gateway3InfoId: 'gateway-3-info'
 });
 
-const buildAnswers = ({
-	optionalData = {},
-	...requiredOverrides
-}: Record<string, unknown> & { optionalData?: Record<string, string> } = {}) => ({
-	...withoutDocuments(requiredDocumentFields),
-	examinationWebsite: null,
-	submissions: [submittedSubmission()],
-	...requiredOverrides,
-	optionalData: { ...withoutDocuments(optionalDocumentFields), ...optionalData }
-});
+const buildAnswers = (overrides: Record<string, unknown> = {}) => {
+	const groupData = (key: string, fields: string[]) => {
+		const data = overrides[key];
+		return {
+			...withoutDocuments(fields),
+			...(data && typeof data === 'object' ? data : {})
+		};
+	};
+
+	return {
+		examinationWebsite: null,
+		submissions: [submittedSubmission()],
+		...overrides,
+		proceduralData: groupData('proceduralData', Object.keys(PROCEDURAL_DOCUMENTS_SET)),
+		consultationData: groupData('consultationData', Object.keys(CONSULTATION_DOCUMENTS_SET)),
+		planContentData: groupData('planContentData', Object.keys(PLAN_CONTENT_EVIDENCE_BACKGROUND_DOCUMENTS_SET))
+	};
+};
 
 const filesFor = (field: string, ...fileNames: string[]) =>
 	fileNames.map((fileName, index) => ({ guid: `${field}-guid-${index}`, fileName }));
@@ -65,10 +70,10 @@ const buildJourney = (answers: Record<string, unknown>) => ({
 	getBackLink: () => '/back'
 });
 
-const buildViewModelOptions = (answers: Record<string, unknown>) => ({
-	section: { name: 'Gateway 3 submission', segment: SUBMISSION_SECTION },
+const buildViewModelOptions = (answers: Record<string, unknown>, submissionId = SUBMISSION_ID) => ({
+	section: { name: 'Gateway 3 submission', segment: `gateway-3-submission-${submissionId}` },
 	journey: buildJourney(answers),
-	params: { reference: REFERENCE, section: SUBMISSION_SECTION }
+	params: { reference: REFERENCE, section: `gateway-3-submission-${submissionId}` }
 });
 
 const reviewDocumentsHref = `${SUBMISSION_URL}/gateway-3-review-documents-${SUBMISSION_ID}`;
@@ -254,33 +259,39 @@ describe('CustomDocumentsQuestion', () => {
 			assert.equal(viewModel.rowsMapPlanContentData[DOCUMENT_LABELS.proposedLocalPlan], 'plan.pdf');
 		});
 
-		it('should list the examination website first, then each required document by label', () => {
+		it('should list documents by procedural, consultation and plan-content group', () => {
 			const question = buildQuestion();
-			const answers = buildAnswers({ proposedLocalPlan: 'plan.pdf', examinationWebsite: EXAMINATION_WEBSITE });
-
-			const viewModel = question.toViewModel(buildViewModelOptions(answers));
+			const viewModel = question.toViewModel(
+				buildViewModelOptions(
+					buildAnswers({
+						proceduralData: { statementOfCompliance: 'compliance.pdf' },
+						consultationData: { scopingConsultationSummary: 'scoping.pdf' },
+						planContentData: { proposedLocalPlan: 'plan.pdf' },
+						examinationWebsite: EXAMINATION_WEBSITE
+					})
+				)
+			);
 
 			assert.deepEqual(
-				Object.keys(viewModel.rowsMapRequiredData),
-				['examinationWebsite', ...requiredDocumentFields].map((field) => DOCUMENT_LABELS[field])
+				Object.keys(viewModel.rowsMapProceduralData),
+				Object.keys(PROCEDURAL_DOCUMENTS_SET).map((field) => DOCUMENT_LABELS[field])
 			);
-			assert.equal(viewModel.rowsMapRequiredData[DOCUMENT_LABELS.examinationWebsite], EXAMINATION_WEBSITE);
-			assert.equal(viewModel.rowsMapRequiredData[DOCUMENT_LABELS.proposedLocalPlan], 'plan.pdf');
-			assert.equal(viewModel.rowsMapRequiredData[DOCUMENT_LABELS.mapOfPolicies], NOT_PROVIDED);
-		});
-
-		it('should list each optional document by label and mark blank ones as not added', () => {
-			const question = buildQuestion();
-			const answers = buildAnswers({ optionalData: { environmentalReport: 'environmental-report.pdf' } });
-
-			const viewModel = question.toViewModel(buildViewModelOptions(answers));
-
 			assert.deepEqual(
-				Object.keys(viewModel.optionDataMap),
-				optionalDocumentFields.map((field) => DOCUMENT_LABELS[field])
+				Object.keys(viewModel.rowsMapConsultationData),
+				Object.keys(CONSULTATION_DOCUMENTS_SET).map((field) => DOCUMENT_LABELS[field])
 			);
-			assert.equal(viewModel.optionDataMap[DOCUMENT_LABELS.environmentalReport], 'environmental-report.pdf');
-			assert.equal(viewModel.optionDataMap[DOCUMENT_LABELS.otherDocuments], NOT_PROVIDED);
+			const planContentFields = Object.keys(PLAN_CONTENT_EVIDENCE_BACKGROUND_DOCUMENTS_SET);
+			assert.deepEqual(
+				Object.keys(viewModel.rowsMapPlanContentData),
+				[planContentFields[0], 'examinationWebsite', ...planContentFields.slice(1)].map(
+					(field) => DOCUMENT_LABELS[field]
+				)
+			);
+
+			assert.deepEqual(viewModel.rowsMapProceduralData[DOCUMENT_LABELS.statementOfCompliance], 'compliance.pdf');
+			assert.equal(viewModel.rowsMapConsultationData[DOCUMENT_LABELS.scopingConsultationSummary], 'scoping.pdf');
+			assert.equal(viewModel.rowsMapPlanContentData[DOCUMENT_LABELS.proposedLocalPlan], 'plan.pdf');
+			assert.equal(viewModel.rowsMapPlanContentData[DOCUMENT_LABELS.mapOfPolicies], NOT_PROVIDED);
 		});
 
 		it('should point Issue decision at the decision for the submission being reviewed', () => {
@@ -306,11 +317,12 @@ describe('CustomDocumentsQuestion', () => {
 			assert.deepEqual(question.actionLink, { href: reviewDocumentsHref, text: 'Review' });
 		});
 
-		it('should build a download link for each required document file, keyed by label', () => {
+		it('should build download links for files in each page group', () => {
 			const question = buildQuestion();
 			const answers = buildAnswers({
-				proposedLocalPlan: 'plan.pdf, plan-appendix.pdf',
 				documentFiles: {
+					statementOfCompliance: [{ guid: 'compliance-guid', fileName: 'compliance.pdf' }],
+					scopingConsultationSummary: [{ guid: 'scoping-guid', fileName: 'scoping.pdf' }],
 					proposedLocalPlan: [
 						{ guid: 'plan-guid', fileName: 'plan.pdf' },
 						{ guid: 'appendix-guid', fileName: 'plan-appendix.pdf' }
@@ -320,34 +332,16 @@ describe('CustomDocumentsQuestion', () => {
 
 			const viewModel = question.toViewModel(buildViewModelOptions(answers));
 
-			assert.deepEqual(
-				Object.keys(viewModel.requiredDocumentFiles),
-				requiredDocumentFields.map((field) => DOCUMENT_LABELS[field])
-			);
-			assert.deepEqual(viewModel.requiredDocumentFiles[DOCUMENT_LABELS.proposedLocalPlan], [
+			assert.deepEqual(viewModel.proceduralDocumentFiles[DOCUMENT_LABELS.statementOfCompliance], [
+				{ fileName: 'compliance.pdf', downloadUrl: downloadUrl('compliance-guid') }
+			]);
+			assert.deepEqual(viewModel.consultationDocumentFiles[DOCUMENT_LABELS.scopingConsultationSummary], [
+				{ fileName: 'scoping.pdf', downloadUrl: downloadUrl('scoping-guid') }
+			]);
+			assert.deepEqual(viewModel.planContentDocumentFiles[DOCUMENT_LABELS.proposedLocalPlan], [
 				{ fileName: 'plan.pdf', downloadUrl: downloadUrl('plan-guid') },
 				{ fileName: 'plan-appendix.pdf', downloadUrl: downloadUrl('appendix-guid') }
 			]);
-			assert.deepEqual(viewModel.requiredDocumentFiles[DOCUMENT_LABELS.mapOfPolicies], []);
-		});
-
-		it('should build a download link for each optional document file, keyed by label', () => {
-			const question = buildQuestion();
-			const answers = buildAnswers({
-				optionalData: { environmentalReport: 'environmental-report.pdf' },
-				documentFiles: { environmentalReport: [{ guid: 'environmental-guid', fileName: 'environmental-report.pdf' }] }
-			});
-
-			const viewModel = question.toViewModel(buildViewModelOptions(answers));
-
-			assert.deepEqual(
-				Object.keys(viewModel.optionalDocumentFiles),
-				optionalDocumentFields.map((field) => DOCUMENT_LABELS[field])
-			);
-			assert.deepEqual(viewModel.optionalDocumentFiles[DOCUMENT_LABELS.environmentalReport], [
-				{ fileName: 'environmental-report.pdf', downloadUrl: downloadUrl('environmental-guid') }
-			]);
-			assert.deepEqual(viewModel.optionalDocumentFiles[DOCUMENT_LABELS.otherDocuments], []);
 		});
 
 		it('should encode the case reference and document guid in download links', () => {
@@ -361,7 +355,7 @@ describe('CustomDocumentsQuestion', () => {
 			const viewModel = question.toViewModel(options);
 
 			assert.equal(
-				viewModel.requiredDocumentFiles[DOCUMENT_LABELS.statementOfCompliance][0].downloadUrl,
+				viewModel.proceduralDocumentFiles[DOCUMENT_LABELS.statementOfCompliance][0].downloadUrl,
 				'/case/PLAN%201%2F2/download-case-document/guid%20with%2Fslash'
 			);
 		});
@@ -371,8 +365,9 @@ describe('CustomDocumentsQuestion', () => {
 
 			const viewModel = question.toViewModel(buildViewModelOptions(buildAnswers()));
 
-			assert.ok(Object.values(viewModel.requiredDocumentFiles).every((files: any) => files.length === 0));
-			assert.ok(Object.values(viewModel.optionalDocumentFiles).every((files: any) => files.length === 0));
+			assert.ok(Object.values(viewModel.proceduralDocumentFiles).every((files: any) => files.length === 0));
+			assert.ok(Object.values(viewModel.consultationDocumentFiles).every((files: any) => files.length === 0));
+			assert.ok(Object.values(viewModel.planContentDocumentFiles).every((files: any) => files.length === 0));
 		});
 
 		it('should link to the examination website as entered when it has a scheme', () => {
@@ -410,8 +405,8 @@ describe('CustomDocumentsQuestion', () => {
 	});
 
 	describe('template', () => {
-		const renderPage = (answers: Record<string, unknown>) => {
-			const viewModel = buildQuestion().toViewModel(buildViewModelOptions(answers));
+		const renderPage = (answers: Record<string, unknown>, submissionId = SUBMISSION_ID) => {
+			const viewModel = buildQuestion().toViewModel(buildViewModelOptions(answers, submissionId));
 			return configureNunjucks().render('views/layouts/custom-documents-viewer/index.njk', {
 				...viewModel,
 				layoutTemplate: 'views/layouts/forms-question.njk',
@@ -424,6 +419,91 @@ describe('CustomDocumentsQuestion', () => {
 
 		it('should show the Gateway 3 documents page heading', () => {
 			assert.match(renderPage(buildAnswers()), /<h1 class="govuk-heading-l">Gateway 3 documents<\/h1>/);
+		});
+
+		it('shows the previous submission links and the new or updated files for a resubmission', () => {
+			const html = renderPage(
+				buildAnswers({
+					actualDate: new Date('2026-06-21T12:00:00.000Z'),
+					submissions: [
+						{
+							id: 'submission-1',
+							decision: '2',
+							completionDate: new Date('2026-06-28T12:00:00.000Z'),
+							submittedDate: null,
+							gateway3InfoId: 'gateway3-info'
+						},
+						{
+							id: 'submission-2',
+							decision: null,
+							completionDate: null,
+							submittedDate: new Date('2026-07-10T12:00:00.000Z'),
+							gateway3InfoId: 'gateway3-info'
+						}
+					],
+					gateway3ReportFileGuids: {
+						1: ['report-guid']
+					},
+					resubmissionDocumentFiles: {
+						2: [
+							{ guid: 'updated-guid', fileName: 'updated-scoping-consultation-summary.pdf' },
+							{ guid: 'additional-guid', fileName: 'additional-document.pdf' }
+						]
+					}
+				}),
+				'2'
+			);
+
+			assert.match(html, /<strong>Submission 1<\/strong>/);
+			assert.match(
+				html,
+				/<a href="\/case\/PLAN-123456\/download-case-document\/report-guid"[^>]*>View report<\/a>\s*\(issued 28 June 2026\)/
+			);
+			assert.match(
+				html,
+				/<a href="\/case\/PLAN-123456\/gateway-3\/gateway-3-submission-1\/gateway-3-review-documents-1"[^>]*>View documents<\/a>\s*\(submitted 21 June 2026\)/
+			);
+			assert.match(html, /<h2 class="govuk-heading-l">New or updated documents<\/h2>/);
+			assert.match(
+				html,
+				/href="\/case\/PLAN-123456\/download-case-document\/updated-guid"[^>]*>updated-scoping-consultation-summary\.pdf<\/a>/
+			);
+			assert.match(
+				html,
+				/href="\/case\/PLAN-123456\/download-case-document\/additional-guid"[^>]*>additional-document\.pdf<\/a>/
+			);
+			assert.doesNotMatch(html, /Procedural documents|Consultation documents|Plan content, evidence and background/);
+			assert.match(html, /data-cy="issue-decision-button"/);
+		});
+
+		it('shows the report link when the report issue date is unavailable', () => {
+			const html = renderPage(
+				buildAnswers({
+					submissions: [
+						{
+							id: 'submission-1',
+							decision: '2',
+							completionDate: null,
+							submittedDate: null,
+							gateway3InfoId: 'gateway3-info'
+						},
+						{
+							id: 'submission-2',
+							decision: null,
+							completionDate: null,
+							submittedDate: new Date('2026-07-10T12:00:00.000Z'),
+							gateway3InfoId: 'gateway3-info'
+						}
+					],
+					gateway3ReportFileGuids: {
+						1: ['report-guid']
+					}
+				}),
+				'2'
+			);
+
+			assert.match(html, /<a href="\/case\/PLAN-123456\/download-case-document\/report-guid"[^>]*>View report<\/a>/);
+			assert.doesNotMatch(html, /\(issued/);
 		});
 
 		const summaryValueFor = (html: string, label: string) =>
@@ -445,7 +525,7 @@ describe('CustomDocumentsQuestion', () => {
 			assert.equal(summaryValueFor(html, DOCUMENT_LABELS.proposedLocalPlan), 'plan.pdf');
 		});
 
-		it('should link both the filename and View action to each added file', () => {
+		it('should link each added file name directly to its download', () => {
 			const html = renderPage(
 				buildAnswers({
 					proposedLocalPlan: 'plan.pdf, plan-appendix.pdf',
@@ -460,18 +540,16 @@ describe('CustomDocumentsQuestion', () => {
 				})
 			);
 
-			assert.equal(countMatches(html, 'data-cy="view-document-link"'), 3);
 			for (const guid of ['plan-guid', 'appendix-guid', 'environmental-guid']) {
-				assert.equal(countMatches(html, `href="${downloadUrl(guid)}"`), 2);
+				assert.equal(countMatches(html, `href="${downloadUrl(guid)}"`), 1);
 			}
-			assert.match(html, /View<span class="govuk-visually-hidden"> plan-appendix\.pdf<\/span>/);
+			assert.ok(!html.includes('View<span class="govuk-visually-hidden"'));
 			assert.match(html, /plan\.pdf<\/a><br><a [^>]+>plan-appendix\.pdf<\/a>/);
 		});
 
-		it('should not show a View link for documents that have not been added', () => {
+		it('should not show download links for documents that have not been added', () => {
 			const html = renderPage(buildAnswers({ examinationWebsite: EXAMINATION_WEBSITE }));
 
-			assert.equal(countMatches(html, 'data-cy="view-document-link"'), 0);
 			assert.ok(!html.includes('download-case-document'));
 			assert.equal(summaryValueFor(html, DOCUMENT_LABELS.mapOfPolicies), NOT_PROVIDED);
 			assert.equal(
@@ -503,75 +581,6 @@ describe('CustomDocumentsQuestion', () => {
 			assert.ok(html.includes('id="document-proposed-local-plan-intended-for-submission-for-examination"'));
 			assert.ok(html.includes('id="document-map-of-proposed-local-plan-policies"'));
 		});
-
-		it('should build a download link for each required document file, keyed by label', () => {
-			const question = buildQuestion();
-			const answers = buildAnswers({
-				proposedLocalPlan: 'plan.pdf, plan-appendix.pdf',
-				documentFiles: {
-					proposedLocalPlan: [
-						{ guid: 'plan-guid', fileName: 'plan.pdf' },
-						{ guid: 'appendix-guid', fileName: 'plan-appendix.pdf' }
-					]
-				}
-			});
-
-			const viewModel = question.toViewModel(buildViewModelOptions(answers));
-
-			assert.deepEqual(
-				Object.keys(viewModel.requiredDocumentFiles),
-				requiredDocumentFields.map((field) => DOCUMENT_LABELS[field])
-			);
-			assert.deepEqual(viewModel.requiredDocumentFiles[DOCUMENT_LABELS.proposedLocalPlan], [
-				{ fileName: 'plan.pdf', downloadUrl: downloadUrl('plan-guid') },
-				{ fileName: 'plan-appendix.pdf', downloadUrl: downloadUrl('appendix-guid') }
-			]);
-			assert.deepEqual(viewModel.requiredDocumentFiles[DOCUMENT_LABELS.mapOfPolicies], []);
-		});
-
-		it('should build a download link for each optional document file, keyed by label', () => {
-			const question = buildQuestion();
-			const answers = buildAnswers({
-				optionalData: { environmentalReport: 'environmental-report.pdf' },
-				documentFiles: { environmentalReport: [{ guid: 'environmental-guid', fileName: 'environmental-report.pdf' }] }
-			});
-
-			const viewModel = question.toViewModel(buildViewModelOptions(answers));
-
-			assert.deepEqual(
-				Object.keys(viewModel.optionalDocumentFiles),
-				optionalDocumentFields.map((field) => DOCUMENT_LABELS[field])
-			);
-			assert.deepEqual(viewModel.optionalDocumentFiles[DOCUMENT_LABELS.environmentalReport], [
-				{ fileName: 'environmental-report.pdf', downloadUrl: downloadUrl('environmental-guid') }
-			]);
-			assert.deepEqual(viewModel.optionalDocumentFiles[DOCUMENT_LABELS.otherDocuments], []);
-		});
-
-		it('should encode the case reference and document guid in download links', () => {
-			const question = buildQuestion();
-			const answers = buildAnswers({
-				documentFiles: { statementOfCompliance: [{ guid: 'guid with/slash', fileName: 'compliance.pdf' }] }
-			});
-			const options = buildViewModelOptions(answers);
-			options.params.reference = 'PLAN 1/2';
-
-			const viewModel = question.toViewModel(options);
-
-			assert.equal(
-				viewModel.requiredDocumentFiles[DOCUMENT_LABELS.statementOfCompliance][0].downloadUrl,
-				'/case/PLAN%201%2F2/download-case-document/guid%20with%2Fslash'
-			);
-		});
-
-		it('should give every document an empty file list when no document files have been compiled', () => {
-			const question = buildQuestion();
-
-			const viewModel = question.toViewModel(buildViewModelOptions(buildAnswers()));
-
-			assert.ok(Object.values(viewModel.requiredDocumentFiles).every((files: any) => files.length === 0));
-			assert.ok(Object.values(viewModel.optionalDocumentFiles).every((files: any) => files.length === 0));
-		});
 	});
 
 	describe('template', () => {
@@ -593,7 +602,7 @@ describe('CustomDocumentsQuestion', () => {
 				.match(new RegExp(`${label}</span>\\s*</dt>\\s*<dd class="govuk-summary-list__value">([\\s\\S]*?)</dd>`))?.[1]
 				.trim();
 
-		it('should show a View link to download each added file', () => {
+		it('should link each added file name directly to its download', () => {
 			const html = renderPage(
 				buildAnswers({
 					proposedLocalPlan: 'plan.pdf, plan-appendix.pdf',
@@ -608,21 +617,20 @@ describe('CustomDocumentsQuestion', () => {
 				})
 			);
 
-			assert.equal(countMatches(html, 'data-cy="view-document-link"'), 3);
 			for (const guid of ['plan-guid', 'appendix-guid', 'environmental-guid']) {
-				assert.equal(countMatches(html, `href="${downloadUrl(guid)}"`), 2);
+				assert.equal(countMatches(html, `href="${downloadUrl(guid)}"`), 1);
 			}
-			assert.match(html, /View<span class="govuk-visually-hidden"> plan-appendix\.pdf<\/span>/);
+			assert.ok(!html.includes('View<span class="govuk-visually-hidden"'));
 			assert.match(html, /plan\.pdf<\/a><br><a [^>]+>plan-appendix\.pdf<\/a>/);
 		});
 
-		it('should not show a View link for documents that have not been added', () => {
+		it('should not show download links for documents that have not been added', () => {
 			const html = renderPage(buildAnswers());
 
 			assert.equal(countMatches(html, 'data-cy="view-document-link"'), 0);
 			assert.ok(!html.includes('download-case-document'));
 			assert.equal(summaryValueFor(html, DOCUMENT_LABELS.mapOfPolicies), NOT_PROVIDED);
-			assert.equal(summaryValueFor(html, DOCUMENT_LABELS.examinationWebsite), NOT_PROVIDED);
+			assert.equal(summaryValueFor(html, DOCUMENT_LABELS.examinationWebsite), 'Not added');
 			assert.equal(countMatches(html, 'data-cy="examination-website-link"'), 0);
 		});
 
@@ -682,10 +690,9 @@ describe('CustomDocumentsQuestion', () => {
 			assert.ok(html.includes('id="document-map-of-proposed-local-plan-policies"'));
 		});
 
-		it('should build a download link for each required document file, keyed by label', () => {
+		it('should build plan-content file download data', () => {
 			const question = buildQuestion();
 			const answers = buildAnswers({
-				proposedLocalPlan: 'plan.pdf, plan-appendix.pdf',
 				documentFiles: {
 					proposedLocalPlan: [
 						{ guid: 'plan-guid', fileName: 'plan.pdf' },
@@ -696,59 +703,10 @@ describe('CustomDocumentsQuestion', () => {
 
 			const viewModel = question.toViewModel(buildViewModelOptions(answers));
 
-			assert.deepEqual(
-				Object.keys(viewModel.requiredDocumentFiles),
-				requiredDocumentFields.map((field) => DOCUMENT_LABELS[field])
-			);
-			assert.deepEqual(viewModel.requiredDocumentFiles[DOCUMENT_LABELS.proposedLocalPlan], [
+			assert.deepEqual(viewModel.planContentDocumentFiles[DOCUMENT_LABELS.proposedLocalPlan], [
 				{ fileName: 'plan.pdf', downloadUrl: downloadUrl('plan-guid') },
 				{ fileName: 'plan-appendix.pdf', downloadUrl: downloadUrl('appendix-guid') }
 			]);
-			assert.deepEqual(viewModel.requiredDocumentFiles[DOCUMENT_LABELS.mapOfPolicies], []);
-		});
-
-		it('should build a download link for each optional document file, keyed by label', () => {
-			const question = buildQuestion();
-			const answers = buildAnswers({
-				optionalData: { environmentalReport: 'environmental-report.pdf' },
-				documentFiles: { environmentalReport: [{ guid: 'environmental-guid', fileName: 'environmental-report.pdf' }] }
-			});
-
-			const viewModel = question.toViewModel(buildViewModelOptions(answers));
-
-			assert.deepEqual(
-				Object.keys(viewModel.optionalDocumentFiles),
-				optionalDocumentFields.map((field) => DOCUMENT_LABELS[field])
-			);
-			assert.deepEqual(viewModel.optionalDocumentFiles[DOCUMENT_LABELS.environmentalReport], [
-				{ fileName: 'environmental-report.pdf', downloadUrl: downloadUrl('environmental-guid') }
-			]);
-			assert.deepEqual(viewModel.optionalDocumentFiles[DOCUMENT_LABELS.otherDocuments], []);
-		});
-
-		it('should encode the case reference and document guid in download links', () => {
-			const question = buildQuestion();
-			const answers = buildAnswers({
-				documentFiles: { statementOfCompliance: [{ guid: 'guid with/slash', fileName: 'compliance.pdf' }] }
-			});
-			const options = buildViewModelOptions(answers);
-			options.params.reference = 'PLAN 1/2';
-
-			const viewModel = question.toViewModel(options);
-
-			assert.equal(
-				viewModel.requiredDocumentFiles[DOCUMENT_LABELS.statementOfCompliance][0].downloadUrl,
-				'/case/PLAN%201%2F2/download-case-document/guid%20with%2Fslash'
-			);
-		});
-
-		it('should give every document an empty file list when no document files have been compiled', () => {
-			const question = buildQuestion();
-
-			const viewModel = question.toViewModel(buildViewModelOptions(buildAnswers()));
-
-			assert.ok(Object.values(viewModel.requiredDocumentFiles).every((files: any) => files.length === 0));
-			assert.ok(Object.values(viewModel.optionalDocumentFiles).every((files: any) => files.length === 0));
 		});
 	});
 
@@ -771,7 +729,7 @@ describe('CustomDocumentsQuestion', () => {
 				.match(new RegExp(`${label}</span>\\s*</dt>\\s*<dd class="govuk-summary-list__value">([\\s\\S]*?)</dd>`))?.[1]
 				.trim();
 
-		it('should show a View link to download each added file', () => {
+		it('should link each added file name directly to its download', () => {
 			const html = renderPage(
 				buildAnswers({
 					proposedLocalPlan: 'plan.pdf, plan-appendix.pdf',
@@ -786,15 +744,14 @@ describe('CustomDocumentsQuestion', () => {
 				})
 			);
 
-			assert.equal(countMatches(html, 'data-cy="view-document-link"'), 3);
 			for (const guid of ['plan-guid', 'appendix-guid', 'environmental-guid']) {
-				assert.equal(countMatches(html, `href="${downloadUrl(guid)}"`), 2);
+				assert.equal(countMatches(html, `href="${downloadUrl(guid)}"`), 1);
 			}
-			assert.match(html, /View<span class="govuk-visually-hidden"> plan-appendix\.pdf<\/span>/);
+			assert.ok(!html.includes('View<span class="govuk-visually-hidden"'));
 			assert.match(html, /plan\.pdf<\/a><br><a [^>]+>plan-appendix\.pdf<\/a>/);
 		});
 
-		it('should not show a View link for documents that have not been added', () => {
+		it('should not show download links for documents that have not been added', () => {
 			const html = renderPage(buildAnswers({ examinationWebsite: EXAMINATION_WEBSITE }));
 
 			assert.equal(countMatches(html, 'data-cy="view-document-link"'), 0);
@@ -830,10 +787,9 @@ describe('CustomDocumentsQuestion', () => {
 			assert.ok(html.includes('id="document-map-of-proposed-local-plan-policies"'));
 		});
 
-		it('should build a download link for each required document file, keyed by label', () => {
+		it('should build plan-content file download data', () => {
 			const question = buildQuestion();
 			const answers = buildAnswers({
-				proposedLocalPlan: 'plan.pdf, plan-appendix.pdf',
 				documentFiles: {
 					proposedLocalPlan: [
 						{ guid: 'plan-guid', fileName: 'plan.pdf' },
@@ -844,59 +800,10 @@ describe('CustomDocumentsQuestion', () => {
 
 			const viewModel = question.toViewModel(buildViewModelOptions(answers));
 
-			assert.deepEqual(
-				Object.keys(viewModel.requiredDocumentFiles),
-				requiredDocumentFields.map((field) => DOCUMENT_LABELS[field])
-			);
-			assert.deepEqual(viewModel.requiredDocumentFiles[DOCUMENT_LABELS.proposedLocalPlan], [
+			assert.deepEqual(viewModel.planContentDocumentFiles[DOCUMENT_LABELS.proposedLocalPlan], [
 				{ fileName: 'plan.pdf', downloadUrl: downloadUrl('plan-guid') },
 				{ fileName: 'plan-appendix.pdf', downloadUrl: downloadUrl('appendix-guid') }
 			]);
-			assert.deepEqual(viewModel.requiredDocumentFiles[DOCUMENT_LABELS.mapOfPolicies], []);
-		});
-
-		it('should build a download link for each optional document file, keyed by label', () => {
-			const question = buildQuestion();
-			const answers = buildAnswers({
-				optionalData: { environmentalReport: 'environmental-report.pdf' },
-				documentFiles: { environmentalReport: [{ guid: 'environmental-guid', fileName: 'environmental-report.pdf' }] }
-			});
-
-			const viewModel = question.toViewModel(buildViewModelOptions(answers));
-
-			assert.deepEqual(
-				Object.keys(viewModel.optionalDocumentFiles),
-				optionalDocumentFields.map((field) => DOCUMENT_LABELS[field])
-			);
-			assert.deepEqual(viewModel.optionalDocumentFiles[DOCUMENT_LABELS.environmentalReport], [
-				{ fileName: 'environmental-report.pdf', downloadUrl: downloadUrl('environmental-guid') }
-			]);
-			assert.deepEqual(viewModel.optionalDocumentFiles[DOCUMENT_LABELS.otherDocuments], []);
-		});
-
-		it('should encode the case reference and document guid in download links', () => {
-			const question = buildQuestion();
-			const answers = buildAnswers({
-				documentFiles: { statementOfCompliance: [{ guid: 'guid with/slash', fileName: 'compliance.pdf' }] }
-			});
-			const options = buildViewModelOptions(answers);
-			options.params.reference = 'PLAN 1/2';
-
-			const viewModel = question.toViewModel(options);
-
-			assert.equal(
-				viewModel.requiredDocumentFiles[DOCUMENT_LABELS.statementOfCompliance][0].downloadUrl,
-				'/case/PLAN%201%2F2/download-case-document/guid%20with%2Fslash'
-			);
-		});
-
-		it('should give every document an empty file list when no document files have been compiled', () => {
-			const question = buildQuestion();
-
-			const viewModel = question.toViewModel(buildViewModelOptions(buildAnswers()));
-
-			assert.ok(Object.values(viewModel.requiredDocumentFiles).every((files: any) => files.length === 0));
-			assert.ok(Object.values(viewModel.optionalDocumentFiles).every((files: any) => files.length === 0));
 		});
 	});
 
@@ -919,7 +826,7 @@ describe('CustomDocumentsQuestion', () => {
 				.match(new RegExp(`${label}</span>\\s*</dt>\\s*<dd class="govuk-summary-list__value">([\\s\\S]*?)</dd>`))?.[1]
 				.trim();
 
-		it('should show a View link to download each added file', () => {
+		it('should link each added file name directly to its download', () => {
 			const html = renderPage(
 				buildAnswers({
 					proposedLocalPlan: 'plan.pdf, plan-appendix.pdf',
@@ -934,15 +841,14 @@ describe('CustomDocumentsQuestion', () => {
 				})
 			);
 
-			assert.equal(countMatches(html, 'data-cy="view-document-link"'), 3);
 			for (const guid of ['plan-guid', 'appendix-guid', 'environmental-guid']) {
-				assert.equal(countMatches(html, `href="${downloadUrl(guid)}"`), 2);
+				assert.equal(countMatches(html, `href="${downloadUrl(guid)}"`), 1);
 			}
-			assert.match(html, /View<span class="govuk-visually-hidden"> plan-appendix\.pdf<\/span>/);
+			assert.ok(!html.includes('View<span class="govuk-visually-hidden"'));
 			assert.match(html, /plan\.pdf<\/a><br><a [^>]+>plan-appendix\.pdf<\/a>/);
 		});
 
-		it('should not show a View link for documents that have not been added', () => {
+		it('should not show download links for documents that have not been added', () => {
 			const html = renderPage(buildAnswers({ examinationWebsite: EXAMINATION_WEBSITE }));
 
 			assert.equal(countMatches(html, 'data-cy="view-document-link"'), 0);

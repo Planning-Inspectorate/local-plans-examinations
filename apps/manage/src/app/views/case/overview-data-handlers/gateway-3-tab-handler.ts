@@ -14,6 +14,7 @@ import {
 import { consumeAlertsFromSession } from '../../../util/alert.ts';
 import { buildAssessorTabLocals } from '../assessor-helper.ts';
 import { resolveExaminationWebsite } from '../../../util/examination-website.ts';
+import { sortGateway3Submissions } from '#util/util.ts';
 
 const { RESUBMISSION_DOCUMENTS_FIELD, RESUBMISSION_DOCUMENTS_LABEL } = COMMON_CONSTS;
 const RESUBMISSION_DOCUMENT_SET_PREFIX = 'g3-document-';
@@ -28,6 +29,13 @@ type Gateway3Answers = {
 	examiningInspector3?: string | null;
 	examiningInspectorAppointmentDate?: Date | null;
 	examinationWebsite?: string | null;
+	submissions?: {
+		id: string;
+		decision: string | null;
+		completionDate: Date | null;
+		submittedDate?: Date | null;
+		gateway3InfoId: string | null;
+	}[];
 };
 
 export type Gateway3DocumentFile = {
@@ -50,6 +58,9 @@ export type CompiledGateway3Answers = Gateway3Answers & {
 	};
 	resubmissionDocumentFiles: {
 		[submissionNumber: number]: Gateway3DocumentFile[];
+	};
+	gateway3ReportFileGuids: {
+		[submissionNumber: number]: string[];
 	};
 };
 
@@ -135,6 +146,7 @@ export const compileGateway3Data = async (
 		);
 
 	const resubmissionDocumentFiles: CompiledGateway3Answers['resubmissionDocumentFiles'] = {};
+	const gateway3ReportFileGuids: CompiledGateway3Answers['gateway3ReportFileGuids'] = {};
 	const resubmissionDocumentsBySetId = new Map<string, typeof resubmissionDocuments>();
 
 	for (const document of resubmissionDocuments) {
@@ -143,14 +155,20 @@ export const compileGateway3Data = async (
 		resubmissionDocumentsBySetId.set(document.documentSetId, group);
 	}
 
+	const sortedSubmissions = sortGateway3Submissions(currentData.submissions ?? []);
 	for (const [setId, setDocuments] of resubmissionDocumentsBySetId) {
 		const submissionNumber = Number(setId.slice(RESUBMISSION_DOCUMENT_SET_PREFIX.length));
-		if (!Number.isInteger(submissionNumber) || submissionNumber < 2) continue;
+		if (!Number.isInteger(submissionNumber) || submissionNumber < 1) continue;
 
-		// Saving the BO report into the set soft-deletes the LPA uploads, so once any exist they are the LPA files.
-		// Until then every active file in the set is an LPA upload.
+		const submission = sortedSubmissions[submissionNumber - 1];
 		const deletedDocuments = setDocuments.filter((document) => document.isDeleted);
-		const lpaDocuments = deletedDocuments.length > 0 ? deletedDocuments : setDocuments;
+		const reportDocuments = submission?.completionDate ? setDocuments.filter((document) => !document.isDeleted) : [];
+		if (reportDocuments.length > 0) {
+			gateway3ReportFileGuids[submissionNumber] = reportDocuments.map((document) => document.guid);
+		}
+
+		if (submissionNumber === 1) continue;
+		const lpaDocuments = submission?.completionDate ? deletedDocuments : setDocuments;
 		resubmissionDocumentFiles[submissionNumber] = lpaDocuments.map((document) => ({
 			guid: document.guid,
 			fileName: fileNameFor(document)
@@ -159,6 +177,7 @@ export const compileGateway3Data = async (
 
 	const data = {
 		resubmissionDocumentFiles,
+		gateway3ReportFileGuids,
 		proceduralData: documentsForFields(PROCEDURAL_DOCUMENTS_SET),
 		consultationData: documentsForFields(CONSULTATION_DOCUMENTS_SET),
 		planContentData: documentsForFields(PLAN_CONTENT_EVIDENCE_BACKGROUND_DOCUMENTS_SET),

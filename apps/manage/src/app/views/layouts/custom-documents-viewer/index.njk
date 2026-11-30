@@ -31,16 +31,40 @@
 			<span class="govuk-caption-l">{{ reference }}</span>
 			<h1 class="govuk-heading-l">{{ question.question }}</h1>
 
-			{% if resubmissionDocumentFiles %}
-			{% set documentGroups = [
-				{
-					id: "resubmission-documents",
-					heading: resubmissionDocumentsLabel,
-					description: "These are the documents for this resubmission.",
-					data: resubmissionDocumentData,
-					files: resubmissionDocumentFiles
-				}
-			] %}
+			{% if isResubmission %}
+				<dl class="govuk-summary-list govuk-summary-list--no-border govuk-!-margin-bottom-6">
+					{% if previousSubmission %}
+						<div class="govuk-summary-list__row">
+							<dt class="govuk-summary-list__key"><strong>Submission {{ previousSubmission.number }}</strong></dt>
+							<dd class="govuk-summary-list__value">
+								{% if previousSubmission.reportUrl %}
+									<p class="govuk-body">
+										<a href="{{ previousSubmission.reportUrl }}" class="govuk-link">View report</a>
+										{% if previousSubmission.reportIssuedDate %}(issued {{ previousSubmission.reportIssuedDate }}){% endif %}
+									</p>
+								{% endif %}
+								{% if previousSubmission.documentsSubmittedDate %}
+									<p class="govuk-body">
+										<a href="{{ previousSubmission.documentsUrl }}" class="govuk-link">View documents</a>
+										(submitted {{ previousSubmission.documentsSubmittedDate }})
+									</p>
+								{% endif %}
+							</dd>
+						</div>
+					{% endif %}
+				</dl>
+				<hr class="govuk-section-break govuk-section-break--visible govuk-section-break--l">
+				<h2 class="govuk-heading-l">New or updated documents</h2>
+
+				{% if resubmissionDocumentFiles.length %}
+					<ul class="govuk-list govuk-list--bullet">
+						{% for file in resubmissionDocumentFiles %}
+						<li>
+							<a href="{{ file.downloadUrl }}" class="govuk-link">{{ file.fileName }}</a>
+						</li>
+						{% endfor %}
+					</ul>
+				{% endif %}
 			{% else %}
 			{% set documentGroups = [
 				{

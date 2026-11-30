@@ -1641,9 +1641,9 @@ describe('buildGetJourneyMiddleware', () => {
 			await ctx.handler(ctx.req, ctx.res, ctx.next);
 
 			const { answers } = ctx.res.locals.journeyResponse;
-			assert.equal(answers.proposedLocalPlan, `${REQUIRED_DOCUMENT_SETS.proposedLocalPlan}.pdf`);
-			assert.equal(answers.mapOfPolicies, '');
-			assert.equal(answers.optionalData.otherDocuments, `${OPTIONAL_DOCUMENT_SETS.otherDocuments}.pdf`);
+			assert.equal(answers.planContentData.proposedLocalPlan, `${REQUIRED_DOCUMENT_SETS.proposedLocalPlan}.pdf`);
+			assert.equal(answers.planContentData.mapOfPolicies, '');
+			assert.equal(answers.planContentData.otherDocuments, `${OPTIONAL_DOCUMENT_SETS.otherDocuments}.pdf`);
 		});
 	});
 

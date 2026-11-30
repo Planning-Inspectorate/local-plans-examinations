@@ -8,9 +8,8 @@ import {
 	PLAN_CONTENT_EVIDENCE_BACKGROUND_DOCUMENTS_SET
 } from '@pins/local-plans-database/src/seed/static-data/ids/document-set.ts';
 import type { Gateway3DocumentFile } from '../../case/overview-data-handlers/gateway-3-tab-handler.ts';
-import { isGateway3SubmissionReceived } from '#util/util.ts';
-
-const { RESUBMISSION_DOCUMENTS_LABEL } = COMMON_CONSTS;
+import { sortGateway3Submissions, isGateway3SubmissionReceived } from '#util/util.ts';
+import { formatDateToString } from '../../../util/date.ts';
 
 type JourneyAnswers = Journey['response']['answers'];
 type ExtendedAnswers = JourneyAnswers & {
@@ -20,6 +19,15 @@ type ExtendedAnswers = JourneyAnswers & {
 	planContentData?: Record<string, unknown>;
 	documentFiles?: Record<string, Gateway3DocumentFile[]>;
 	resubmissionDocumentFiles?: Record<number, Gateway3DocumentFile[]>;
+	gateway3ReportFileGuids?: Record<number, string[]>;
+	actualDate?: Date | null;
+	submissions?: {
+		id: string;
+		decision: string | null;
+		completionDate: Date | null;
+		submittedDate?: Date | null;
+		gateway3InfoId: string | null;
+	}[];
 	[key: string]: unknown;
 };
 
@@ -117,7 +125,7 @@ export default class CustomDocumentsQuestion extends Question {
 		);
 
 		const documentFiles: Record<string, Gateway3DocumentFile[]> = answers.documentFiles ?? {};
-		const downloadUrlFor = (file: Gateway3DocumentFile) =>
+		const downloadUrlFor = (file: Pick<Gateway3DocumentFile, 'guid'>) =>
 			`/case/${encodeURIComponent(options.params.reference)}/download-case-document/${encodeURIComponent(file.guid)}`;
 
 		const toFileRows = (fields: string[]) =>
@@ -145,14 +153,34 @@ export default class CustomDocumentsQuestion extends Question {
 				}
 			: undefined;
 
+		const submissionNumber = Number(submissionId);
 		const resubmissionFiles =
-			Number(submissionId) > 1 ? (answers.resubmissionDocumentFiles?.[Number(submissionId)] ?? []) : null;
-		const resubmissionDocumentFiles = resubmissionFiles && {
-			[RESUBMISSION_DOCUMENTS_LABEL]: resubmissionFiles.map((file: any) => ({
-				fileName: file.fileName,
-				downloadUrl: downloadUrlFor(file)
-			}))
-		};
+			submissionNumber > 1 ? (answers.resubmissionDocumentFiles?.[submissionNumber] ?? []) : null;
+		const resubmissionDocumentFiles = resubmissionFiles?.map((file: any) => ({
+			fileName: file.fileName,
+			downloadUrl: downloadUrlFor(file)
+		}));
+
+		const previousSubmissionNumber = submissionNumber - 1;
+		const previousSubmission =
+			previousSubmissionNumber > 0
+				? sortGateway3Submissions(answers.submissions ?? [])[previousSubmissionNumber - 1]
+				: undefined;
+		const previousSubmittedDate =
+			previousSubmission?.submittedDate ?? (previousSubmissionNumber === 1 ? answers.actualDate : null);
+		const previousReportGuid = answers.gateway3ReportFileGuids?.[previousSubmissionNumber]?.[0];
+		const previousSubmissionLinks = previousSubmission
+			? {
+					number: previousSubmissionNumber,
+					reportUrl: previousReportGuid ? downloadUrlFor({ guid: previousReportGuid }) : null,
+					reportIssuedDate:
+						previousReportGuid && previousSubmission.completionDate
+							? formatDateToString(previousSubmission.completionDate)
+							: null,
+					documentsUrl: `/case/${encodeURIComponent(options.params.reference)}/${COMMON_CONSTS.GATEWAY_3_JOURNEY_ID}/gateway-3-submission-${previousSubmissionNumber}/gateway-3-review-documents-${previousSubmissionNumber}`,
+					documentsSubmittedDate: previousSubmittedDate ? formatDateToString(previousSubmittedDate) : null
+				}
+			: undefined;
 
 		const issueDecisionUrl = `/case/${options.params.reference}/gateway-3/${options.params.section}/gateway-3-decision-${submissionId}`;
 
@@ -166,8 +194,8 @@ export default class CustomDocumentsQuestion extends Question {
 			planContentDocumentFiles,
 			examinationWebsiteLink,
 			resubmissionDocumentFiles,
-			resubmissionDocumentData: { [RESUBMISSION_DOCUMENTS_LABEL]: '' },
-			resubmissionDocumentsLabel: RESUBMISSION_DOCUMENTS_LABEL,
+			isResubmission: submissionNumber > 1,
+			previousSubmission: previousSubmissionLinks,
 			issueDecisionUrl
 		};
 	}

@@ -279,6 +279,7 @@ describe('gateway3Journey', () => {
 			submissionSections[0].questions.map((question) => question.fieldName),
 			['gateway3DocumentSubmission-1', 'decision-1']
 		);
+		assert.equal(submissionSections[0].questions[0].question, 'Gateway 3, submission 1');
 	});
 
 	it('shows one numbered section per submission when there are several', () => {
@@ -291,6 +292,12 @@ describe('gateway3Journey', () => {
 			.filter((segment) => segment.startsWith('gateway-3-submission'));
 
 		assert.deepEqual(segments, ['gateway-3-submission-1', 'gateway-3-submission-2']);
+		assert.deepEqual(
+			journey.sections
+				.filter((section) => section.segment.startsWith('gateway-3-submission'))
+				.map((section) => section.questions[0].question),
+			['Gateway 3, submission 1', 'Gateway 3, submission 2']
+		);
 	});
 });
 

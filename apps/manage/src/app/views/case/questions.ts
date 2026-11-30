@@ -183,7 +183,7 @@ const gateway3BaseQuestions: Record<string, ManageQuestionConfig> = {
 	gateway3DocumentsCheck: {
 		type: CUSTOM_COMPONENTS.CUSTOM_DOCUMENTS_VIEW,
 		title: 'Documents',
-		question: 'Gateway 3, submission 1',
+		question: 'Gateway 3 documents',
 		fieldName: 'gateway3DocumentSubmission',
 		url: 'gateway-3-review-documents'
 	},
@@ -217,6 +217,9 @@ for (let i = 1; i < NUM_GW3_SUBMISSIONS_QUESTIONS; i++) {
 		const questionConfigCopy = { ...gateway3BaseQuestions[key] };
 		questionConfigCopy.url = `${questionConfigCopy.url}-${i}`;
 		questionConfigCopy.fieldName = `${questionConfigCopy.fieldName}-${i}`;
+		if (key === 'gateway3DocumentsCheck') {
+			questionConfigCopy.question = `Gateway 3, submission ${i}`;
+		}
 		if (questionConfigCopy.type == CUSTOM_COMPONENTS.FILE_UPLOADER) {
 			questionConfigCopy.validators = [
 				new FileUploadRequiredValidator(questionConfigCopy.fieldName, 'Please upload your Gateway 3 report')
