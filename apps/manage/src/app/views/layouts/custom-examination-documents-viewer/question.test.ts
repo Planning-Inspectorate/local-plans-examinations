@@ -40,7 +40,7 @@ describe('CustomExaminationDocumentsQuestion', () => {
 			assert.deepEqual(row.action, { href: REVIEW_URL, text: 'Review', visuallyHiddenText: 'Documents' });
 		});
 
-		it('should not show a Review link while the submission is still in progress', () => {
+		it('should not count documents or show a Review link while the submission is still in progress', () => {
 			const [row] = buildQuestion().formatAnswerForSummary(
 				'examination',
 				buildJourney({
@@ -49,8 +49,66 @@ describe('CustomExaminationDocumentsQuestion', () => {
 				})
 			);
 
-			assert.equal(row.value, '1 document(s)');
+			assert.equal(row.value, '0 document(s)');
 			assert.equal(row.action, undefined);
+		});
+
+		for (const status of [
+			EXAMINATION_STATUS_ID.CANNOT_START_YET,
+			EXAMINATION_STATUS_ID.READY_TO_START,
+			EXAMINATION_STATUS_ID.IN_PROGRESS,
+			null,
+			undefined
+		]) {
+			it(`does not count documents the LPA has not declared yet (status ${String(status)})`, () => {
+				const [row] = buildQuestion().formatAnswerForSummary(
+					'examination',
+					buildJourney({
+						status,
+						examinationDocumentFiles: {
+							localPlanSubmission: files('plan.pdf'),
+							environmentalReport: files('report-1.pdf', 'report-2.pdf')
+						}
+					})
+				);
+
+				assert.equal(row.value, '0 document(s)');
+			});
+		}
+
+		for (const status of [
+			EXAMINATION_STATUS_ID.SUBMITTED,
+			EXAMINATION_STATUS_ID.IN_EXAMINATION,
+			EXAMINATION_STATUS_ID.PAUSED,
+			EXAMINATION_STATUS_ID.REPORT_ISSUED,
+			EXAMINATION_STATUS_ID.PLAN_ADOPTED
+		]) {
+			it(`counts the documents once the LPA has declared them (status ${status})`, () => {
+				const [row] = buildQuestion().formatAnswerForSummary(
+					'examination',
+					buildJourney({
+						status,
+						examinationDocumentFiles: {
+							localPlanSubmission: files('plan.pdf'),
+							environmentalReport: files('report-1.pdf', 'report-2.pdf')
+						}
+					})
+				);
+
+				assert.equal(row.value, '3 document(s)');
+			});
+		}
+
+		it('only shows the count once the LPA has declared their submission in the front office', () => {
+			const question = buildQuestion();
+			const examinationDocumentFiles = { localPlanSubmission: files('plan.pdf', 'policies-map.pdf') };
+			const countFor = (status: string) =>
+				question.formatAnswerForSummary('examination', buildJourney({ status, examinationDocumentFiles }))[0].value;
+
+			// Documents uploaded in the front office: no count in Manage
+			assert.equal(countFor(EXAMINATION_STATUS_ID.IN_PROGRESS), '0 document(s)');
+			// Submission declared in the front office: Manage shows the count
+			assert.equal(countFor(EXAMINATION_STATUS_ID.SUBMITTED), '2 document(s)');
 		});
 
 		it('should not show a Review link when there are no documents', () => {
