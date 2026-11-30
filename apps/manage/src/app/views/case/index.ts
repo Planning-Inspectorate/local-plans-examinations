@@ -581,7 +581,7 @@ export function caseRouter(service: ManageService): IRouter {
 
 	registerDeleteCaseJourney(router, service);
 
-	router.get('/download-case-document/:documentId', downloadDocument(service));
+	router.get('/download-case-document/:documentName', downloadDocument(service));
 
 	return router;
 }
