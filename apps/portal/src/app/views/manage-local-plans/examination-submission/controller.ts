@@ -1,4 +1,5 @@
 import type { PortalService } from '#service';
+import { formatDisplayDate } from '#util/date.ts';
 import { getExaminationStatusTagClass } from '#util/examination-status-tag.ts';
 import { getEffectiveExaminationStatus, type ExaminationPause } from '#util/examination-pause.ts';
 import { type NextFunction, type Request, type RequestHandler, type Response } from 'express';
@@ -119,14 +120,6 @@ function getPlanDetailsUrl(req: Request) {
 
 function getExaminationSubmissionUrl(req: Request) {
 	return `${getPlanDetailsUrl(req)}/examination`;
-}
-
-function formatDisplayDate(date: Date) {
-	return date.toLocaleDateString('en-GB', {
-		day: 'numeric',
-		month: 'long',
-		year: 'numeric'
-	});
 }
 
 function formatDisplayTime(date: Date) {
@@ -358,11 +351,7 @@ export function buildSubmittedExaminationView(service: PortalService): RequestHa
 		}
 		res.locals.pageTitle = 'Examination submission';
 		res.locals.pageHeading = 'Examination submission';
-		if (examinationInfo.miqDocumentSharedDate) {
-			res.locals.submissionDate = formatDisplayDate(examinationInfo.miqDocumentSharedDate);
-			res.locals.submissionTime = formatDisplayTime(examinationInfo.miqDocumentSharedDate);
-			res.locals.submitter = examinationInfo.miqDocumentSharedBy || request.currentCase?.email;
-		} else if (submissionDate) {
+		if (submissionDate) {
 			res.locals.submissionDate = formatDisplayDate(submissionDate);
 			res.locals.submissionTime = formatDisplayTime(submissionDate);
 			res.locals.submitter = request.currentCase?.email;
