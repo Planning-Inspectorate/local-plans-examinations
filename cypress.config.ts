@@ -150,11 +150,11 @@ export default defineConfig({
 					await runCommand('node packages/database/src/seed/seed-gw3-resubmission-dev.ts');
 					return null;
 				},
-				seedPortalSmokeCase: async (options?: { email?: string }) => {
-					const stdout = await runCommand(
-						'node packages/database/src/seed/seed-portal-smoke.ts',
-						options?.email ? { CYPRESS_PORTAL_SMOKE_EMAIL: options.email } : {}
-					);
+				seedPortalSmokeCase: async (options?: { email?: string; stage?: 'in-examination' }) => {
+					const stdout = await runCommand('node packages/database/src/seed/seed-portal-smoke.ts', {
+						...(options?.email && { CYPRESS_PORTAL_SMOKE_EMAIL: options.email }),
+						...(options?.stage && { CYPRESS_SMOKE_STAGE: options.stage })
+					});
 					const jsonLine = stdout.split('\n').find((line) => line.trim().startsWith('{'));
 					if (!jsonLine) {
 						throw new Error('Portal smoke seed script did not return a result');
