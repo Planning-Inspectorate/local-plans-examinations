@@ -7,6 +7,7 @@ import {
 	REQUIRED_DOCUMENT_SETS
 } from '@pins/local-plans-database/src/seed/static-data/ids/document-set.ts';
 import type { Gateway3DocumentFile } from '../../case/overview-data-handlers/gateway-3-tab-handler.ts';
+import { isGateway3SubmissionReceived } from '#util/util.ts';
 
 const { RESUBMISSION_DOCUMENTS_LABEL } = COMMON_CONSTS;
 
@@ -49,6 +50,12 @@ export default class CustomDocumentsQuestion extends Question {
 	}
 
 	private getDocumentsCount(answers: ExtendedAnswers, submissionNumber: number) {
+		// Documents must not be counted until the LPA has submitted this submission in the front office
+		if (
+			!isGateway3SubmissionReceived(answers as Parameters<typeof isGateway3SubmissionReceived>[0], submissionNumber)
+		) {
+			return 0;
+		}
 		if (submissionNumber > 1) return answers.resubmissionDocumentFiles?.[submissionNumber]?.length ?? 0;
 		// Count the compiled files, not the joined file names, so a name containing ", " is still one document
 		const documentFiles = answers?.documentFiles ?? {};
