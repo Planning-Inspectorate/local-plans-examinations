@@ -28,6 +28,31 @@ export function sortGateway3Submissions(
 	});
 }
 
+/**
+ * Determines whether the specified Gateway 3 submission has been received.
+ *
+ * @param gateway3Info - Gateway 3 information containing submissions and an optional actual date.
+ * @param submissionNumber - The one-based submission number to check.
+ * @return True if the specified submission has a submitted date, a completion date, or, for the first submission, an actual date; otherwise false.
+ */
+export function isGateway3SubmissionReceived(
+	gateway3Info:
+		| {
+				actualDate?: Date | null;
+				submissions?: Parameters<typeof sortGateway3Submissions>[0] | null;
+		  }
+		| null
+		| undefined,
+	submissionNumber: number
+): boolean {
+	const submission = sortGateway3Submissions(gateway3Info?.submissions ?? [])[submissionNumber - 1];
+	return (
+		!!submission?.submittedDate ||
+		!!submission?.completionDate ||
+		(submissionNumber === 1 && !!gateway3Info?.actualDate)
+	);
+}
+
 export type examinationStatusWithPause = {
 	id: string | null;
 	submissionForExaminationDate: Date | null;

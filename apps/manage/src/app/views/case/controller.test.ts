@@ -2661,26 +2661,27 @@ describe('preprocessQuestionProperties', () => {
 		assert.equal(next.mock.callCount(), 1);
 	});
 
-	it('hides Review when documents have been uploaded but not submitted', async () => {
+	it('hides Review and the document count when documents have been uploaded but not submitted', async () => {
 		const service = createService();
-		service.db.case.findUnique.mock.mockImplementation(async () => ({
-			gateway3Info: {
-				submissions: [
-					{
-						id: 'someId',
-						decision: undefined,
-						completionDate: undefined,
-						submittedDate: null,
-						gateway3InfoId: undefined
-					}
-				]
-			}
-		}));
+		const gateway3Info = {
+			submissions: [
+				{
+					id: 'someId',
+					decision: undefined,
+					completionDate: undefined,
+					submittedDate: null,
+					gateway3InfoId: undefined
+				}
+			]
+		};
+		service.db.case.findUnique.mock.mockImplementation(async () => ({ gateway3Info }));
 		const res = {
 			render: mock.fn(() => {}),
 			locals: {
 				journeyResponse: {
+					// The Gateway 3 tab builds its answers from the Gateway 3 record, so they include its submissions
 					answers: {
+						...gateway3Info,
 						proposedLocalPlan: 'plan.pdf',
 						documentFiles: { proposedLocalPlan: [{ guid: 'plan-guid', fileName: 'plan.pdf' }] }
 					}
@@ -2727,10 +2728,11 @@ describe('preprocessQuestionProperties', () => {
 		delete questions['gateway3DocumentsCheck-1'];
 		assert.deepEqual(questions, expectedModifiedQuestions);
 		assert.equal(typeof actualDecisionQuestion.formatSummaryValue, 'function');
-		assertDocumentsCheckQuestionPrepared(actualDocumentsCheckQuestion, 'Review', false);
+		assertDocumentsCheckQuestionPrepared(actualDocumentsCheckQuestion, '', false);
 		const [documentsRow] = actualDocumentsCheckQuestion.formatAnswerForSummary('gateway-3-submission-1', {
 			response: res.locals.journeyResponse
 		});
+		assert.equal(documentsRow.value, '0 document(s)');
 		assert.equal(documentsRow.action, undefined);
 	});
 
@@ -2766,24 +2768,24 @@ describe('preprocessQuestionProperties', () => {
 
 	it('can preprocess gateway3 when the documents have submitted', async () => {
 		const service = createService();
-		service.db.case.findUnique.mock.mockImplementation(async () => ({
-			gateway3Info: {
-				submissions: [
-					{
-						id: 'someId',
-						decision: '1',
-						completionDate: new Date(2026, 0, 1),
-						submittedDate: new Date(2025, 11, 1),
-						gateway3InfoId: undefined
-					}
-				]
-			}
-		}));
+		const gateway3Info = {
+			submissions: [
+				{
+					id: 'someId',
+					decision: '1',
+					completionDate: new Date(2026, 0, 1),
+					submittedDate: new Date(2025, 11, 1),
+					gateway3InfoId: undefined
+				}
+			]
+		};
+		service.db.case.findUnique.mock.mockImplementation(async () => ({ gateway3Info }));
 		const res = {
 			render: mock.fn(() => {}),
 			locals: {
 				journeyResponse: {
 					answers: {
+						...gateway3Info,
 						proposedLocalPlan: 'plan.pdf',
 						documentFiles: { proposedLocalPlan: [{ guid: 'plan-guid', fileName: 'plan.pdf' }] }
 					}
@@ -2839,15 +2841,14 @@ describe('preprocessQuestionProperties', () => {
 	it('uses the initial receipt date without revealing an unsubmitted resubmission', async () => {
 		for (const submittedDate of [null, new Date(2026, 0, 2)]) {
 			const service = createService();
-			service.db.case.findUnique.mock.mockImplementation(async () => ({
-				gateway3Info: {
-					actualDate: new Date(2025, 11, 1),
-					submissions: [
-						{ decision: '2', completionDate: new Date(2026, 0, 1), submittedDate: null },
-						{ decision: null, completionDate: null, submittedDate }
-					]
-				}
-			}));
+			const gateway3Info = {
+				actualDate: new Date(2025, 11, 1),
+				submissions: [
+					{ decision: '2', completionDate: new Date(2026, 0, 1), submittedDate: null },
+					{ decision: null, completionDate: null, submittedDate }
+				]
+			};
+			service.db.case.findUnique.mock.mockImplementation(async () => ({ gateway3Info }));
 			const questions: Record<string, any> = {};
 			for (const submissionId of [1, 2]) {
 				questions[`gateway3DocumentsCheck-${submissionId}`] = createDocumentsCheckQuestion(submissionId);
@@ -2858,6 +2859,7 @@ describe('preprocessQuestionProperties', () => {
 				locals: {
 					journeyResponse: {
 						answers: {
+							...gateway3Info,
 							proposedLocalPlan: 'plan.pdf',
 							documentFiles: { proposedLocalPlan: [{ guid: 'plan-guid', fileName: 'plan.pdf' }] },
 							resubmissionDocumentFiles: { 2: [{ guid: 'guid', fileName: 'new.pdf' }] }
@@ -2874,6 +2876,14 @@ describe('preprocessQuestionProperties', () => {
 
 			assert.equal(questions['gateway3DocumentsCheck-1'].config.actionButtonVisibleInSummary, true);
 			assert.equal(questions['gateway3DocumentsCheck-2'].config.actionButtonVisibleInSummary, !!submittedDate);
+			const countFor = (submissionId: number) =>
+				questions[`gateway3DocumentsCheck-${submissionId}`].formatAnswerForSummary(
+					`gateway-3-submission-${submissionId}`,
+					{ response: res.locals.journeyResponse }
+				)[0].value;
+			assert.equal(countFor(1), '1 document(s)');
+			// The resubmission documents are only counted once the LPA has submitted the resubmission
+			assert.equal(countFor(2), submittedDate ? '1 document(s)' : '0 document(s)');
 		}
 	});
 });

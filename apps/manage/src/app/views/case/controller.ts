@@ -17,7 +17,7 @@ import { asyncHandler } from '@planning-inspectorate/core/util';
 import multer from 'multer';
 import { resolveCaseHeaderStatus } from '../../classes/status-tag-classes.ts';
 import { gateway2SetIds, gateway3SetIds } from '@pins/local-plans-database/src/seed/static-data/ids/document-set.ts';
-import { getExaminationStages, sortGateway3Submissions } from '#util/util.ts';
+import { getExaminationStages, isGateway3SubmissionReceived, sortGateway3Submissions } from '#util/util.ts';
 import { journeyQuestions } from './journey.ts';
 import { COMMON_CONSTS } from '../../classes/common-consts.ts';
 import { OverviewSaveController } from './save/overview-save-controller.ts';
@@ -1506,10 +1506,7 @@ export function preprocessQuestionProperties(
 				);
 
 				questions[gateway3DocumentsCheck].changeActionText = 'Review';
-				const submissionReceived =
-					!!submission.submittedDate ||
-					!!submission.completionDate ||
-					(submissionId === 1 && !!caseDetails.gateway3Info?.actualDate);
+				const submissionReceived = isGateway3SubmissionReceived(caseDetails.gateway3Info, submissionId);
 				(questions[gateway3DocumentsCheck] as any).config.actionButtonVisibleInSummary =
 					submissionReceived && !!questions[gateway3DocumentsCheck].actionLink?.text;
 

@@ -3,6 +3,7 @@ import { describe, it, mock } from 'node:test';
 import {
 	compileExaminationDocumentFiles,
 	getExaminationStages,
+	isGateway3SubmissionReceived,
 	sortByDateColumn,
 	sortGateway3Submissions,
 	type examinationStatusWithPause
@@ -12,6 +13,64 @@ import {
 	EXAMINATION_OTHER_DOCUMENT_SETS,
 	EXAMINATION_REQUIRED_DOCUMENT_SETS
 } from '@pins/local-plans-database/src/seed/static-data/ids/document-set.ts';
+
+describe('isGateway3SubmissionReceived', () => {
+	const submission = (overrides: Record<string, unknown> = {}) => ({
+		id: 'submission',
+		decision: null,
+		completionDate: null,
+		submittedDate: null,
+		gateway3InfoId: 'gateway-3-info',
+		...overrides
+	});
+
+	it('is false when there is no Gateway 3 record', () => {
+		assert.strictEqual(isGateway3SubmissionReceived(null, 1), false);
+		assert.strictEqual(isGateway3SubmissionReceived(undefined, 1), false);
+	});
+
+	it('is false before the LPA has submitted the first submission', () => {
+		assert.strictEqual(isGateway3SubmissionReceived({ actualDate: null, submissions: [] }, 1), false);
+		assert.strictEqual(isGateway3SubmissionReceived({ actualDate: null, submissions: [submission()] }, 1), false);
+	});
+
+	it('is true once the LPA has submitted the submission in the front office', () => {
+		const gateway3Info = { actualDate: null, submissions: [submission({ submittedDate: new Date('2026-03-01') })] };
+
+		assert.strictEqual(isGateway3SubmissionReceived(gateway3Info, 1), true);
+	});
+
+	it('is true once the submission has been decided', () => {
+		const gateway3Info = { actualDate: null, submissions: [submission({ completionDate: new Date('2026-04-01') })] };
+
+		assert.strictEqual(isGateway3SubmissionReceived(gateway3Info, 1), true);
+	});
+
+	it('uses the received date only for the first submission', () => {
+		const gateway3Info = {
+			actualDate: new Date('2026-03-01'),
+			submissions: [
+				submission({ id: 'first', decision: 'resubmission-required', completionDate: new Date('2026-04-01') }),
+				submission({ id: 'second' })
+			]
+		};
+
+		assert.strictEqual(isGateway3SubmissionReceived({ actualDate: new Date('2026-03-01'), submissions: [] }, 1), true);
+		assert.strictEqual(isGateway3SubmissionReceived(gateway3Info, 2), false);
+	});
+
+	it('is true for a resubmission once the LPA has submitted it', () => {
+		const gateway3Info = {
+			actualDate: new Date('2026-03-01'),
+			submissions: [
+				submission({ id: 'first', decision: 'resubmission-required', completionDate: new Date('2026-04-01') }),
+				submission({ id: 'second', submittedDate: new Date('2026-05-01') })
+			]
+		};
+
+		assert.strictEqual(isGateway3SubmissionReceived(gateway3Info, 2), true);
+	});
+});
 
 describe('compileExaminationDocumentFiles', () => {
 	it("loads only this case's saved examination documents and groups their latest filenames", async () => {

@@ -95,7 +95,9 @@ export default class CustomFileReviewerQuestion extends Question {
 	}
 
 	formatAnswerForSummary(sectionSegment: string, journey: any, answer: unknown) {
-		const groups = Array.isArray(answer) ? answer : [];
+		// Documents must not be counted until the Gateway 2 submission has been received from the front office
+		const submissionReceived = !!journey?.response?.answers?.actualDate;
+		const groups = submissionReceived && Array.isArray(answer) ? answer : [];
 		const documentCount = groups.reduce(
 			(total, group) =>
 				total +
