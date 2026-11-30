@@ -48,7 +48,21 @@ export const contactDetails = {
 		firstName: 'Updated',
 		lastName: 'Contact',
 		email: 'updated.contact@example.com',
-		phone: '02079460001'
+		phone: '02079460001',
+		lpaContact: {
+			value: 'lpaContact',
+			label: 'Local Planning Authority 1'
+		}
+	},
+	seededContact1: {
+		firstName: 'Jane',
+		lastName: 'Smith',
+		email: 'jane@lpa.gov.uk',
+		phone: '01234567890',
+		lpaContact: {
+			value: 'lpaContact',
+			label: 'Local Planning Authority 1'
+		}
 	}
 } as const;
 

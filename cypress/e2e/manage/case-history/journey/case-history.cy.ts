@@ -2,10 +2,12 @@ import { completeCreateCaseFlow } from '../../../../flows/manage/create-case-flo
 import {
 	caseOverviewPage,
 	caseOverviewPlanTypePage,
-	caseOverviewLocalPlanningAuthoritiesPage
+	caseOverviewLocalPlanningAuthoritiesPage,
+	caseOverviewContactDetailsListPage,
+	caseOverviewContactDetailsPage
 } from '../../../../page-objects/manage/case-overview/index.ts';
 import { seededCase } from '../../../../fixtures/manage/case.ts';
-import { planType, localPlanningAuthority } from '../../../../fixtures/manage/overview.ts';
+import { planType, localPlanningAuthority, contactDetails } from '../../../../fixtures/manage/overview.ts';
 import {
 	caseCreatedPage,
 	checkYourAnswersPage,
@@ -144,5 +146,78 @@ describe('Case history', () => {
 
 		openCaseHistory();
 		caseHistoryPage.verifyHistoryEvent(`${localPlanningAuthority.lpa1Value} removed`);
+	});
+});
+
+describe('Case history contact details', () => {
+	beforeEach(() => {
+		cy.task('clearDb');
+		cy.task('seedDb');
+		manageHomePage.visit();
+		manageHomePage.openCaseByPlanTitle(seededCase.planTitle);
+		caseOverviewPage.verifyLoaded(seededCase.planTitle);
+	});
+
+	after(() => cy.task('clearDb'));
+
+	it('adds a new contact from the overview change link', { tags: ['regression'] }, () => {
+		caseOverviewPage.openActionLinkFor(contactDetails.row);
+		caseOverviewContactDetailsListPage.verifyLoaded();
+		caseOverviewContactDetailsListPage.addContact(contactDetails.updatedContactDetails);
+
+		caseOverviewPage.verifyLoaded(seededCase.planTitle);
+		caseOverviewPage.verifySummaryRowContains(
+			contactDetails.row,
+			contactDetails.updatedContactDetails.email,
+			contactDetails.updatedContactDetails.firstName,
+			contactDetails.updatedContactDetails.lastName,
+			contactDetails.updatedContactDetails.phone,
+			contactDetails.updatedContactDetails.lpaContact.label
+		);
+
+		openCaseHistory();
+		caseHistoryPage.verifyHistoryEvent(`Contact 3 email ${contactDetails.updatedContactDetails.email} added`);
+		caseHistoryPage.verifyHistoryEvent(`Contact 3 first name ${contactDetails.updatedContactDetails.firstName} added`);
+		caseHistoryPage.verifyHistoryEvent(`Contact 3 last name ${contactDetails.updatedContactDetails.lastName} added`);
+		caseHistoryPage.verifyHistoryEvent(`Contact 3 phone number ${contactDetails.updatedContactDetails.phone} added`);
+		caseHistoryPage.verifyHistoryEvent(
+			`Contact 3 LPA contact ${contactDetails.updatedContactDetails.lpaContact.label} added`
+		);
+	});
+
+	it('updates a single contact detail field from the overview change link', { tags: ['regression'] }, () => {
+		caseOverviewPage.openActionLinkFor(contactDetails.row);
+		caseOverviewContactDetailsListPage.verifyLoaded();
+		caseOverviewContactDetailsListPage.changeListItem();
+		caseOverviewContactDetailsPage.emailInput.clearAndWrite(contactDetails.updatedContactDetails.email);
+		caseOverviewContactDetailsPage.saveAndContinue();
+
+		caseOverviewPage.verifyLoaded(seededCase.planTitle);
+		caseOverviewPage.verifySummaryRowContains(contactDetails.row, contactDetails.updatedContactDetails.email);
+
+		openCaseHistory();
+		caseHistoryPage.verifyOnlyHistoryEvent(
+			`Contact 1 email changed from ${contactDetails.seededContact1.email} to ${contactDetails.updatedContactDetails.email}`
+		);
+	});
+	it('removes contact from the overview change link', { tags: ['regression'] }, () => {
+		caseOverviewPage.openActionLinkFor(contactDetails.row);
+		caseOverviewContactDetailsListPage.verifyLoaded();
+		caseOverviewContactDetailsListPage.removeContact();
+
+		caseOverviewPage.verifyLoaded(seededCase.planTitle);
+		caseOverviewPage.verifySummaryRowDoesNotContain(
+			contactDetails.row,
+			contactDetails.seededContact1.firstName,
+			contactDetails.seededContact1.lastName,
+			contactDetails.seededContact1.email,
+			contactDetails.seededContact1.phone
+		);
+		caseOverviewPage.verifySummaryRowContains(contactDetails.row, 'Bob', 'Johnson', 'bob@lpa.gov.uk');
+
+		openCaseHistory();
+		caseHistoryPage.verifyOnlyHistoryEvent(
+			`Contact 1 ${contactDetails.seededContact1.firstName} ${contactDetails.seededContact1.lastName} removed`
+		);
 	});
 });
