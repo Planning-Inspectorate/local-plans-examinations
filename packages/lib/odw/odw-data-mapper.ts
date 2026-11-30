@@ -79,6 +79,9 @@ export class ODWDataMapper {
 		if (Number.isInteger(value)) {
 			return value;
 		}
+		if (value == null) {
+			return null;
+		}
 		if (typeof value !== 'string') {
 			throw Error(`Expected provided planBand to either be an integer or a string during preprocessing`);
 		}
@@ -161,10 +164,10 @@ export class ODWDataMapper {
 			id: contact.id,
 			firstName: contact.firstName,
 			lastName: contact.lastName,
-			emailAddress: contact.email,
+			emailAddress: contact.email, // If the email is not a valid email then the mapper crashes, which is by design - this should be validated by the form submission
 			phone: contact.phoneNumber,
 			pinsLpaCode: contact.lpaCode,
-			startDate: '', // DISCREPANCY: local plans does not store start/end dates for contacts/lpas - to fix as part of LPBO-466
+			startDate: null, // DISCREPANCY: local plans does not store start/end dates for contacts/lpas - to fix as part of LPBO-466
 			endDate: null // DISCREPANCY: local plans does not store start/end dates for contacts/lpas - to fix as part of LPBO-466
 		};
 	}
