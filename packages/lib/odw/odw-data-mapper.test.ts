@@ -356,7 +356,7 @@ describe('test ODWDataMapper', () => {
 				emailAddress: 'some email',
 				phone: 'some phoneNumber',
 				pinsLpaCode: 'some lpaCode',
-				startDate: '', // DISCREPANCY: local plans does not store start/end dates for contacts/lpas - to fix as part of LPBO-466
+				startDate: null, // DISCREPANCY: local plans does not store start/end dates for contacts/lpas - to fix as part of LPBO-466
 				endDate: null // DISCREPANCY: local plans does not store start/end dates for contacts/lpas - to fix as part of LPBO-466
 			};
 			const actualResult = dataMapper.formatContactWrapper(contact);
@@ -780,7 +780,7 @@ describe('test ODWDataMapper', () => {
 						lastName: 'bob',
 						phone: '0123456789',
 						pinsLpaCode: 'someLPACode',
-						startDate: ''
+						startDate: null
 					}
 				],
 				lpaId: ['a', 'b', 'c'],
