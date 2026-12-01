@@ -26,8 +26,13 @@
 	width: 50%;
 }
 
-// keep status tags on a single line, e.g. 'Resubmission required'
+// keep status tags, e.g. 'Resubmission required', on a single line and sized to
+// fit their content — govuk-frontend caps .govuk-tag at max-width: 160px, which
+// would otherwise leave the text overflowing the tag's background
 .pins-tag--nowrap {
+	display: inline-block;
+	max-width: none;
+	width: fit-content;
 	white-space: nowrap;
 }
 
