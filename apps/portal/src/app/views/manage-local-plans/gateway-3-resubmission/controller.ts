@@ -370,11 +370,14 @@ export function buildGetResubmissionPage(): RequestHandler {
 			downloadUrl: `/manage-local-plans/${encodedPlanReference}/gateway-3-resubmission/download-document/${doc.guid}`,
 			dateIssued: formatDisplayDate(doc.latestDocumentVersion?.dateCreated)
 		}));
-		const previousSubmissions = completedSubmissions.map((sub, index) => ({
-			number: index + 1,
-			submittedDate: formatDisplayDate(sub.submittedDate ?? sub.completionDate),
-			url: `/manage-local-plans/${encodedPlanReference}/gateway-3-resubmission/submission/${index + 1}`
-		}));
+		const previousSubmissions = completedSubmissions
+			.map((sub, index) => ({
+				number: index + 1,
+				submittedDate: formatDisplayDate(sub.submittedDate ?? sub.completionDate),
+				url: `/manage-local-plans/${encodedPlanReference}/gateway-3-resubmission/submission/${index + 1}`
+			}))
+			// LPBO-467: each previous submission gets its own row, shown in descending order
+			.reverse();
 
 		// Get uploaded resubmission documents from session.
 		// Session files may not carry a documentGuid in metadata (the blob

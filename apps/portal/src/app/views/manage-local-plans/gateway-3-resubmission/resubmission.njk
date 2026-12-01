@@ -4,7 +4,7 @@
 {% from "govuk/components/tag/macro.njk" import govukTag %}
 {% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
 
-{% block pageTitle %}Gateway 3; submission {{ submissionNumber }}{% endblock %}
+{% block pageTitle %}Gateway 3, submission {{ submissionNumber }}{% endblock %}
 
 {% block pageHeading %}
     <div class="govuk-grid-row">
@@ -13,12 +13,12 @@
                 {% if pageCaption %}
                     <span class="govuk-caption-xl">{{ pageCaption }}</span>
                 {% endif %}
-                Gateway 3 submission {{ submissionNumber }}
+                Gateway 3, submission {{ submissionNumber }}
             </h1>
             <p class="govuk-body govuk-!-margin-top-2 govuk-!-margin-bottom-6">
                 {{ govukTag({
                     text: "Resubmission required",
-                    classes: "govuk-tag govuk-tag--red"
+                    classes: "govuk-tag govuk-tag--red pins-tag--nowrap"
                 }) }}
             </p>
         </div>
@@ -41,38 +41,24 @@
             <div class="govuk-summary-list__row" data-cy="submission-report-row">
                 <dt class="govuk-summary-list__key"><strong>Submission {{ previousSubmissions | length }} report</strong></dt>
                 <dd class="govuk-summary-list__value">
-                    {% if reportDocuments.length === 1 %}
-                        <a href="{{ reportDocuments[0].downloadUrl }}" class="govuk-link" data-cy="download-report">{{ reportDocuments[0].fileName }}</a>
-                        {% if reportDocuments[0].dateIssued %}
-                            (shared on {{ reportDocuments[0].dateIssued }})
-                        {% endif %}
-                    {% else %}
-                        <ul class="govuk-list govuk-list--bullet">
-                            {% for doc in reportDocuments %}
-                                <li>
-                                    <a href="{{ doc.downloadUrl }}" class="govuk-link" data-cy="download-report">{{ doc.fileName }}</a>
-                                    {% if doc.dateIssued %}
-                                        (shared on {{ doc.dateIssued }})
-                                    {% endif %}
-                                </li>
-                            {% endfor %}
-                        </ul>
+                    <a href="{{ reportDocuments[0].downloadUrl }}" class="govuk-link" data-cy="download-report">View report</a>
+                    {% if reportDocuments[0].dateIssued %}
+                        (issued {{ reportDocuments[0].dateIssued }})
                     {% endif %}
                 </dd>
             </div>
             {% endif %}
-            <div class="govuk-summary-list__row" data-cy="previous-submissions-row">
-                <dt class="govuk-summary-list__key"><strong>Previous submissions</strong></dt>
+            {% for submission in previousSubmissions %}
+            <div class="govuk-summary-list__row" data-cy="previous-submission-row-{{ submission.number }}">
+                <dt class="govuk-summary-list__key"><strong>Submission {{ submission.number }}</strong></dt>
                 <dd class="govuk-summary-list__value">
-                    {% for submission in previousSubmissions %}
-                        <a href="{{ submission.url }}" class="govuk-link">Submission {{ submission.number }}</a>
-                        {% if submission.submittedDate %}
-                            (submitted on {{ submission.submittedDate }})
-                        {% endif %}
-                        {% if not loop.last %}<br>{% endif %}
-                    {% endfor %}
+                    <a href="{{ submission.url }}" class="govuk-link" data-cy="view-all-documents">View all documents</a>
+                    {% if submission.submittedDate %}
+                        (submitted {{ submission.submittedDate }})
+                    {% endif %}
                 </dd>
             </div>
+            {% endfor %}
         </dl>
 
         {% if saveAndComeBackUrl %}
@@ -88,7 +74,7 @@
         {% endif %}
 
         <h2 class="govuk-heading-m" data-cy="new-documents-heading">New or updated documents</h2>
-        <p class="govuk-body">Add any new documents or updated documents that are relevant to your resubmission as outlined in the report.</p>
+        <p class="govuk-body">Add any new or updated documents as indicated in your report.</p>
 
         <dl class="govuk-summary-list" data-cy="new-documents-table">
             <div class="govuk-summary-list__row" data-cy="documents-row">
