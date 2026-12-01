@@ -1,0 +1,31 @@
+{% from "govuk/components/button/macro.njk" import govukButton %}
+
+{% macro searchBar(id, name, value, label, buttonText = "Search") %}
+  <div class="pins-search-bar" id="{{ id }}">
+    <div class="pins-search-bar__section pins-search-bar__section--input">
+      <label class="govuk-label govuk-visually-hidden" for="{{ name }}">
+        {{ label }}
+      </label>
+      <input
+        class="govuk-input pins-search-bar__input"
+        id="{{ name }}"
+        name="{{ name }}"
+        type="search"
+        value="{{ value }}"
+      >
+    </div>
+
+    <div class="pins-search-bar__section pins-search-bar__section--submit">
+      {{ govukButton({
+        attributes: {
+          "data-cy": "search-button",
+          "enterkeyhint": "search",
+          "id": "search-button"
+        },
+        classes: "pins-search-bar__submit",
+        text: buttonText,
+        type: "submit"
+      }) }}
+    </div>
+  </div>
+{% endmacro %}

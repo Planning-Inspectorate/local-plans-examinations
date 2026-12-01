@@ -1,0 +1,27 @@
+{% macro activeFiltersList(activeFilters) %}
+  {% if activeFilters and activeFilters.length > 0 %}
+    <h2 class="govuk-heading-m">Filtered results</h2>
+
+    <ul class="pins-active-filter-list govuk-list govuk-!-margin-0 govuk-!-margin-bottom-4">
+      {% for filter in activeFilters %}
+        <li class="pins-active-filter-list__row">
+          <div class="pins-active-filter-list__item">
+            <h3 class="pins-active-filter-list__caption">{{ filter.label }}:</h3>
+          </div>
+          {% for tag in filter.tags %}
+            <div class="pins-active-filter-list__item">
+              <a class="pins-active-filter" data-cy="active-filter" href="{{ tag.href }}">
+                <span aria-hidden="true" class="pins-active-filter__close-icon"></span>
+                <span class="pins-active-filter__text">
+                  <span class="govuk-visually-hidden">Remove</span>
+                  {{ tag.text }}
+                  <span class="govuk-visually-hidden">filter</span>
+                </span>
+              </a>
+            </div>
+          {% endfor %}
+        </li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+{% endmacro %}

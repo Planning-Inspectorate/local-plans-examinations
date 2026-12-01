@@ -2,75 +2,128 @@
 {% from "govuk/components/button/macro.njk" import govukButton %}
 {% from "govuk/components/pagination/macro.njk" import govukPagination %}
 {% from "govuk/components/table/macro.njk" import govukTable %}
-{% from "govuk/components/tag/macro.njk" import govukTag %}
+{% from "views/layouts/components/search-bar.njk" import searchBar %}
+{% from "views/layouts/components/checkbox-filter.njk" import checkboxFilter %}
+{% from "views/layouts/components/active-filters.njk" import activeFiltersList %}
 
 {% block content %}
-  <div class="govuk-grid-row">
-    <div class="govuk-grid-column-one-half">
-      {% if cases and cases.length > 0 %}
-        <h1 class="govuk-heading-l" data-cy="page-title">All cases ({{ totalCases }})</h1>
-      {% else %}
-        <h1 class="govuk-heading-l " data-cy="page-title">All cases</h1>
-      {% endif %}
-    </div>
-  </div>
-  {{ govukButton({
-    text: "Create a case",
-    classes: "govuk-button--secondary",
-    href: "/create-a-case/case-details/case-officer",
-      attributes: {
-        "data-cy": "create-a-case"
-      }
-  }) }}
-
-  {% if not cases or cases.length == 0 %}
+  <form method="get" action="/" data-cy="case-search-and-filters">
     <div class="govuk-grid-row">
-      <div class="govuk-grid-column-full">
-        <p class="govuk-body" data-cy="no-cases">No cases have been created yet.</p>
+      <div class="govuk-grid-column-one-third">
+        <div class="pins-checkbox-filter" id="case-search-filters">
+          <h2 class="govuk-heading-m">Filter</h2>
+
+          <div class="pins-checkbox-filter__sections">
+            {{ checkboxFilter("Status", "status", filters.statuses) }}
+
+            <hr class="pins-checkbox-filter__section-break">
+
+            {% if filters.localPlanningAuthorities and filters.localPlanningAuthorities.length > 0 %}
+              {{ checkboxFilter("Local planning authority", "localPlanningAuthority", filters.localPlanningAuthorities) }}
+              <hr class="pins-checkbox-filter__section-break">
+            {% endif %}
+
+            {% if filters.caseOfficers and filters.caseOfficers.length > 0 %}
+              {{ checkboxFilter("Case officer", "caseOfficer", filters.caseOfficers) }}
+            {% endif %}
+          </div>
+
+          {{ govukButton({
+            attributes: {
+              "data-cy": "apply-filter-button",
+              "enterkeyhint": "search"
+            },
+            classes: "pins-checkbox-filter__submit",
+            text: "Apply filters",
+            type: "submit"
+          }) }}
+
+          {% if hasActiveFilters %}
+            <p class="govuk-body">
+              <a class="govuk-link govuk-link--no-visited-state" data-cy="clear-filters" href="{{ clearFiltersHref }}">
+                Clear filters
+              </a>
+            </p>
+          {% endif %}
+        </div>
       </div>
-    </div>
-  {% else %}
-    <div class="govuk-grid-row">
-      <div class="govuk-grid-column-full project">
-        <hr class="govuk-section-break govuk-section-break--l govuk-section-break--invisible">
 
-        {% set rows = [] %}
-        {% for case in cases %}
-          {% set headerStatusText = case.headerStatusText %}
-          {% set headerStatusClasses = case.headerStatusClasses %}
+      <div class="govuk-grid-column-two-thirds">
+        {% if totalCases > 0 or hasSearchOrFilters %}
+          <h1 class="govuk-heading-xl govuk-!-margin-bottom-4" data-cy="page-title">All cases ({{ totalCases }})</h1>
+        {% else %}
+          <h1 class="govuk-heading-xl govuk-!-margin-bottom-4" data-cy="page-title">All cases</h1>
+        {% endif %}
 
-          {% set statusHtml %}
-            {% include "../layouts/components/status-tag.njk" %}
-          {% endset %}
-
-	          {% set row = [
-	            { html: '<a href="/case/' + case.reference | urlencode + '/overview"' + '" class="govuk-link" data-cy="case-reference-link">' + case.reference | escape + '</a>' },
-            { text: case.planTitle or '-' },
-            { text: 'Local Plan' if case.planType == 'local-plan' else (case.planType or '-') },
-            { text: case.caseOfficerName or '-' },
-            { html: statusHtml }
-          ] %}
-          {% set _ = rows.push(row) %}
-        {% endfor %}
-
-        {{ govukTable({
-          head: [
-            { text: "Reference" },
-            { text: "Title" },
-            { text: "Type" },
-            { text: "Case officer" },
-            { text: "Status" }
-          ],
-               attributes: {
-                  "data-cy": "casesTable"
-                },
-          rows: rows
+        {{ govukButton({
+          text: "Create a case",
+          classes: "govuk-button--secondary",
+          href: "/create-a-case/case-details/case-officer",
+          attributes: {
+            "data-cy": "create-a-case"
+          }
         }) }}
 
-        {% if pagination and pagination.items.length > 0 %}
-          {{ govukPagination(pagination) }}
+        {{ searchBar(
+          "case-search-bar",
+          "searchTerm",
+          searchTerm,
+          "Search by case reference or plan title"
+        ) }}
+
+        {{ activeFiltersList(activeFilters) }}
+
+        {% if not cases or cases.length == 0 %}
+          {% if hasSearchOrFilters %}
+            <p class="govuk-body" data-cy="no-cases">No cases match your search or filters.</p>
+            <p class="govuk-body">Try changing your search term or filters.</p>
+            <p class="govuk-body">
+              <a href="/" class="govuk-link govuk-link--no-visited-state">Clear search and filters</a>
+            </p>
+          {% else %}
+            <p class="govuk-body" data-cy="no-cases">No cases have been created yet.</p>
+          {% endif %}
+        {% else %}
+          <div class="pins-search-results">
+            {% set rows = [] %}
+            {% for case in cases %}
+              {% set headerStatusText = case.headerStatusText %}
+              {% set headerStatusClasses = case.headerStatusClasses %}
+
+              {% set statusHtml %}
+                {% include "../layouts/components/status-tag.njk" %}
+              {% endset %}
+
+              {% set row = [
+                { html: '<a href="/case/' + case.reference | urlencode + '/overview"' + ' class="govuk-link" data-cy="case-reference-link">' + case.reference | escape + '</a>' },
+                { text: case.planTitle or '-' },
+                { text: 'Local Plan' if case.planType == 'local-plan' else (case.planType or '-') },
+                { text: case.caseOfficerName or '-' },
+                { html: statusHtml }
+              ] %}
+              {% set _ = rows.push(row) %}
+            {% endfor %}
+
+            {{ govukTable({
+              head: [
+                { text: "Reference" },
+                { text: "Title" },
+                { text: "Type" },
+                { text: "Case officer" },
+                { text: "Status" }
+              ],
+              attributes: {
+                "data-cy": "casesTable"
+              },
+              rows: rows
+            }) }}
+          </div>
+
+          {% if pagination and pagination.items.length > 0 %}
+            {{ govukPagination(pagination) }}
+          {% endif %}
         {% endif %}
       </div>
     </div>
-  {% endif %}
+  </form>
 {% endblock %}

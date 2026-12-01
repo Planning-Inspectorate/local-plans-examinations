@@ -53,6 +53,24 @@ const PLAN_STATUS_CLASS_MAP: Record<string, string> = {
 	'Awaiting Gateway 3 submission': 'govuk-tag--yellow'
 };
 
+export const CASE_HEADER_STATUSES = [
+	'Awaiting SLA',
+	'GW2 pending',
+	'GW2 received',
+	'GW2 workshop confirmed',
+	'GW2 report',
+	'GW3 pending',
+	'GW3 received',
+	'Submission pending',
+	'Submission received',
+	'Exam in progress',
+	'Paused',
+	'QA',
+	'Fact check',
+	'Report issued',
+	'Plan adopted'
+] as const;
+
 export function getPlanStatusClasses(statusText: string) {
 	return PLAN_STATUS_CLASS_MAP[statusText] ?? 'govuk-tag--turquoise';
 }

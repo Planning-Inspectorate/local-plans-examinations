@@ -1,0 +1,35 @@
+{% from "govuk/components/checkboxes/macro.njk" import govukCheckboxes %}
+
+{% macro checkboxFilter(title, name, items) %}
+  <details class="pins-checkbox-filter__section">
+    <summary class="pins-checkbox-filter__section-switch">
+      <svg
+        aria-hidden="true"
+        class="pins-checkbox-filter__section-switch-indicator"
+        focusable="false"
+        height="10"
+        viewBox="0 0 18 10"
+        width="18"
+      >
+        <path d="m.377 2.134 7.713 7.5a1.31 1.31 0 0 0 1.818 0l7.714-7.5a1.224 1.224 0 0 0 0-1.767 1.312 1.312 0 0 0-1.818 0L9 6.983 2.194.367a1.31 1.31 0 0 0-1.818 0 1.225 1.225 0 0 0 0 1.767h.001Z" fill="currentColor"/>
+      </svg>
+      <span class="pins-checkbox-filter__section-switch-title">
+        <span class="govuk-visually-hidden">Filter by </span>{{ title }}
+      </span>
+    </summary>
+
+    <div class="pins-checkbox-filter__checkboxes-section">
+      {{ govukCheckboxes({
+        classes: "govuk-checkboxes--small",
+        fieldset: {
+          legend: {
+            html: '<span class="govuk-visually-hidden">Filter by ' + title + '</span>'
+          }
+        },
+        idPrefix: name + "-option",
+        items: items,
+        name: name
+      }) }}
+    </div>
+  </details>
+{% endmacro %}
