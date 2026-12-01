@@ -236,6 +236,12 @@ export class CaseOverviewPage extends BasePage {
 	navigateToDeletePage() {
 		this.deleteCaseButton.should('be.visible').click();
 	}
+
+	verifySummaryRowDoesNotContain(key: string, ...values: string[]) {
+		values.forEach((value) => {
+			this.summaryRowValue(key).should('not.contain.text', value);
+		});
+	}
 }
 
 export const caseOverviewPage = new CaseOverviewPage();

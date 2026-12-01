@@ -297,7 +297,7 @@ describe('Examination documents content', () => {
 	it('hides the Review link while the LPA submission is still in progress', { tags: ['regression'] }, () => {
 		openSeededExaminationDocuments({ submitted: false });
 
-		examinationPage.verifySummaryRowContains(examinationDocuments.row, '3 document(s)');
+		examinationPage.verifySummaryRowContains(examinationDocuments.row, '0 document(s)');
 		examinationPage.verifyNoSubmissionDocumentsReviewLink();
 	});
 });

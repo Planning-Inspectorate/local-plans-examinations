@@ -26,6 +26,10 @@ export default class CustomExaminationDocumentsQuestion extends Question {
 	}
 
 	private getDocumentsCount(answers: ExaminationDocumentAnswers) {
+		// Documents must not be counted until the LPA has declared their submission in the front office
+		if (!this.isSubmitted(answers)) {
+			return 0;
+		}
 		const documentFiles = answers?.examinationDocumentFiles ?? {};
 		return [...REQUIRED_FIELDS, ...OTHER_FIELDS].reduce(
 			(total, field) => total + (documentFiles[field]?.length ?? 0),
