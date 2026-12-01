@@ -183,7 +183,7 @@ const gateway3BaseQuestions: Record<string, ManageQuestionConfig> = {
 	gateway3DocumentsCheck: {
 		type: CUSTOM_COMPONENTS.CUSTOM_DOCUMENTS_VIEW,
 		title: 'Documents',
-		question: 'Gateway 3 documents',
+		question: 'Gateway 3, submission 1',
 		fieldName: 'gateway3DocumentSubmission',
 		url: 'gateway-3-review-documents'
 	},

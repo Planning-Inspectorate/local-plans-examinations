@@ -132,7 +132,7 @@ export default class CustomDocumentsQuestion extends Question {
 			Object.fromEntries(
 				fields.map((field) => [
 					DOCUMENT_LABELS[field],
-					(documentFiles[field] ?? []).map((file) => ({
+					(documentFiles[field] ?? []).map((file: Gateway3DocumentFile) => ({
 						fileName: file.fileName,
 						downloadUrl: downloadUrlFor(file)
 					}))
@@ -154,7 +154,7 @@ export default class CustomDocumentsQuestion extends Question {
 			: undefined;
 
 		const submissionNumber = Number(submissionId);
-		const resubmissionFiles =
+		const resubmissionFiles: Gateway3DocumentFile[] | null =
 			submissionNumber > 1 ? (answers.resubmissionDocumentFiles?.[submissionNumber] ?? []) : null;
 		const resubmissionDocumentFiles = resubmissionFiles?.map((file: any) => ({
 			fileName: file.fileName,

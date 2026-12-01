@@ -113,21 +113,25 @@ export const gateway3DecisionAnswer = {
 
 export const gateway3ReviewDocumentsAnswer = {
 	row: 'Documents',
-	heading: 'Gateway 3 documents',
+	heading: 'Gateway 3, submission',
 	path: 'gateway-3-review-documents',
 	reviewLinkText: 'Review',
-	viewLinkText: 'View',
 	noDocumentsDisplay: '0 document(s)',
 	notAddedDisplay: 'Not provided',
-	requiredSection: {
-		id: 'required-documents',
-		heading: 'Required information',
-		description: 'You must add each of these documents as a link or an attachment before submitting.'
-	},
-	optionalSection: {
-		id: 'optional-documents',
-		heading: 'Optional documents',
-		description: 'You can add these additional documents if they are relevant to your plan.'
+	examinationWebsiteNotAddedDisplay: 'Not added',
+	documentSections: {
+		procedural: {
+			id: 'procedural-documents',
+			heading: 'Procedural documents'
+		},
+		consultation: {
+			id: 'consultation-documents',
+			heading: 'Consultation documents'
+		},
+		planContent: {
+			id: 'plan-content-evidence-bg-documents',
+			heading: 'Plan content, evidence and background'
+		}
 	},
 	errorSummaryTitle: 'There is a problem'
 } as const;
@@ -199,7 +203,6 @@ export const gateway3OptionalSubmissionDocumentLabels = [
 	'Supporting material'
 ] as const;
 
-// A second file for a required set and a file for an optional set, to check one View link per file in each section
 export const gateway3AdditionalSubmissionDocuments = [
 	{
 		label: 'Proposed local plan intended for submission for examination',

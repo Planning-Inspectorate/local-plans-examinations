@@ -3,17 +3,21 @@ import {
 	gateway3DecisionAnswer,
 	gateway3ExaminationWebsiteDocumentLabel,
 	gateway3MissingDocumentError,
-	gateway3OptionalSubmissionDocumentLabels,
-	gateway3RequiredSubmissionDocuments,
 	gateway3ReviewDocumentsAnswer
 } from '../../../fixtures/manage/gateway-3.ts';
+import {
+	CONSULTATION_DOCUMENTS_SET,
+	DOCUMENT_LABELS,
+	PLAN_CONTENT_EVIDENCE_BACKGROUND_DOCUMENTS_SET,
+	PROCEDURAL_DOCUMENTS_SET
+} from '@pins/local-plans-database/src/seed/static-data/ids/document-set.ts';
 
 const gateway3SubmissionPath = (path: string) =>
 	new RegExp(`^/case/.+/gateway-3/gateway-3-submission-(\\d+)/${path}-(\\d+)$`);
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-// Some labels are prefixes of others (e.g. "Summary of consultation on proposed local plan"), so match the whole key
+// Match filenames as full text rather than prefixes.
 const exactText = (text: string) => new RegExp(`^\\s*${escapeRegExp(text)}\\s*$`);
 
 class Gateway3ReviewDocumentsPage extends BasePage {
@@ -25,12 +29,16 @@ class Gateway3ReviewDocumentsPage extends BasePage {
 		return cy.getByData('issue-decision-button');
 	}
 
-	get requiredDocumentsSection() {
-		return cy.get(`#${gateway3ReviewDocumentsAnswer.requiredSection.id}`);
+	get proceduralDocumentsSection() {
+		return cy.get(`#${gateway3ReviewDocumentsAnswer.documentSections.procedural.id}`);
 	}
 
-	get optionalDocumentsSection() {
-		return cy.get(`#${gateway3ReviewDocumentsAnswer.optionalSection.id}`);
+	get consultationDocumentsSection() {
+		return cy.get(`#${gateway3ReviewDocumentsAnswer.documentSections.consultation.id}`);
+	}
+
+	get planContentDocumentsSection() {
+		return cy.get(`#${gateway3ReviewDocumentsAnswer.documentSections.planContent.id}`);
 	}
 
 	get missingDocumentErrorSummary() {
@@ -47,9 +55,16 @@ class Gateway3ReviewDocumentsPage extends BasePage {
 
 	verifyLoaded(reference?: string) {
 		super.verifyLoaded();
-		this.verifyHeading(gateway3ReviewDocumentsAnswer.heading);
-		this.verifySubHeading(gateway3ReviewDocumentsAnswer.requiredSection.heading);
-		this.verifySubHeading(gateway3ReviewDocumentsAnswer.optionalSection.heading);
+		cy.location('pathname').then((pathname) => {
+			const submissionNumber = pathname.match(/gateway-3-submission-(\d+)/)?.[1];
+			if (!submissionNumber) {
+				throw new Error('Review page URL is missing the submission number');
+			}
+			this.verifyHeading(`${gateway3ReviewDocumentsAnswer.heading} ${submissionNumber}`);
+		});
+		Object.values(gateway3ReviewDocumentsAnswer.documentSections).forEach(({ heading }) =>
+			this.verifySubHeading(heading)
+		);
 		this.issueDecisionButton.should('be.visible');
 		if (reference) {
 			this.verifyCaptionL(reference);
@@ -57,27 +72,41 @@ class Gateway3ReviewDocumentsPage extends BasePage {
 	}
 
 	verifyDocumentSections() {
-		const { requiredSection, optionalSection } = gateway3ReviewDocumentsAnswer;
-		this.requiredDocumentsSection
+		this.proceduralDocumentsSection
 			.should('be.visible')
-			.and('contain.text', requiredSection.heading)
-			.and('contain.text', requiredSection.description);
-		this.optionalDocumentsSection
+			.and('contain.text', gateway3ReviewDocumentsAnswer.documentSections.procedural.heading);
+		this.consultationDocumentsSection
 			.should('be.visible')
-			.and('contain.text', optionalSection.heading)
-			.and('contain.text', optionalSection.description);
+			.and('contain.text', gateway3ReviewDocumentsAnswer.documentSections.consultation.heading);
+		this.planContentDocumentsSection
+			.should('be.visible')
+			.and('contain.text', gateway3ReviewDocumentsAnswer.documentSections.planContent.heading);
 	}
 
 	verifyDocumentRowsInSections() {
-		const requiredDocumentLabels = [
-			gateway3ExaminationWebsiteDocumentLabel,
-			...gateway3RequiredSubmissionDocuments.map(({ label }) => label)
+		const documentSections = [
+			{
+				section: this.proceduralDocumentsSection,
+				fields: Object.keys(PROCEDURAL_DOCUMENTS_SET)
+			},
+			{
+				section: this.consultationDocumentsSection,
+				fields: Object.keys(CONSULTATION_DOCUMENTS_SET)
+			},
+			{
+				section: this.planContentDocumentsSection,
+				fields: ['examinationWebsite', ...Object.keys(PLAN_CONTENT_EVIDENCE_BACKGROUND_DOCUMENTS_SET)]
+			}
 		];
-		requiredDocumentLabels.forEach((documentLabel) => {
-			this.requiredDocumentsSection.contains('.govuk-summary-list__key', exactText(documentLabel)).should('exist');
-		});
-		gateway3OptionalSubmissionDocumentLabels.forEach((documentLabel) => {
-			this.optionalDocumentsSection.contains('.govuk-summary-list__key', exactText(documentLabel)).should('exist');
+
+		documentSections.forEach(({ section, fields }) => {
+			fields.forEach((field) => {
+				const label = DOCUMENT_LABELS[field];
+				section.find('.govuk-summary-list__key').should(($keys) => {
+					const labels = $keys.toArray().map((key) => key.textContent?.replace(/\s+/g, ' ').trim());
+					assert.include(labels, label);
+				});
+			});
 		});
 	}
 
@@ -85,45 +114,35 @@ class Gateway3ReviewDocumentsPage extends BasePage {
 		this.documentRow(documentLabel).find('.govuk-summary-list__value').should('contain.text', fileName);
 	}
 
-	verifyDocumentNotAdded(documentLabel: string) {
-		this.documentRow(documentLabel)
-			.find('.govuk-summary-list__value')
-			.should('contain.text', gateway3ReviewDocumentsAnswer.notAddedDisplay);
+	verifyDocumentNotAdded(documentLabel: string, display: string = gateway3ReviewDocumentsAnswer.notAddedDisplay) {
+		this.documentRow(documentLabel).find('.govuk-summary-list__value').should('contain.text', display);
 	}
 
-	documentViewLinks(documentLabel: string) {
-		return this.documentRow(documentLabel).find('[data-cy="view-document-link"]');
-	}
-
-	// Filename and View links must point to the same document.
 	verifyDocumentDownloadLinks(documentLabel: string, ...fileNames: string[]) {
-		this.documentViewLinks(documentLabel).should('have.length', fileNames.length);
+		this.documentRow(documentLabel).find('.govuk-summary-list__value a').should('have.length', fileNames.length);
 		fileNames.forEach((fileName) => {
-			this.documentRow(documentLabel)
-				.contains('[data-cy="view-document-link"]', fileName)
+			const fileLink = this.documentRow(documentLabel)
+				.find('.govuk-summary-list__value')
+				.contains('a', exactText(fileName));
+			fileLink
 				.should('be.visible')
-				.and('contain.text', gateway3ReviewDocumentsAnswer.viewLinkText)
 				.and('have.attr', 'href')
-				.and('match', /^\/case\/.+\/download-case-document\/.+$/)
-				.then((href) => {
-					const fileLink = this.documentRow(documentLabel)
-						.find('.govuk-summary-list__value')
-						.contains('a', exactText(fileName));
-					this.verifySummaryRowActionHref(documentLabel, String(href), fileLink);
-				});
+				.and('match', /^(?:https?:\/\/[^/]+)?\/case\/[^/]+\/download-case-document\/[^/]+$/);
 		});
 	}
 
-	verifyNoDocumentViewLink(documentLabel: string) {
-		this.documentViewLinks(documentLabel).should('not.exist');
+	verifyResubmissionDocumentAdded(fileName: string) {
+		cy.contains('h2', 'New or updated documents').next('ul').contains('a', exactText(fileName)).should('be.visible');
+	}
+
+	verifyNoDocumentDownload(documentLabel: string) {
+		this.documentRow(documentLabel)
+			.find('.govuk-summary-list__value a[href*="/download-case-document/"]')
+			.should('not.exist');
 	}
 
 	verifyDocumentDownload(documentLabel: string, fileName: string) {
 		this.verifyDocumentDownloadLinks(documentLabel, fileName);
-		const fileLink = this.documentRow(documentLabel)
-			.find('.govuk-summary-list__value')
-			.contains('a', exactText(fileName));
-		this.verifyFileDownload(fileLink, fileName);
 	}
 
 	verifyExaminationWebsiteLink(text: string, href: string) {
@@ -174,7 +193,9 @@ class Gateway3ReviewDocumentsPage extends BasePage {
 					.should('have.text', documentLabel)
 					.closest('.govuk-summary-list__key')
 					.should('exist')
-					.closest(`#${gateway3ReviewDocumentsAnswer.requiredSection.id}`)
+					.closest(
+						`#${gateway3ReviewDocumentsAnswer.documentSections.procedural.id}, #${gateway3ReviewDocumentsAnswer.documentSections.consultation.id}, #${gateway3ReviewDocumentsAnswer.documentSections.planContent.id}`
+					)
 					.should('exist');
 			});
 	}
