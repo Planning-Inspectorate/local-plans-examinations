@@ -31,8 +31,8 @@
 // would otherwise leave the text overflowing the tag's background
 .pins-tag--nowrap {
 	display: inline-block;
-	max-width: none;
 	width: fit-content;
+	max-width: none;
 	white-space: nowrap;
 }
 
