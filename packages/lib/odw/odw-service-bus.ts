@@ -1,7 +1,7 @@
 import { ServiceBusUtil } from '../util/service-bus-util.ts';
 import { ODWDataMapper } from './odw-data-mapper.ts';
 import type { Service } from '../app/service.ts';
-import type { CaseIdOrCaseReference } from '../util/types.ts';
+import type { CaseIdOrCaseReference } from '../util/local-plan-types.ts';
 import type { Logger } from 'pino';
 
 export const PLAN_CASE_SB_TOPIC = 'plans-case';

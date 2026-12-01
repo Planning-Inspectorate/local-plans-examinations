@@ -15,7 +15,7 @@ import type {
 } from '@pins/local-plans-database/src/client/client.ts';
 import type { Schemas } from '@planning-inspectorate/data-model';
 import { GATEWAY_3_DECISION_ID } from '@pins/local-plans-database/src/seed/static-data/ids/case.ts';
-import type { CaseIdOrCaseReference } from '../util/types.ts';
+import type { CaseIdOrCaseReference } from '../util/local-plan-types.ts';
 
 function sortGateway3Submissions(submissions: Gateway3Submission[]) {
 	return submissions.toSorted((a, b) => {
@@ -347,7 +347,7 @@ export class ODWDataMapper {
 	 * @param caseData The data to prepare
 	 * @returns The workshop data that the ODW requires
 	 */
-	protected mapPlanWorkshop(caseData: AllCaseData) {
+	protected mapPlanWorkshop(caseData: AllCaseData): Schemas.PlansEvent[] {
 		const workshopData = caseData.gateway2Info?.workshops;
 		if (!workshopData) {
 			throw Error(
@@ -386,7 +386,7 @@ export class ODWDataMapper {
 	 * @param caseData The data to prepare
 	 * @returns The hearing data that the ODW requires
 	 */
-	protected mapPlanHearing(caseData: AllCaseData) {
+	protected mapPlanHearing(caseData: AllCaseData): Schemas.PlansEvent[] {
 		const hearingData = caseData.examinationInfo?.hearings;
 		if (!hearingData) {
 			throw Error(
