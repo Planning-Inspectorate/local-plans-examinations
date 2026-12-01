@@ -351,7 +351,7 @@ model Contact {
   email        String @db.NVarChar(320)
   phoneNumber  String @db.NVarChar(30)
   lpaCode      String
-  displayOrder Int
+  displayOrder Int    @default(1)
   cases        Case[]
   lpa          LPA    @relation(fields: [lpaCode], references: [lpaCode])
 }
