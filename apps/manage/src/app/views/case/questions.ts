@@ -397,7 +397,7 @@ for (let workshopId = 1; workshopId < NUM_GW2_WORKSHOP_QUESTIONS; workshopId++) 
 						fields: [
 							{
 								fieldName: `workshopDate-${workshopId}`,
-								validators: [new DateValidator('Input a valid date')]
+								validators: [new DateValidator('a valid date')]
 							},
 							{
 								fieldName: `workshopTime-${workshopId}_hour`,
@@ -448,7 +448,10 @@ const examinationPauseBaseQuestions: Record<string, ManageQuestionConfig> = {
 		title: 'Examination pause date',
 		validators: [
 			new DateValidator('Input an exam pause start date', undefined, {
-				emptyErrorMessage: 'Please enter an input for the pause start date'
+				emptyErrorMessage: 'Please enter an input for the pause start date',
+				noDayErrorMessage: 'The pause start date must include a day',
+				noMonthErrorMessage: 'The pause start date must include a month',
+				noYearErrorMessage: 'The pause start date must include a year'
 			})
 		],
 		inputAttributes: { 'data-cy': 'examination-pause-start-date' }
@@ -468,7 +471,7 @@ const examinationPauseBaseQuestions: Record<string, ManageQuestionConfig> = {
 				},
 				maxLength: {
 					maxLength: 1000,
-					maxLengthMessage: 'Please ensure the pause details contains up to 1000 characters'
+					maxLengthMessage: 'Pause details must be 1000 characters or fewer'
 				}
 			})
 		],
@@ -482,7 +485,10 @@ const examinationPauseBaseQuestions: Record<string, ManageQuestionConfig> = {
 		title: 'Examination restart date',
 		validators: [
 			new DateValidator('Input an exam pause restart date', undefined, {
-				emptyErrorMessage: 'Please enter an input for the restart date'
+				emptyErrorMessage: 'Please enter an input for the restart date',
+				noDayErrorMessage: 'The pause restart date must include a day',
+				noMonthErrorMessage: 'The pause restart date must include a month',
+				noYearErrorMessage: 'The pause restart date must include a year'
 			})
 		],
 		inputAttributes: { 'data-cy': 'examination-pause-end-date' }
@@ -502,7 +508,7 @@ const examinationPauseBaseQuestions: Record<string, ManageQuestionConfig> = {
 				},
 				maxLength: {
 					maxLength: 1000,
-					maxLengthMessage: 'Please ensure the pause restart details contains up to 1000 characters'
+					maxLengthMessage: 'Restart details must be 1000 characters or fewer'
 				}
 			})
 		],
@@ -1303,7 +1309,7 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		fieldName: 'assessorAppointmentDate',
 		url: 'gateway-2-assessor-appointed',
 		title: 'Appointed',
-		validators: [new DateValidator(' Input a valid date')],
+		validators: [new DateValidator('a valid date')],
 		inputAttributes: { 'data-cy': 'gateway-2-assessor-appointed' }
 	},
 	gateway2WorkshopDocuments: {
