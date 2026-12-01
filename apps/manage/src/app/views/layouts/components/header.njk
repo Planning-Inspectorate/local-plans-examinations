@@ -2,7 +2,7 @@
 {% from "ui/header/pins-header.njk" import pinsHeader %}
 
 {% macro header(serviceName) %}
-    {{ pinsHeader({isExternal: false}) }}
+    {{ pinsHeader({isExternal: true}) }}
 
     {{ govukServiceNavigation({
         serviceName: serviceName,
