@@ -9,7 +9,7 @@ BEGIN TRY
 BEGIN TRAN;
 
 -- AlterTable
-ALTER TABLE [dbo].[Contact] ADD [displayOrder] INT NOT NULL;
+ALTER TABLE [dbo].[Contact] ADD [displayOrder] INT;
 
 COMMIT TRAN;
 
