@@ -100,12 +100,10 @@ class Gateway3ReviewDocumentsPage extends BasePage {
 		];
 
 		documentSections.forEach(({ section, fields }) => {
-			fields.forEach((field) => {
-				const label = DOCUMENT_LABELS[field];
-				section.find('.govuk-summary-list__key').should(($keys) => {
-					const labels = $keys.toArray().map((key) => key.textContent?.replace(/\s+/g, ' ').trim());
-					assert.include(labels, label);
-				});
+			const expectedLabels = fields.map((field) => DOCUMENT_LABELS[field]);
+			section.find('.govuk-summary-list__key').should(($keys) => {
+				const labels = $keys.toArray().map((key) => key.textContent?.replace(/\s+/g, ' ').trim());
+				expectedLabels.forEach((label) => assert.include(labels, label));
 			});
 		});
 	}
