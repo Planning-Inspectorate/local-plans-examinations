@@ -92,8 +92,7 @@ describe('examination view data', () => {
 					planTitle: 'Test plan',
 					examinationInfo: {
 						status: 'ready-to-start',
-						// UK midnight during BST falls on the previous UTC day.
-						expectedSubmissionForExaminationDate: new Date('2026-08-31T23:00:00.000Z'),
+						expectedSubmissionForExaminationDate: new Date('2026-09-01T12:00:00.000Z'),
 						statusLookup: { displayName: 'Ready to start' }
 					}
 				}
@@ -200,7 +199,7 @@ describe('examination view data', () => {
 			{
 				status: EXAMINATION_STATUS_ID.IN_EXAMINATION,
 				label: 'In examination',
-				className: 'govuk-tag govuk-tag--blue'
+				className: 'govuk-tag govuk-tag--yellow'
 			},
 			{
 				status: EXAMINATION_STATUS_ID.REPORT_ISSUED,
@@ -230,6 +229,31 @@ describe('examination view data', () => {
 
 			assert.deepEqual(locals.statusTag, { label, class: className });
 		}
+	});
+
+	it('shows submitted examinations with an assigned inspector as In examination in yellow', () => {
+		const locals: Record<string, unknown> = {};
+
+		setExaminationViewLocals(
+			{
+				params: { planReference: 'PLAN-61797' },
+				currentCase: {
+					examinationInfo: {
+						status: EXAMINATION_STATUS_ID.SUBMITTED,
+						statusLookup: { displayName: 'Submitted' },
+						examiningInspector1: null,
+						examiningInspector2: 'inspector-id',
+						examiningInspector3: null
+					}
+				}
+			} as unknown as Request,
+			{ locals } as unknown as Response
+		);
+
+		assert.deepEqual(locals.statusTag, {
+			label: 'In examination',
+			class: 'govuk-tag govuk-tag--yellow'
+		});
 	});
 });
 
@@ -653,6 +677,7 @@ describe('examination declaration and completion', () => {
 		const service = buildService(null);
 		const redirect = mock.fn();
 		const req = {
+			session: { authenticatedEmail: 'submitting.contact@example.com' },
 			currentCase: { id: 'case-id' },
 			params: { planReference: 'PLAN-61797' }
 		} as unknown as Request;
@@ -664,6 +689,7 @@ describe('examination declaration and completion', () => {
 		assert.deepEqual(update.where, { caseId: 'case-id' });
 		assert.equal(update.data.status, 'submitted');
 		assert.ok(update.data.submissionForExaminationDate instanceof Date);
+		assert.equal(update.data.submissionForExaminationBy, 'submitting.contact@example.com');
 		assert.deepEqual(redirect.mock.calls[0].arguments, [
 			'/manage-local-plans/PLAN-61797/examination/submission-complete'
 		]);
@@ -673,6 +699,7 @@ describe('examination declaration and completion', () => {
 	it('commits the temporary examination documents in the same transaction as the submission', async () => {
 		const service = buildService(null);
 		const req = {
+			session: { authenticatedEmail: 'submitting.contact@example.com' },
 			currentCase: { id: 'case-id' },
 			params: { planReference: 'PLAN-61797' }
 		} as unknown as Request;
@@ -734,7 +761,8 @@ describe('examination declaration and completion', () => {
 		const res = { locals: {}, status: mock.fn(() => res), render, redirect } as unknown as Response;
 		const req = {
 			currentCase: { id: 'case-id' },
-			params: { planReference: 'PLAN-61797' }
+			params: { planReference: 'PLAN-61797' },
+			session: { authenticatedEmail: 'submitting.contact@example.com' }
 		} as unknown as Request;
 
 		await buildPostDeclarationPage(service)(req, res, mock.fn() as unknown as NextFunction);
@@ -913,9 +941,10 @@ describe('examination declaration and completion', () => {
 	});
 });
 
-describe('examination submitted view MIQ submitter', () => {
+describe('examination submitted view submission metadata', () => {
 	function buildMiqContext(examinationInfo: Record<string, unknown>) {
 		const req = {
+			session: { authenticatedEmail: 'different.contact@example.com' },
 			params: { planReference: 'PLAN-61797' },
 			currentCase: {
 				id: 'case-id',
@@ -925,6 +954,7 @@ describe('examination submitted view MIQ submitter', () => {
 				examinationInfo: {
 					status: EXAMINATION_STATUS_ID.IN_EXAMINATION,
 					submissionForExaminationDate: formatTime('2026-10-21', '10:30'),
+					submissionForExaminationBy: 'submitting.contact@example.com',
 					miqDocumentSharedDate: formatTime('2026-10-25', '09:15'),
 					...examinationInfo
 				}
@@ -962,7 +992,7 @@ describe('examination submitted view MIQ submitter', () => {
 				assert.equal(Intl.DateTimeFormat().resolvedOptions().timeZone, machineTimeZone);
 			});
 
-			it('shows the LPA email, not the case officer email, when the MIQ documents were shared', async () => {
+			it('shows the recorded submitter, not the current viewer or MIQ sharer', async () => {
 				const next = mock.fn();
 				const { req, res, service } = buildMiqContext({
 					miqDocumentSharedBy: 'test.officer@planninginspectorate.gov.uk'
@@ -971,23 +1001,25 @@ describe('examination submitted view MIQ submitter', () => {
 				await buildSubmittedExaminationView(service)(req, res, next as unknown as NextFunction);
 
 				assert.equal(res.locals.submissionDate, '21 October 2026');
-				assert.equal(res.locals.submitter, 'planner@example.com');
-				assert.notEqual(res.locals.submitter, 'test.officer@planninginspectorate.gov.uk');
+				assert.equal(res.locals.submitter, 'submitting.contact@example.com');
+				assert.notEqual(res.locals.submitter, 'different.contact@example.com');
+				assert.notEqual(res.locals.submitter, 'Test Officer');
 				assert.equal(next.mock.callCount(), 1);
 			});
 
-			it('shows the LPA email when the sharer was not recorded', async () => {
+			it('shows the recorded submitter when the MIQ sharer was not recorded', async () => {
 				const next = mock.fn();
 				const { req, res, service } = buildMiqContext({ miqDocumentSharedBy: null });
 
 				await buildSubmittedExaminationView(service)(req, res, next as unknown as NextFunction);
 
-				assert.equal(res.locals.submitter, 'planner@example.com');
+				assert.equal(res.locals.submissionDate, '21 October 2026');
+				assert.equal(res.locals.submitter, 'submitting.contact@example.com');
 				assert.notEqual(res.locals.submitter, 'Test Officer');
 				assert.equal(next.mock.callCount(), 1);
 			});
 
-			it('shows the submission date and time alongside the LPA email for the submission', async () => {
+			it('shows the submission date and time alongside the recorded submitter', async () => {
 				const next = mock.fn();
 				const { req, res, service } = buildMiqContext({
 					miqDocumentSharedBy: 'test.officer@planninginspectorate.gov.uk'
@@ -997,7 +1029,7 @@ describe('examination submitted view MIQ submitter', () => {
 
 				assert.equal(res.locals.submissionDate, '21 October 2026');
 				assert.equal(res.locals.submissionTime, '10:30');
-				assert.equal(res.locals.submitter, 'planner@example.com');
+				assert.equal(res.locals.submitter, 'submitting.contact@example.com');
 				assert.equal(next.mock.callCount(), 1);
 			});
 

@@ -73,6 +73,14 @@ export class PortalPlanBasePage extends BasePage {
 		});
 	}
 
+	verifyWebsiteLink(table: Cypress.Chainable, website: string) {
+		table
+			.contains('tr', 'Examination website')
+			.contains('a', website)
+			.should('be.visible')
+			.and('have.attr', 'href', website);
+	}
+
 	verifyTableRowsInOrder(table: Cypress.Chainable, documents: string[]) {
 		cy.log(`Expected documents: ${documents.length}`);
 		console.log(`Expected documents: ${documents.length}`);
@@ -97,7 +105,8 @@ export class PortalPlanBasePage extends BasePage {
 		});
 	}
 
-	verifyStatusTag(status: string) {
+	verifyStatusTag(status: string, colour?: string) {
 		this.statusTag.should('be.visible').and('contain.text', status);
+		if (colour) this.statusTag.should('have.class', `govuk-tag--${colour}`);
 	}
 }

@@ -1,7 +1,8 @@
 import type { PortalService } from '#service';
-import { formatDisplayDate } from '#util/date.ts';
+import { formatDisplayDate, formatDisplayTime } from '#util/date.ts';
 import { getExaminationStatusTagClass } from '#util/examination-status-tag.ts';
 import { getEffectiveExaminationStatus, type ExaminationPause } from '#util/examination-pause.ts';
+import { getExaminationStatusForDisplay } from '#util/examination-status.ts';
 import { type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import multer from 'multer';
 import {
@@ -46,9 +47,13 @@ type ExaminationInfoRecord = {
 	examinationWebsiteUrl: string | null;
 	expectedSubmissionForExaminationDate: Date | null;
 	submissionForExaminationDate: Date | null;
+	submissionForExaminationBy?: string | null;
 	soundUnsoundDate: Date | null;
 	miqDocumentSharedDate: Date | null;
 	miqDocumentSharedBy?: string | null;
+	examiningInspector1?: string | null;
+	examiningInspector2?: string | null;
+	examiningInspector3?: string | null;
 	statusLookup: { displayName: string } | null;
 	planPauseHistory?: ExaminationPause[];
 };
@@ -121,15 +126,6 @@ function getPlanDetailsUrl(req: Request) {
 
 function getExaminationSubmissionUrl(req: Request) {
 	return `${getPlanDetailsUrl(req)}/examination`;
-}
-
-function formatDisplayTime(date: Date) {
-	return date.toLocaleTimeString('en-GB', {
-		hour: '2-digit',
-		minute: '2-digit',
-		hour12: false,
-		timeZone: 'Europe/London'
-	});
 }
 
 function effectiveExaminationStatus(examinationInfo: ExaminationInfoRecord | null | undefined) {
@@ -291,11 +287,26 @@ export function setExaminationViewLocals(req: Request, res: Response) {
 		res.locals.targetDate = formatDisplayDate(examinationInfo.expectedSubmissionForExaminationDate);
 	}
 	if (examinationInfo && examinationStatus && examinationStatus !== EXAMINATION_STATUS_ID.CANNOT_START_YET) {
+		const displayStatus = getExaminationStatusForDisplay(examinationInfo.status, [
+			examinationInfo.examiningInspector1,
+			examinationInfo.examiningInspector2,
+			examinationInfo.examiningInspector3
+		]);
+
+		let label;
+		if (examinationStatus === EXAMINATION_STATUS_ID.PAUSED) {
+			label = 'Paused';
+		} else if (
+			examinationInfo.status === EXAMINATION_STATUS_ID.SUBMITTED &&
+			displayStatus === EXAMINATION_STATUS_ID.IN_EXAMINATION
+		) {
+			label = 'In examination';
+		} else {
+			label = examinationInfo.statusLookup?.displayName ?? examinationStatus;
+		}
+
 		res.locals.statusTag = {
-			label:
-				examinationStatus === EXAMINATION_STATUS_ID.PAUSED
-					? 'Paused'
-					: (examinationInfo.statusLookup?.displayName ?? examinationStatus),
+			label: label,
 			class: getExaminationStatusTagClass(examinationStatus) ?? 'govuk-tag govuk-tag--blue'
 		};
 	} else {
@@ -356,7 +367,7 @@ export function buildSubmittedExaminationView(service: PortalService): RequestHa
 		if (submissionDate) {
 			res.locals.submissionDate = formatDisplayDate(submissionDate);
 			res.locals.submissionTime = formatDisplayTime(submissionDate);
-			res.locals.submitter = request.currentCase?.email;
+			res.locals.submitter = examinationInfo.submissionForExaminationBy ?? request.currentCase?.email;
 		}
 		delete res.locals.saveAndComeBackUrl;
 
@@ -366,7 +377,7 @@ export function buildSubmittedExaminationView(service: PortalService): RequestHa
 			const miqDocuments = await loadMiqDocuments(service, request.currentCase.id, planReference);
 			if (miqDocuments.length > 0) {
 				res.locals.miqDocuments = miqDocuments;
-				res.locals.miqSharedDate = formatDisplayDate(examinationInfo.miqDocumentSharedDate as Date);
+				res.locals.miqSharedDate = formatDisplayDate(examinationInfo.miqDocumentSharedDate);
 			}
 		}
 
@@ -592,7 +603,8 @@ export function buildPostDeclarationPage(service: PortalService): RequestHandler
 					where: { caseId },
 					data: {
 						status: EXAMINATION_STATUS_ID.SUBMITTED,
-						submissionForExaminationDate: submissionDate
+						submissionForExaminationDate: submissionDate,
+						submissionForExaminationBy: request.session.authenticatedEmail
 					}
 				}),
 				DocumentUtil.commitTempDocuments(service, caseId, [...documentSetIds.values()])

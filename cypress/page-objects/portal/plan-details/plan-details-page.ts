@@ -83,12 +83,13 @@ export class PlanDetailsPage extends PortalPlanBasePage {
 		return this.planProgress.contains('.govuk-task-list__item', title);
 	}
 
-	verifyProgressRow(title: string, hint: string, status: string) {
+	verifyProgressRow(title: string, hint: string, status: string, colour?: string) {
 		const row = this.progressRow(title).should('be.visible');
 
 		row.should('contain.text', title);
 		row.should('contain.text', hint);
 		row.should('contain.text', status);
+		if (colour) row.find('.govuk-tag').should('have.class', `govuk-tag--${colour}`);
 	}
 }
 
