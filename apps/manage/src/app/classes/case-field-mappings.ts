@@ -16,6 +16,9 @@ export const EXAMINING_INSPECTOR_FIELDS = [
 	'examiningInspector3'
 ] as const satisfies readonly (keyof CaseOverviewInput)[];
 
+/** Shown inline against an examining inspector field, and in the error summary, when that inspector is already assigned */
+export const DUPLICATE_EXAMINATION_INSPECTOR_ERROR = 'This inspector has already been assigned to the examination';
+
 /** Fields that live in a related one-to-one table rather than the Case row itself.
  * `differingFieldName` is only needed where the answer key doesn't match the destination column name.
  */
