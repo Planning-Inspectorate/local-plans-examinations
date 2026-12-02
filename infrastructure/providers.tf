@@ -39,7 +39,7 @@ provider "azurerm" {
 
 provider "azurerm" {
   alias                           = "odw"
-  subscription_id                 = var.odw_config.subscription_id
+  subscription_id                 = try(var.odw_config.subscription_id, null)
   resource_provider_registrations = "none"
   features {}
 }
