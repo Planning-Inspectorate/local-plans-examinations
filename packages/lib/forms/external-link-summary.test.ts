@@ -34,13 +34,24 @@ describe('toExternalHref', () => {
 		});
 	}
 
-	it('prepends https:// when the answer has no scheme', () => {
+	it('prepends https:// to www addresses', () => {
 		assert.equal(toExternalHref('www.example.com/LocalPlan'), 'https://www.example.com/LocalPlan');
+		assert.equal(toExternalHref('WWW.EXAMPLE.COM'), 'https://WWW.EXAMPLE.COM');
 	});
 
-	it('does not treat a malformed scheme as a scheme', () => {
-		assert.equal(toExternalHref('httpp://example.com'), 'https://httpp://example.com');
-	});
+	for (const url of [
+		'httpp://example.com',
+		'example.com',
+		'javascript:example.com',
+		'javascript:alert(1)',
+		'ftp://example.com',
+		'//example.com',
+		'mailto:someone@example.com'
+	]) {
+		it(`does not build a link for ${url}`, () => {
+			assert.equal(toExternalHref(url), undefined);
+		});
+	}
 });
 
 describe('formatExternalLinkHtml', () => {
@@ -66,6 +77,19 @@ describe('formatExternalLinkHtml', () => {
 			'<a href="https://example.com/?a=1&amp;b=&quot;x&quot;&lt;script&gt;" class="govuk-link">https://example.com/?a=1&amp;b=&quot;x&quot;&lt;script&gt;</a>'
 		);
 		assert.equal(html.includes('<script>'), false);
+	});
+
+	for (const url of ['javascript:example.com', 'httpp://aasdad.com', 'example.com']) {
+		it(`leaves ${url} unlinked`, () => {
+			assert.equal(formatExternalLinkHtml(url), url);
+		});
+	}
+
+	it('escapes an unlinked answer', () => {
+		assert.equal(
+			formatExternalLinkHtml('javascript:"><script>alert(1)</script>'),
+			'javascript:&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;'
+		);
 	});
 });
 
