@@ -99,6 +99,11 @@ export const examinationApplicationDocuments = {
 	]
 };
 
+export const examinationSubmissionAppendix = {
+	documentSetId: 'ex-local-plan',
+	fileName: 'ex-local-plan-appendix.pdf'
+};
+
 export const examinationSeededSubmissionDocuments = [
 	{
 		document: 'Local plan submission for examination',

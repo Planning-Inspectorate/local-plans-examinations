@@ -32,8 +32,9 @@ const SUBMITTED_PLAN_TITLE = 'GW2SubmittedNotIssued';
 export async function seedPortalCases({
 	email = 'test@planninginspectorate.gov.uk',
 	caseOnly = false,
-	singleLpa = false
-}: { email?: string; caseOnly?: boolean; singleLpa?: boolean } = {}) {
+	singleLpa = false,
+	contactEmail
+}: { email?: string; caseOnly?: boolean; singleLpa?: boolean; contactEmail?: string } = {}) {
 	const config = loadConfig();
 	dotenv.config({ quiet: true });
 
@@ -285,7 +286,23 @@ export async function seedPortalCases({
 		);
 
 		// Case for primary test email
-		await upsertCase({ reference: 'PLAN-001', caseEmail: email, planTitle: 'East Borough Local Plan' });
+		const primaryCase = await upsertCase({
+			reference: 'PLAN-001',
+			caseEmail: email,
+			planTitle: 'East Borough Local Plan'
+		});
+		if (contactEmail) {
+			await dbClient.contact.create({
+				data: {
+					firstName: 'Second',
+					lastName: 'Planner',
+					email: contactEmail,
+					phoneNumber: '',
+					lpaCode: 'romsey',
+					cases: { connect: { id: primaryCase.id } }
+				}
+			});
+		}
 
 		// Second case for the same user, date is before today so ordering on the My plans page
 		await upsertCase({

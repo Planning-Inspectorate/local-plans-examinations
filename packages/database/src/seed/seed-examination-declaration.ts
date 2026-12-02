@@ -19,7 +19,9 @@ const REQUIRED_DOCUMENT_SET_IDS = [
 	DOCUMENT_SET_ID.EX_STATEMENT_SOUNDNESS
 ];
 
-export async function seedExaminationDeclarationDocuments() {
+export async function seedExaminationDeclarationDocuments({
+	documents = REQUIRED_DOCUMENT_SET_IDS.map((documentSetId) => ({ documentSetId, fileName: `${documentSetId}.pdf` }))
+}: { documents?: { documentSetId: string; fileName: string }[] } = {}) {
 	const dbClient = newDatabaseClient(loadConfig().db);
 
 	try {
@@ -32,9 +34,8 @@ export async function seedExaminationDeclarationDocuments() {
 			throw new Error(`Case ${PLAN_REFERENCE} must be seeded before its examination documents`);
 		}
 
-		for (const documentSetId of REQUIRED_DOCUMENT_SET_IDS) {
+		for (const { documentSetId, fileName } of documents) {
 			const guid = randomUUID();
-			const fileName = `${documentSetId}.pdf`;
 
 			await dbClient.document.create({
 				data: {
