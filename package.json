@@ -57,7 +57,7 @@
   "dependencies": {
     "@azure/functions": "^4.17.1",
     "@azure/identity": "^4.14.1",
-    "@azure/msal-node": "^7.2.2",
+    "@azure/msal-node": "^7.2.3",
     "@planning-inspectorate/core": "^1.15.1",
     "@planning-inspectorate/dynamic-forms": "^3.19.1",
     "@prisma/adapter-mssql": "^7.10.1",
