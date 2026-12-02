@@ -22,12 +22,9 @@ describe('Cross-service Gateway 3 report', () => {
 		() => {
 			loadPlanDetails().then((plan) => {
 				openGateway3Page(plan.reference, plan.title);
-
-				manageToPortalLogin(TEST_EMAIL);
-
-				openGateway3Page(plan.reference, plan.title);
 				issueGateway3ProceedDecision(plan.title);
 
+				manageToPortalLogin(TEST_EMAIL);
 				verifyGateway3CompletedInPortal(
 					plan.reference,
 					gateway3DocumentsAnswer.fileName,
