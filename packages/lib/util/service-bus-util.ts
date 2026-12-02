@@ -16,8 +16,11 @@ export class ServiceBusUtil {
 			throw Error('Attempted to send 0 messages to the service bus. Please verify the messages being sent');
 		}
 		const sender = client.createSender(topicName);
-		await sender.sendMessages(messages.map((message) => ({ body: message })));
-		await sender.close();
-		await client.close();
+		try {
+			await sender.sendMessages(messages.map((message) => ({ body: message })));
+		} finally {
+			await sender.close();
+			await client.close();
+		}
 	}
 }
