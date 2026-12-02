@@ -66,8 +66,11 @@ describe('createJourney', () => {
 		);
 	});
 
-	it('preserves URL casing in the digital supporting material summary', () => {
-		for (const url of ['https://www.example.com/LocalPlan', 'www.example.com/LocalPlan']) {
+	it('shows the digital supporting material as a link that preserves URL casing', () => {
+		for (const [url, href] of [
+			['https://www.example.com/LocalPlan', 'https://www.example.com/LocalPlan'],
+			['www.example.com/LocalPlan', 'https://www.example.com/LocalPlan']
+		]) {
 			const journey = createTestJourney({ digitalSupportingMaterialLink: url });
 			const question = journey.getQuestionByParams({
 				section: 'plan-content-evidence',
@@ -76,8 +79,39 @@ describe('createJourney', () => {
 			assert.ok(question);
 			const [row] = question.formatAnswerForSummary('plan-content-evidence', journey, url);
 
-			assert.strictEqual(row.value, url);
+			assert.strictEqual(row.key, 'Digital supporting material');
+			assert.strictEqual(row.value, `<a href="${href}" class="govuk-link">${url}</a>`);
 		}
+	});
+
+	it('escapes the digital supporting material link in the summary', () => {
+		const url = 'https://example.com/"><script>alert(1)</script>';
+		const journey = createTestJourney({ digitalSupportingMaterialLink: url });
+		const question = journey.getQuestionByParams({
+			section: 'plan-content-evidence',
+			question: 'digital-supporting-material'
+		});
+		assert.ok(question);
+		const [row] = question.formatAnswerForSummary('plan-content-evidence', journey, url);
+
+		assert.strictEqual(String(row.value).includes('<script>'), false);
+		assert.ok(String(row.value).includes('&lt;script&gt;'));
+	});
+
+	it('shows "Not added" when no digital supporting material link has been saved', () => {
+		const journey = createTestJourney({});
+		const question = journey.getQuestionByParams({
+			section: 'plan-content-evidence',
+			question: 'digital-supporting-material'
+		});
+		assert.ok(question);
+		const [row] = question.formatAnswerForSummary('plan-content-evidence', journey, '');
+
+		assert.strictEqual(row.value, 'Not added');
+	});
+
+	it('keeps the digital supporting material link optional for the journey', () => {
+		assert.strictEqual(createTestJourney({}).isComplete(), true);
 	});
 
 	it('builds session Gateway 2 submission URLs without a plan reference', () => {

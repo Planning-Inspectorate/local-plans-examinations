@@ -1,6 +1,7 @@
 import { createQuestions, questionClasses, type Question } from '@planning-inspectorate/dynamic-forms';
 import { CUSTOM_COMPONENT_CLASSES, CUSTOM_COMPONENTS } from '@pins/local-plans-lib/forms/custom-components/index.ts';
 import { WebsiteUrlValidator } from '@pins/local-plans-lib/forms/validators/website-url-validator.ts';
+import { showAnswerAsExternalLink } from '@pins/local-plans-lib/forms/external-link-summary.ts';
 import {
 	SINGLE_FILE_UPLOAD_LIMIT,
 	SINGLE_FILE_UPLOAD_LIMIT_LABEL,
@@ -240,7 +241,7 @@ export function createExaminationQuestions(planReference: string | undefined) {
 		})
 	);
 
-	return createQuestions(
+	const questions = createQuestions(
 		questionsForRequest,
 		allQuestionClasses,
 		{},
@@ -250,6 +251,10 @@ export function createExaminationQuestions(planReference: string | undefined) {
 			continueButtonText: 'Save and return'
 		}
 	) as Record<string, Question>;
+
+	showAnswerAsExternalLink(questions.examinationWebsite);
+
+	return questions;
 }
 
 export function createDownloadDocumentSummaryFormatter(planReference: string | undefined) {
