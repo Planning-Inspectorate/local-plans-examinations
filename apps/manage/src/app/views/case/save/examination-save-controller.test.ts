@@ -1,5 +1,5 @@
 import { resetGovNotifyConfig } from '../../../config.ts';
-import { ExaminationSaveController } from './examination-save-controller.ts';
+import { DUPLICATE_EXAMINATION_INSPECTOR_ERROR, ExaminationSaveController } from './examination-save-controller.ts';
 import type { ManageService } from '#service';
 import type { Request } from 'express';
 import { afterEach, beforeEach, describe, it, mock } from 'node:test';
@@ -190,6 +190,111 @@ describe('ExaminationSaveController', () => {
 		});
 	});
 
+	describe('duplicate examining inspectors', () => {
+		/**
+		 * @param question The question being saved
+		 * @param previous The examining inspectors already assigned to the case
+		 */
+		function createInspectorContext(question: string, previous: Record<string, string | null> = {}) {
+			const mockService = createMockService();
+			mockService.db.case.findUnique = mock.fn(async () => ({
+				id: 'someCaseId',
+				examinationInfo: {
+					hearings: [{}],
+					planPauseHistory: [],
+					...previous
+				}
+			}));
+			const req = { params: { question }, session: {} } as unknown as Request;
+			const controller = new ExaminationSaveController(mockService as unknown as ManageService, req, 'caseRef');
+			return { controller, mockService, req };
+		}
+
+		const duplicateError = (field: string) => ({
+			name: 'DuplicateExaminationInspectorError',
+			message: DUPLICATE_EXAMINATION_INSPECTOR_ERROR,
+			errorSummary: [{ text: DUPLICATE_EXAMINATION_INSPECTOR_ERROR, href: `#${field}` }]
+		});
+
+		for (const { name, question, previous, answers, errorField } of [
+			{
+				name: 'an inspector who is already assigned in another slot',
+				question: 'examining-inspector-2',
+				previous: { examiningInspector1: 'inspector-1' },
+				answers: { examiningInspector2: 'inspector-1' },
+				errorField: 'examiningInspector2'
+			},
+			{
+				name: 'an inspector who is already assigned when the answer has surrounding spaces',
+				question: 'examining-inspector-3',
+				previous: { examiningInspector1: 'inspector-1', examiningInspector2: 'inspector-2' },
+				answers: { examiningInspector3: ' inspector-2 ' },
+				errorField: 'examiningInspector3'
+			},
+			{
+				name: 'the same inspector submitted for more than one slot',
+				question: 'examining-inspector-1',
+				previous: {},
+				answers: { examiningInspector1: 'inspector-2', examiningInspector2: 'inspector-2' },
+				errorField: 'examiningInspector1'
+			}
+		]) {
+			it(`rejects ${name} and saves nothing`, async () => {
+				const { controller, mockService, req } = createInspectorContext(question, previous);
+
+				await assert.rejects(controller.prepareAndSave({ ...answers }), duplicateError(errorField));
+				assert.strictEqual(mockService.db.examinationInfo.upsert.mock.callCount(), 0);
+				assert.strictEqual((req.session as any).pendingExaminationInspectorNotification, undefined);
+			});
+		}
+
+		it('saves a new inspector who is not already assigned', async () => {
+			const { controller, mockService, req } = createInspectorContext('examining-inspector-2', {
+				examiningInspector1: 'inspector-1'
+			});
+
+			const result = await controller.prepareAndSave({ examiningInspector2: 'inspector-2' });
+
+			assert.deepStrictEqual(result, { dataWritten: true, writtenToDB: true });
+			const expectedAnswers = { examiningInspector2: 'inspector-2', examiningInspectorAppointmentDate: mockDate };
+			assert.deepStrictEqual(mockService.db.examinationInfo.upsert.mock.calls[0].arguments.at(0), {
+				where: { caseId: 'someCaseId' },
+				update: expectedAnswers,
+				create: { caseId: 'someCaseId', ...expectedAnswers }
+			});
+			assert.deepStrictEqual((req.session as any).pendingExaminationInspectorNotification, {
+				inspectorIds: ['inspector-2']
+			});
+		});
+
+		it('saves an inspector again in the slot they already hold', async () => {
+			const { controller, mockService } = createInspectorContext('examining-inspector-1', {
+				examiningInspector1: 'inspector-1',
+				examiningInspector2: 'inspector-2'
+			});
+
+			const result = await controller.prepareAndSave({ examiningInspector1: 'inspector-1' });
+
+			assert.deepStrictEqual(result, { dataWritten: true, writtenToDB: true });
+			assert.strictEqual(mockService.db.examinationInfo.upsert.mock.callCount(), 1);
+		});
+
+		it('saves inspectors who swap slots in one submission', async () => {
+			const { controller, mockService } = createInspectorContext('examining-inspector-1', {
+				examiningInspector1: 'inspector-1',
+				examiningInspector2: 'inspector-2'
+			});
+
+			const result = await controller.prepareAndSave({
+				examiningInspector1: 'inspector-2',
+				examiningInspector2: 'inspector-1'
+			});
+
+			assert.deepStrictEqual(result, { dataWritten: true, writtenToDB: true });
+			assert.strictEqual(mockService.db.examinationInfo.upsert.mock.callCount(), 1);
+		});
+	});
+
 	describe('notifications', () => {
 		const templates = {
 			appointedInspector: 'inspector-appointed',
@@ -335,12 +440,6 @@ describe('ExaminationSaveController', () => {
 					question: 'examining-inspector-1',
 					previous: { examiningInspector1: 'inspector-1' },
 					answers: { examiningInspector1: 'inspector-1' }
-				},
-				{
-					name: 'the inspector is already appointed in another slot',
-					question: 'examining-inspector-2',
-					previous: { examiningInspector1: 'inspector-1' },
-					answers: { examiningInspector2: 'inspector-1' }
 				},
 				{
 					name: 'the inspector is cleared',
