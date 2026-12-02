@@ -546,7 +546,7 @@ export class ExaminationSaveController extends SaveController {
 			);
 		}
 		hearingDetails.splice(hearingIndex, 1);
-		const saveResponse = this.save({
+		const saveResponse = await this.save({
 			hearings: hearingDetails
 		});
 		await this.tryToSendMessageToTheODW({ hearings: true });
