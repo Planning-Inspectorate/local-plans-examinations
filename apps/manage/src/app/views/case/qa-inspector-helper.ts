@@ -62,6 +62,28 @@ export function qaInspectorDraftAnswers(draft: QaInspectorDraft | undefined): Re
 	};
 }
 
+/**
+ * Merges a journey question save into the session draft, normalising the appointment
+ * date to ISO. ISO keeps the date parseable so the date question rehydrates its
+ * day/month/year inputs when the user returns via the Confirm page's Change link.
+ */
+export function updateQaInspectorDraft(
+	draft: QaInspectorDraft | undefined,
+	answers: Record<string, unknown>
+): QaInspectorDraft {
+	const updated = { ...(draft ?? { name: '' }) };
+	if (answers?.qaInspectorName !== undefined) {
+		updated.name = String(answers.qaInspectorName).trim();
+		updated.lastEdited = 'name';
+	}
+	if (answers?.qaInspectorAppointmentDate !== undefined) {
+		const answerDate = answers.qaInspectorAppointmentDate;
+		updated.appointedDate = answerDate ? new Date(String(answerDate)).toISOString() : undefined;
+		updated.lastEdited = 'date';
+	}
+	return updated;
+}
+
 /** Build the urls for the add / remove QA inspector pages of a case's examination */
 export function getQaInspectorUrls(reference: string) {
 	const tabUrl = `/case/${encodeURIComponent(reference)}/examination`;

@@ -1731,7 +1731,10 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		fieldName: 'qaInspectorAppointmentDate',
 		url: 'when-was-the-qa-inspector-appointed',
 		title: 'When was the QA inspector appointed?',
-		validators: [new RequiredValidator('Enter a valid date'), new DateValidator(' a valid date')],
+		// DateValidator already requires the field and shows 'Enter a valid date';
+		// RequiredValidator must not be used on date questions because it checks
+		// req.body[fieldName], which the _day/_month/_year inputs never set
+		validators: [new DateValidator(' a valid date')],
 		inputAttributes: { 'data-cy': 'qa-inspector-appointment-date' }
 	},
 	...examinationPauseQuestions,

@@ -449,13 +449,19 @@ describe('createQaInspectorJourney', () => {
 			questions
 		);
 
-		const section = journey.sections.find((section: { name: string }) => section.name === 'QA inspector');
+		const section = journey.sections.find(
+			(section: { segment: string }) => section.segment === COMMON_CONSTS.QA_INSPECTOR_SECTION
+		);
 		assert.ok(section);
+		// LPBO-478 QA fix: the section name is the page caption on the question pages,
+		// so it carries the plan reference
+		assert.equal(section.name, 'LP-TEST-001');
 		assert.deepEqual(
 			section.questions.map((question: { url: string }) => question.url),
 			['who-is-the-qa-inspector', 'when-was-the-qa-inspector-appointed']
 		);
 		assert.equal(journey.taskListUrl, '/case/LP-TEST-001/examination/qa-inspector/check');
+		assert.equal(journey.journeyTemplate, 'views/layouts/forms-question-with-plan-reference.njk');
 	});
 });
 

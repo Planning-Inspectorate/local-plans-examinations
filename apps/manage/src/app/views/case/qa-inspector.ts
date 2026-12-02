@@ -23,7 +23,8 @@ import {
 	getQaInspectorUrls,
 	getQaInspectors,
 	removeQaInspector,
-	setQaInspectorDraft
+	setQaInspectorDraft,
+	updateQaInspectorDraft
 } from './qa-inspector-helper.ts';
 import { escapeHtml } from './assessor-helper.ts';
 
@@ -79,18 +80,7 @@ export function registerQaInspectorJourney(router: IRouter, service: ManageServi
 
 	const saveDraft = async ({ req, data }: { req: Request; data: Record<string, any> }) => {
 		const reference = getParam(req.params.reference);
-		const draft = { ...(getQaInspectorDraft(req, reference) ?? { name: '' }) };
-		if (data.answers?.qaInspectorName !== undefined) {
-			draft.name = String(data.answers.qaInspectorName).trim();
-			draft.lastEdited = 'name';
-		}
-		if (data.answers?.qaInspectorAppointmentDate !== undefined) {
-			draft.appointedDate = data.answers.qaInspectorAppointmentDate
-				? String(data.answers.qaInspectorAppointmentDate)
-				: undefined;
-			draft.lastEdited = 'date';
-		}
-		setQaInspectorDraft(req, reference, draft);
+		setQaInspectorDraft(req, reference, updateQaInspectorDraft(getQaInspectorDraft(req, reference), data.answers));
 	};
 
 	const getConfirm = asyncHandler(async (req: Request, res: Response) => {

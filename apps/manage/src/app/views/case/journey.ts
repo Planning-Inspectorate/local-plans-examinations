@@ -754,17 +754,20 @@ export function createGateway3AssessorJourney(req: Request, response: JourneyRes
 export function createQaInspectorJourney(req: Request, response: JourneyResponse, questions: Record<string, any>) {
 	const examinationUrl = `${req.baseUrl}/examination`;
 	const qaInspectorUrl = `${examinationUrl}/${COMMON_CONSTS.QA_INSPECTOR_BASE_PATH}`;
+	// dynamic-forms renders the section name as the page caption above the question
+	// heading, so the plan reference is used as the section name (LPBO-478 QA fix)
+	const planReference = typeof req.params.reference === 'string' && req.params.reference ? req.params.reference : '';
 
 	const journey = new Journey({
 		journeyId: COMMON_CONSTS.QA_INSPECTOR_JOURNEY_ID,
 		sections: [
-			new Section('QA inspector', COMMON_CONSTS.QA_INSPECTOR_SECTION)
+			new Section(planReference || 'QA inspector', COMMON_CONSTS.QA_INSPECTOR_SECTION)
 				.addQuestion(questions.qaInspectorName)
 				.addQuestion(questions.qaInspectorAppointmentDate)
 		],
 		// after answering the questions, go to the "Confirm QA inspector details" page
 		taskListUrl: 'check',
-		journeyTemplate: 'views/layouts/forms-question.njk',
+		journeyTemplate: 'views/layouts/forms-question-with-plan-reference.njk',
 		taskListTemplate: 'views/layouts/forms-check-your-answers.njk',
 		journeyTitle: 'QA inspector',
 		returnToListing: false,

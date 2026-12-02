@@ -8,7 +8,8 @@ import {
 	removeQaInspector,
 	clearQaInspectorDraft,
 	getQaInspectorDraft,
-	setQaInspectorDraft
+	setQaInspectorDraft,
+	updateQaInspectorDraft
 } from './qa-inspector-helper.ts';
 
 function createReq(session: Record<string, unknown> = {}) {
@@ -60,6 +61,36 @@ describe('qa-inspector-helper drafts', () => {
 		const req = createReq();
 
 		assert.equal(getQaInspectorDraft(req, 'LP-1'), undefined);
+	});
+
+	describe('updateQaInspectorDraft', () => {
+		it('merges a name answer into the draft and records the last edited question', () => {
+			const draft = updateQaInspectorDraft(undefined, { qaInspectorName: ' Jane Inspector ' });
+
+			assert.deepEqual(draft, { name: 'Jane Inspector', lastEdited: 'name' });
+		});
+
+		it('merges a date answer into an existing draft as ISO so the date page pre-populates', () => {
+			const draft = updateQaInspectorDraft({ name: 'Jane Inspector' }, {
+				qaInspectorAppointmentDate: new Date('2026-11-24T00:00:00Z')
+			} as Record<string, unknown>);
+
+			assert.equal(draft.name, 'Jane Inspector');
+			assert.equal(draft.appointedDate, '2026-11-24T00:00:00.000Z');
+			assert.equal(draft.lastEdited, 'date');
+		});
+
+		it('clears the appointed date when the answer is empty', () => {
+			const draft = updateQaInspectorDraft(
+				{ name: 'Jane Inspector', appointedDate: '2026-11-24T00:00:00.000Z' },
+				{
+					qaInspectorAppointmentDate: ''
+				}
+			);
+
+			assert.equal(draft.appointedDate, undefined);
+			assert.equal(draft.lastEdited, 'date');
+		});
 	});
 });
 
