@@ -58,7 +58,7 @@ export class Gateway2SaveController extends SaveController {
 			);
 		}
 		workshopDetails.splice(workshopIndex, 1);
-		const saveResponse = this.save({
+		const saveResponse = await this.save({
 			workshops: workshopDetails
 		});
 		await this.tryToSendMessageToTheODW({ workshops: true });
