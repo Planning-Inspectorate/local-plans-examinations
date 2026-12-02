@@ -177,12 +177,14 @@ export default class CustomDocumentsQuestion extends Question {
 						previousReportGuid && previousSubmission.completionDate
 							? formatDateToString(previousSubmission.completionDate)
 							: null,
-					documentsUrl: `/case/${encodeURIComponent(options.params.reference)}/${COMMON_CONSTS.GATEWAY_3_JOURNEY_ID}/gateway-3-submission-${previousSubmissionNumber}/gateway-3-review-documents-${previousSubmissionNumber}`,
+					documentsUrl: `/case/${encodeURIComponent(options.params.reference)}/${COMMON_CONSTS.GATEWAY_3_JOURNEY_ID}/gateway-3-submission-${previousSubmissionNumber}/gateway-3-review-documents-${previousSubmissionNumber}?readOnly=true`,
 					documentsSubmittedDate: previousSubmittedDate ? formatDateToString(previousSubmittedDate) : null
 				}
 			: undefined;
 
 		const issueDecisionUrl = `/case/${options.params.reference}/gateway-3/${options.params.section}/gateway-3-decision-${submissionId}`;
+		const originalUrl = options.customViewData?.originalUrl ?? '/';
+		const isReadOnly = new URL(originalUrl, 'http://manage.local').searchParams.get('readOnly') === 'true';
 
 		return {
 			...viewModel,
@@ -195,6 +197,7 @@ export default class CustomDocumentsQuestion extends Question {
 			examinationWebsiteLink,
 			resubmissionDocumentFiles,
 			isResubmission: submissionNumber > 1,
+			isReadOnly,
 			previousSubmission: previousSubmissionLinks,
 			issueDecisionUrl
 		};

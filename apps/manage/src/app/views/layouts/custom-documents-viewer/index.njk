@@ -40,7 +40,7 @@
 								{% if previousSubmission.reportUrl %}
 									<p class="govuk-body">
 										<a href="{{ previousSubmission.reportUrl }}" class="govuk-link">View report</a>
-										{% if previousSubmission.reportIssuedDate %}(issued {{ previousSubmission.reportIssuedDate }}){% endif %}
+										{% if previousSubmission.reportIssuedDate %}(issued on {{ previousSubmission.reportIssuedDate }}){% endif %}
 									</p>
 								{% endif %}
 								{% if previousSubmission.documentsSubmittedDate %}
@@ -134,11 +134,13 @@
 				{% endif %}
 			{% endfor %}
 
-			{{ govukButton({
-				text: "Select GW3 outcome",
-				href: issueDecisionUrl,
-				attributes: { "data-cy": "issue-decision-button" }
-			}) }}
+			{% if not isReadOnly %}
+				{{ govukButton({
+					text: "Select GW3 outcome",
+					href: issueDecisionUrl,
+					attributes: { "data-cy": "issue-decision-button" }
+				}) }}
+			{% endif %}
 		</div>
 	</div>
 {% endblock content %}

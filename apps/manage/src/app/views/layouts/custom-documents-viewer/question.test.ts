@@ -70,10 +70,15 @@ const buildJourney = (answers: Record<string, unknown>) => ({
 	getBackLink: () => '/back'
 });
 
-const buildViewModelOptions = (answers: Record<string, unknown>, submissionId = SUBMISSION_ID) => ({
+const buildViewModelOptions = (
+	answers: Record<string, unknown>,
+	submissionId = SUBMISSION_ID,
+	originalUrl?: string
+) => ({
 	section: { name: 'Gateway 3 submission', segment: `gateway-3-submission-${submissionId}` },
 	journey: buildJourney(answers),
-	params: { reference: REFERENCE, section: `gateway-3-submission-${submissionId}` }
+	params: { reference: REFERENCE, section: `gateway-3-submission-${submissionId}` },
+	customViewData: { originalUrl }
 });
 
 const reviewDocumentsHref = `${SUBMISSION_URL}/gateway-3-review-documents-${SUBMISSION_ID}`;
@@ -405,8 +410,8 @@ describe('CustomDocumentsQuestion', () => {
 	});
 
 	describe('template', () => {
-		const renderPage = (answers: Record<string, unknown>, submissionId = SUBMISSION_ID) => {
-			const viewModel = buildQuestion().toViewModel(buildViewModelOptions(answers, submissionId));
+		const renderPage = (answers: Record<string, unknown>, submissionId = SUBMISSION_ID, originalUrl?: string) => {
+			const viewModel = buildQuestion().toViewModel(buildViewModelOptions(answers, submissionId, originalUrl));
 			return configureNunjucks().render('views/layouts/custom-documents-viewer/index.njk', {
 				...viewModel,
 				layoutTemplate: 'views/layouts/forms-question.njk',
@@ -418,7 +423,10 @@ describe('CustomDocumentsQuestion', () => {
 		const countMatches = (html: string, text: string) => html.split(text).length - 1;
 
 		it('should show the Gateway 3 documents page heading', () => {
-			assert.match(renderPage(buildAnswers()), /<h1 class="govuk-heading-l">Gateway 3 documents<\/h1>/);
+			const html = renderPage(buildAnswers());
+
+			assert.match(html, /<h1 class="govuk-heading-l">Gateway 3 documents<\/h1>/);
+			assert.match(html, /data-cy="issue-decision-button"/);
 		});
 
 		it('shows the previous submission links and the new or updated files for a resubmission', () => {
@@ -457,11 +465,11 @@ describe('CustomDocumentsQuestion', () => {
 			assert.match(html, /<strong>Submission 1<\/strong>/);
 			assert.match(
 				html,
-				/<a href="\/case\/PLAN-123456\/download-case-document\/report-guid"[^>]*>View report<\/a>\s*\(issued 28 June 2026\)/
+				/<a href="\/case\/PLAN-123456\/download-case-document\/report-guid"[^>]*>View report<\/a>\s*\(issued on 28 June 2026\)/
 			);
 			assert.match(
 				html,
-				/<a href="\/case\/PLAN-123456\/gateway-3\/gateway-3-submission-1\/gateway-3-review-documents-1"[^>]*>View documents<\/a>\s*\(submitted 21 June 2026\)/
+				/<a href="\/case\/PLAN-123456\/gateway-3\/gateway-3-submission-1\/gateway-3-review-documents-1\?readOnly=true"[^>]*>View documents<\/a>\s*\(submitted 21 June 2026\)/
 			);
 			assert.match(html, /<h2 class="govuk-heading-l">New or updated documents<\/h2>/);
 			assert.match(
@@ -474,6 +482,12 @@ describe('CustomDocumentsQuestion', () => {
 			);
 			assert.doesNotMatch(html, /Procedural documents|Consultation documents|Plan content, evidence and background/);
 			assert.match(html, /data-cy="issue-decision-button"/);
+		});
+
+		it('hides the outcome button when viewing a previous submission', () => {
+			const html = renderPage(buildAnswers(), SUBMISSION_ID, `${reviewDocumentsHref}?readOnly=true`);
+
+			assert.doesNotMatch(html, /data-cy="issue-decision-button"/);
 		});
 
 		it('shows the report link when the report issue date is unavailable', () => {
