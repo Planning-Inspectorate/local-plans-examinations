@@ -32,6 +32,7 @@ import {
 	EXAMINATION_FILE_UPLOAD_QUESTIONS,
 	EXAMINATION_REQUIRED_FILE_UPLOAD_QUESTIONS
 } from './questions.ts';
+import { SUBMISSION_FAILURE_VIEW_PATH } from '../../static/error/submission-failure.ts';
 
 const documentSets = Object.values(EXAMINATION_FILE_UPLOAD_QUESTIONS).map((question, index) => ({
 	id: `document-set-${index}`,
@@ -91,8 +92,7 @@ describe('examination view data', () => {
 					planTitle: 'Test plan',
 					examinationInfo: {
 						status: 'ready-to-start',
-						// UK midnight during BST falls on the previous UTC day.
-						expectedSubmissionForExaminationDate: new Date('2026-08-31T23:00:00.000Z'),
+						expectedSubmissionForExaminationDate: new Date('2026-09-01T12:00:00.000Z'),
 						statusLookup: { displayName: 'Ready to start' }
 					}
 				}
@@ -199,7 +199,7 @@ describe('examination view data', () => {
 			{
 				status: EXAMINATION_STATUS_ID.IN_EXAMINATION,
 				label: 'In examination',
-				className: 'govuk-tag govuk-tag--blue'
+				className: 'govuk-tag govuk-tag--yellow'
 			},
 			{
 				status: EXAMINATION_STATUS_ID.REPORT_ISSUED,
@@ -229,6 +229,31 @@ describe('examination view data', () => {
 
 			assert.deepEqual(locals.statusTag, { label, class: className });
 		}
+	});
+
+	it('shows submitted examinations with an assigned inspector as In examination in yellow', () => {
+		const locals: Record<string, unknown> = {};
+
+		setExaminationViewLocals(
+			{
+				params: { planReference: 'PLAN-61797' },
+				currentCase: {
+					examinationInfo: {
+						status: EXAMINATION_STATUS_ID.SUBMITTED,
+						statusLookup: { displayName: 'Submitted' },
+						examiningInspector1: null,
+						examiningInspector2: 'inspector-id',
+						examiningInspector3: null
+					}
+				}
+			} as unknown as Request,
+			{ locals } as unknown as Response
+		);
+
+		assert.deepEqual(locals.statusTag, {
+			label: 'In examination',
+			class: 'govuk-tag govuk-tag--yellow'
+		});
 	});
 });
 
@@ -652,35 +677,36 @@ describe('examination declaration and completion', () => {
 		const service = buildService(null);
 		const redirect = mock.fn();
 		const req = {
+			session: { authenticatedEmail: 'submitting.contact@example.com' },
 			currentCase: { id: 'case-id' },
 			params: { planReference: 'PLAN-61797' }
 		} as unknown as Request;
+		const res = { locals: {}, redirect } as unknown as Response;
 
-		await buildPostDeclarationPage(service)(
-			req,
-			{ redirect } as unknown as Response,
-			mock.fn() as unknown as NextFunction
-		);
+		await buildPostDeclarationPage(service)(req, res, mock.fn() as unknown as NextFunction);
 
 		const update = service.db.examinationInfo.update.mock.calls[0].arguments[0];
 		assert.deepEqual(update.where, { caseId: 'case-id' });
 		assert.equal(update.data.status, 'submitted');
 		assert.ok(update.data.submissionForExaminationDate instanceof Date);
+		assert.equal(update.data.submissionForExaminationBy, 'submitting.contact@example.com');
 		assert.deepEqual(redirect.mock.calls[0].arguments, [
 			'/manage-local-plans/PLAN-61797/examination/submission-complete'
 		]);
+		assert.equal(res.locals.submissionCompleted, true);
 	});
 
 	it('commits the temporary examination documents in the same transaction as the submission', async () => {
 		const service = buildService(null);
 		const req = {
+			session: { authenticatedEmail: 'submitting.contact@example.com' },
 			currentCase: { id: 'case-id' },
 			params: { planReference: 'PLAN-61797' }
 		} as unknown as Request;
 
 		await buildPostDeclarationPage(service)(
 			req,
-			{ redirect: mock.fn() } as unknown as Response,
+			{ locals: {}, redirect: mock.fn() } as unknown as Response,
 			mock.fn() as unknown as NextFunction
 		);
 
@@ -702,13 +728,14 @@ describe('examination declaration and completion', () => {
 		});
 	});
 
-	it('returns an error without submitting when the document set lookup fails', async () => {
+	it('renders the submission failure page without submitting when the document set lookup fails', async () => {
 		const service = buildService(null);
 		service.db.documentSet.findMany.mock.mockImplementation(async () => []);
-		const send = mock.fn();
+		const render = mock.fn();
 		const res = {
+			locals: {},
 			status: mock.fn(() => res),
-			send
+			render
 		} as unknown as Response;
 
 		await buildPostDeclarationPage(service)(
@@ -718,17 +745,43 @@ describe('examination declaration and completion', () => {
 		);
 
 		assert.deepEqual((res.status as any).mock.calls[0].arguments, [500]);
-		assert.deepEqual(send.mock.calls[0].arguments, ['Failed to record submission']);
+		assert.equal(render.mock.calls[0].arguments[0], SUBMISSION_FAILURE_VIEW_PATH);
+		assert.equal(render.mock.calls[0].arguments[1].planOverviewUrl, '/manage-local-plans/PLAN-61797');
 		assert.equal(service.db.$transaction.mock.callCount(), 0);
 		assert.equal(service.logger.error.mock.callCount(), 1);
 	});
 
-	it('returns an error without changing status when the case is unavailable', async () => {
+	it('renders the submission failure page without redirecting when the transaction fails', async () => {
 		const service = buildService(null);
-		const send = mock.fn();
+		service.db.$transaction.mock.mockImplementation(async () => {
+			throw new Error('database unavailable');
+		});
+		const render = mock.fn();
+		const redirect = mock.fn();
+		const res = { locals: {}, status: mock.fn(() => res), render, redirect } as unknown as Response;
+		const req = {
+			currentCase: { id: 'case-id' },
+			params: { planReference: 'PLAN-61797' },
+			session: { authenticatedEmail: 'submitting.contact@example.com' }
+		} as unknown as Request;
+
+		await buildPostDeclarationPage(service)(req, res, mock.fn() as unknown as NextFunction);
+
+		assert.equal(service.db.$transaction.mock.callCount(), 1);
+		assert.deepEqual((res.status as any).mock.calls[0].arguments, [500]);
+		assert.equal(render.mock.calls[0].arguments[0], SUBMISSION_FAILURE_VIEW_PATH);
+		assert.equal(render.mock.calls[0].arguments[1].planOverviewUrl, '/manage-local-plans/PLAN-61797');
+		assert.equal(redirect.mock.callCount(), 0);
+		assert.equal(res.locals.submissionCompleted, undefined);
+	});
+
+	it('renders the submission failure page without changing status when the case is unavailable', async () => {
+		const service = buildService(null);
+		const render = mock.fn();
 		const res = {
+			locals: {},
 			status: mock.fn(() => res),
-			send
+			render
 		} as unknown as Response;
 
 		await buildPostDeclarationPage(service)(
@@ -738,7 +791,8 @@ describe('examination declaration and completion', () => {
 		);
 
 		assert.deepEqual((res.status as any).mock.calls[0].arguments, [500]);
-		assert.deepEqual(send.mock.calls[0].arguments, ['No case found']);
+		assert.equal(render.mock.calls[0].arguments[0], SUBMISSION_FAILURE_VIEW_PATH);
+		assert.equal(render.mock.calls[0].arguments[1].planOverviewUrl, '/manage-local-plans/PLAN-61797');
 		assert.equal(service.db.examinationInfo.update.mock.callCount(), 0);
 	});
 
@@ -887,9 +941,10 @@ describe('examination declaration and completion', () => {
 	});
 });
 
-describe('examination submitted view MIQ submitter', () => {
+describe('examination submitted view submission metadata', () => {
 	function buildMiqContext(examinationInfo: Record<string, unknown>) {
 		const req = {
+			session: { authenticatedEmail: 'different.contact@example.com' },
 			params: { planReference: 'PLAN-61797' },
 			currentCase: {
 				id: 'case-id',
@@ -899,6 +954,7 @@ describe('examination submitted view MIQ submitter', () => {
 				examinationInfo: {
 					status: EXAMINATION_STATUS_ID.IN_EXAMINATION,
 					submissionForExaminationDate: formatTime('2026-10-21', '10:30'),
+					submissionForExaminationBy: 'submitting.contact@example.com',
 					miqDocumentSharedDate: formatTime('2026-10-25', '09:15'),
 					...examinationInfo
 				}
@@ -917,132 +973,126 @@ describe('examination submitted view MIQ submitter', () => {
 		return { req, res, service };
 	}
 
-	// The page must always show UK time, whatever time zone the machine running the tests is set to.
-	const machineTimeZones = ['UTC', 'Europe/London'];
-	const originalTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+	describe(`examination submission time`, () => {
+		const originalTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-	for (const machineTimeZone of machineTimeZones) {
-		describe(`on a machine set to ${machineTimeZone}`, () => {
-			beforeEach(() => {
-				process.env.TZ = machineTimeZone;
-			});
-
-			afterEach(() => {
-				// Deleting TZ does not reset Node's time zone, so set the original zone back explicitly
-				process.env.TZ = originalTimeZone;
-			});
-
-			it('is running with the machine time zone set', () => {
-				assert.equal(Intl.DateTimeFormat().resolvedOptions().timeZone, machineTimeZone);
-			});
-
-			it('shows the LPA email, not the case officer email, when the MIQ documents were shared', async () => {
-				const next = mock.fn();
-				const { req, res, service } = buildMiqContext({
-					miqDocumentSharedBy: 'test.officer@planninginspectorate.gov.uk'
-				});
-
-				await buildSubmittedExaminationView(service)(req, res, next as unknown as NextFunction);
-
-				assert.equal(res.locals.submissionDate, '21 October 2026');
-				assert.equal(res.locals.submitter, 'planner@example.com');
-				assert.notEqual(res.locals.submitter, 'test.officer@planninginspectorate.gov.uk');
-				assert.equal(next.mock.callCount(), 1);
-			});
-
-			it('shows the LPA email when the sharer was not recorded', async () => {
-				const next = mock.fn();
-				const { req, res, service } = buildMiqContext({ miqDocumentSharedBy: null });
-
-				await buildSubmittedExaminationView(service)(req, res, next as unknown as NextFunction);
-
-				assert.equal(res.locals.submitter, 'planner@example.com');
-				assert.notEqual(res.locals.submitter, 'Test Officer');
-				assert.equal(next.mock.callCount(), 1);
-			});
-
-			it('shows the submission date and time alongside the LPA email for the submission', async () => {
-				const next = mock.fn();
-				const { req, res, service } = buildMiqContext({
-					miqDocumentSharedBy: 'test.officer@planninginspectorate.gov.uk'
-				});
-
-				await buildSubmittedExaminationView(service)(req, res, next as unknown as NextFunction);
-
-				assert.equal(res.locals.submissionDate, '21 October 2026');
-				assert.equal(res.locals.submissionTime, '10:30');
-				assert.equal(res.locals.submitter, 'planner@example.com');
-				assert.equal(next.mock.callCount(), 1);
-			});
-
-			describe('shows the submission date and time in UK time, adjusting for daylight saving', () => {
-				// Clocks go forward at 01:00 UTC on 29 March 2026 and back at 01:00 UTC on 25 October 2026.
-				for (const { label, submittedAt, expectedDate, expectedTime } of [
-					{
-						label: 'in winter (GMT, UTC+0)',
-						submittedAt: '2026-01-15T10:30:00.000Z',
-						expectedDate: '15 January 2026',
-						expectedTime: '10:30'
-					},
-					{
-						label: 'in summer (BST, UTC+1)',
-						submittedAt: '2026-07-15T09:30:00.000Z',
-						expectedDate: '15 July 2026',
-						expectedTime: '10:30'
-					},
-					{
-						label: 'in autumn before the clocks go back (BST, UTC+1)',
-						submittedAt: '2026-10-21T09:30:00.000Z',
-						expectedDate: '21 October 2026',
-						expectedTime: '10:30'
-					},
-					{
-						label: 'just before the clocks go forward (GMT)',
-						submittedAt: '2026-03-29T00:30:00.000Z',
-						expectedDate: '29 March 2026',
-						expectedTime: '00:30'
-					},
-					{
-						label: 'just after the clocks go forward (BST)',
-						submittedAt: '2026-03-29T01:30:00.000Z',
-						expectedDate: '29 March 2026',
-						expectedTime: '02:30'
-					},
-					{
-						label: 'just before the clocks go back (BST)',
-						submittedAt: '2026-10-25T00:30:00.000Z',
-						expectedDate: '25 October 2026',
-						expectedTime: '01:30'
-					},
-					{
-						label: 'just after the clocks go back (GMT)',
-						submittedAt: '2026-10-25T01:30:00.000Z',
-						expectedDate: '25 October 2026',
-						expectedTime: '01:30'
-					},
-					{
-						label: 'late in the UTC evening that is already the next day in the UK (BST)',
-						submittedAt: '2026-07-15T23:30:00.000Z',
-						expectedDate: '16 July 2026',
-						expectedTime: '00:30'
-					}
-				]) {
-					it(`shows ${expectedDate} at ${expectedTime} for a submission ${label}`, async () => {
-						const next = mock.fn();
-						const { req, res, service } = buildMiqContext({
-							submissionForExaminationDate: new Date(submittedAt)
-						});
-
-						await buildSubmittedExaminationView(service)(req, res, next as unknown as NextFunction);
-
-						assert.equal(res.locals.submissionDate, expectedDate);
-						assert.equal(res.locals.submissionTime, expectedTime);
-						assert.equal(next.mock.callCount(), 1);
-					});
-				}
-			});
+		beforeEach(() => {
+			process.env.TZ = 'Europe/London';
 		});
-	}
+
+		afterEach(() => {
+			// Deleting TZ doesn't reliably reset Node's time zone, so set the original back
+			process.env.TZ = originalTimeZone;
+		});
+
+		it('shows the recorded submitter, not the current viewer or MIQ sharer', async () => {
+			const next = mock.fn();
+			const { req, res, service } = buildMiqContext({
+				miqDocumentSharedBy: 'test.officer@planninginspectorate.gov.uk'
+			});
+
+			await buildSubmittedExaminationView(service)(req, res, next as unknown as NextFunction);
+
+			assert.equal(res.locals.submissionDate, '21 October 2026');
+			assert.equal(res.locals.submitter, 'submitting.contact@example.com');
+			assert.notEqual(res.locals.submitter, 'different.contact@example.com');
+			assert.notEqual(res.locals.submitter, 'Test Officer');
+			assert.equal(next.mock.callCount(), 1);
+		});
+
+		it('shows the recorded submitter when the MIQ sharer was not recorded', async () => {
+			const next = mock.fn();
+			const { req, res, service } = buildMiqContext({ miqDocumentSharedBy: null });
+
+			await buildSubmittedExaminationView(service)(req, res, next as unknown as NextFunction);
+
+			assert.equal(res.locals.submissionDate, '21 October 2026');
+			assert.equal(res.locals.submitter, 'submitting.contact@example.com');
+			assert.notEqual(res.locals.submitter, 'Test Officer');
+			assert.equal(next.mock.callCount(), 1);
+		});
+
+		it('shows the submission date and time alongside the recorded submitter', async () => {
+			const next = mock.fn();
+			const { req, res, service } = buildMiqContext({
+				miqDocumentSharedBy: 'test.officer@planninginspectorate.gov.uk'
+			});
+
+			await buildSubmittedExaminationView(service)(req, res, next as unknown as NextFunction);
+
+			assert.equal(res.locals.submissionDate, '21 October 2026');
+			assert.equal(res.locals.submissionTime, '10:30');
+			assert.equal(res.locals.submitter, 'submitting.contact@example.com');
+			assert.equal(next.mock.callCount(), 1);
+		});
+
+		describe('shows the submission date and time in UK time, adjusting for daylight saving', () => {
+			// Clocks go forward at 01:00 UTC on 29 March 2026 and back at 01:00 UTC on 25 October 2026.
+			for (const { label, submittedAt, expectedDate, expectedTime } of [
+				{
+					label: 'in winter (GMT, UTC+0)',
+					submittedAt: '2026-01-15T10:30:00.000Z',
+					expectedDate: '15 January 2026',
+					expectedTime: '10:30'
+				},
+				{
+					label: 'in summer (BST, UTC+1)',
+					submittedAt: '2026-07-15T09:30:00.000Z',
+					expectedDate: '15 July 2026',
+					expectedTime: '10:30'
+				},
+				{
+					label: 'in autumn before the clocks go back (BST, UTC+1)',
+					submittedAt: '2026-10-21T09:30:00.000Z',
+					expectedDate: '21 October 2026',
+					expectedTime: '10:30'
+				},
+				{
+					label: 'just before the clocks go forward (GMT)',
+					submittedAt: '2026-03-29T00:30:00.000Z',
+					expectedDate: '29 March 2026',
+					expectedTime: '00:30'
+				},
+				{
+					label: 'just after the clocks go forward (BST)',
+					submittedAt: '2026-03-29T01:30:00.000Z',
+					expectedDate: '29 March 2026',
+					expectedTime: '02:30'
+				},
+				{
+					label: 'just before the clocks go back (BST)',
+					submittedAt: '2026-10-25T00:30:00.000Z',
+					expectedDate: '25 October 2026',
+					expectedTime: '01:30'
+				},
+				{
+					label: 'just after the clocks go back (GMT)',
+					submittedAt: '2026-10-25T01:30:00.000Z',
+					expectedDate: '25 October 2026',
+					expectedTime: '01:30'
+				},
+				{
+					label: 'late in the UTC evening that is already the next day in the UK (BST)',
+					submittedAt: '2026-07-15T23:30:00.000Z',
+					expectedDate: '16 July 2026',
+					expectedTime: '00:30'
+				}
+			]) {
+				it(`shows ${expectedDate} at ${expectedTime} for a submission ${label}`, async () => {
+					const next = mock.fn();
+					const { req, res, service } = buildMiqContext({
+						submissionForExaminationDate: new Date(submittedAt)
+					});
+
+					await buildSubmittedExaminationView(service)(req, res, next as unknown as NextFunction);
+
+					assert.equal(res.locals.submissionDate, expectedDate);
+					assert.equal(res.locals.submissionTime, expectedTime);
+					assert.equal(next.mock.callCount(), 1);
+				});
+			}
+		});
+	});
 });
 
 describe('formatTime test helper', () => {

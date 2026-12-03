@@ -268,6 +268,7 @@ model ExaminationInfo {
   examinationWebsiteUrl                String?
   expectedSubmissionForExaminationDate DateTime?            @db.DateTime2
   submissionForExaminationDate         DateTime?            @db.DateTime2
+  submissionForExaminationBy           String?              @db.NVarChar(320)
   examiningInspector1                  String?
   examiningInspector2                  String?
   examiningInspector3                  String?
@@ -351,7 +352,7 @@ model Contact {
   email        String @db.NVarChar(320)
   phoneNumber  String @db.NVarChar(30)
   lpaCode      String
-  displayOrder Int
+  displayOrder Int    @default(1)
   cases        Case[]
   lpa          LPA    @relation(fields: [lpaCode], references: [lpaCode])
 }

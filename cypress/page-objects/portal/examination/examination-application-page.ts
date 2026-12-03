@@ -1,6 +1,7 @@
 import {
 	examinationApplicationDocuments,
-	examinationSeededSubmissionDocuments
+	examinationSeededSubmissionDocuments,
+	examinationSubmissionAppendix
 } from '../../../fixtures/portal/examination-uploads.ts';
 import { PortalPlanBasePage } from '../base/portal-plan-page.ts';
 import { examinationSubmissionWebsite } from '../../../fixtures/portal/examination-website.ts';
@@ -43,6 +44,14 @@ export class ExaminationPage extends PortalPlanBasePage {
 	verifyLoaded() {
 		super.verifyLoaded();
 		this.verifyHeading(examinationHeading);
+	}
+
+	verifySubmittedContent(planTitle: string) {
+		this.verifyLoaded();
+		this.verifyHeading('Examination submission');
+		this.verifyCaption(planTitle);
+		this.pageHeading.closest('.govuk-grid-row').next('hr').should('be.visible');
+		this.examinationDetailsTable.find('thead th').should('have.length', 2);
 	}
 
 	verifyExaminationReportDownloads(fileName: string, issuedDate: string) {
@@ -103,19 +112,26 @@ export class ExaminationPage extends PortalPlanBasePage {
 		cy.getByData('submission-copy')
 			.should('be.visible')
 			.invoke('text')
-			.should('match', /^Your submission was sent on .+ at \d{2}:\d{2} by .+$/)
+			.should('match', /^Examination submission: .+ at \d{2}:\d{2} by .+$/)
 			.and('include', todayDisplay)
 			.and('include', submitterEmail);
 	}
 
 	verifySubmittedDocuments() {
-		this.verifyDocumentRowContains(
-			this.examinationDetailsTable,
-			examinationSubmissionWebsite.row,
-			examinationSubmissionWebsite.value
-		);
+		this.verifyWebsiteLink(this.examinationDetailsTable, examinationSubmissionWebsite.value);
 		examinationSeededSubmissionDocuments.forEach(({ document, fileName }) => {
 			this.verifyDocumentRowContains(this.examinationDetailsTable, document, fileName);
+		});
+		const { document, fileName } = examinationSeededSubmissionDocuments[0];
+		this.verifyDocumentRowContains(
+			this.examinationDetailsTable,
+			document,
+			fileName,
+			examinationSubmissionAppendix.fileName
+		);
+		this.examinationDetailsTable.contains('tr', document).within(() => {
+			cy.get('td').first().should('have.text', document);
+			cy.get('td').eq(1).contains('a', fileName).should('have.attr', 'href').and('include', '/download-document/');
 		});
 	}
 

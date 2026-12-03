@@ -1,9 +1,19 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { describe, it, mock } from 'node:test';
 import type { Request } from 'express';
 import type { ManageService } from '#service';
 import { getQuestions, questions } from './questions.ts';
 import { validationResult } from 'express-validator';
+import {
+	buildSave,
+	JourneyResponse,
+	validate as validateMiddleware,
+	validationErrorHandler
+} from '@planning-inspectorate/dynamic-forms';
+import { createExaminationJourney } from './journey.ts';
+import { COMMON_CONSTS } from '../../classes/common-consts.ts';
+import { DUPLICATE_EXAMINATION_INSPECTOR_ERROR } from '../../classes/case-field-mappings.ts';
+import { configureNunjucks } from '../../nunjucks.ts';
 
 async function validate(key: string, body: Record<string, unknown>) {
 	const question = questions[key];
@@ -502,5 +512,104 @@ describe('Delete case reason question', () => {
 		const errors = await validateDeleteReason('Created in error');
 
 		assert.deepEqual(Object.keys(errors), []);
+	});
+});
+
+describe('Examining inspector questions', () => {
+	const inspectorKeys = ['examiningInspector1', 'examiningInspector2', 'examiningInspector3'] as const;
+
+	/** Runs a question's validators the way dynamic-forms does, stopping at the first validator that fails */
+	async function validateWithAnswers(key: string, body: Record<string, unknown>, answers: Record<string, unknown>) {
+		const question = questions[key];
+		const req = { body, res: { locals: { journeyResponse: { answers } } } };
+		for (const validator of question.validators) {
+			const chains = [validator.validate(question)].flat();
+			for (const chain of chains) await chain.run(req);
+			if (!validationResult(req).isEmpty()) break;
+		}
+		return validationResult(req).mapped();
+	}
+
+	for (const key of inspectorKeys) {
+		const otherKey = inspectorKeys.find((other) => other !== key)!;
+
+		it(`rejects an inspector already assigned in another slot for ${key}, against that field`, async () => {
+			const errors = await validateWithAnswers(key, { [key]: 'inspector-1' }, { [otherKey]: 'inspector-1' });
+
+			assert.deepEqual(Object.keys(errors), [key]);
+			assert.equal(errors[key].msg, DUPLICATE_EXAMINATION_INSPECTOR_ERROR);
+		});
+
+		it(`accepts an inspector who is not assigned elsewhere for ${key}`, async () => {
+			const errors = await validateWithAnswers(key, { [key]: 'inspector-2' }, { [otherKey]: 'inspector-1' });
+
+			assert.deepEqual(errors, {});
+		});
+
+		it(`accepts re-saving the inspector already held in ${key}`, async () => {
+			const errors = await validateWithAnswers(key, { [key]: 'inspector-1' }, { [key]: 'inspector-1' });
+
+			assert.deepEqual(errors, {});
+		});
+
+		it(`still asks for an inspector when ${key} is empty`, async () => {
+			const errors = await validateWithAnswers(key, { [key]: '' }, { [otherKey]: '' });
+
+			assert.equal(errors[key].msg, `Input Examining Inspector ${key.at(-1)}`);
+		});
+	}
+
+	it('shows the duplicate inspector error inline with the select and links to it from the error summary', async () => {
+		const answers = { examiningInspector1: 'inspector-1' };
+		const journeyRequest = {
+			baseUrl: '/case/LP-TEST-001',
+			params: { reference: 'LP-TEST-001' },
+			query: {},
+			session: {}
+		} as unknown as Request;
+		const journey = createExaminationJourney(
+			journeyRequest,
+			new JourneyResponse(COMMON_CONSTS.EXAMINATION_JOURNEY_ID, '', answers),
+			questions
+		);
+		const rendered: { view?: string; viewModel?: Record<string, any> } = {};
+		const res = {
+			locals: { journey, journeyResponse: journey.response },
+			render: (view: string, viewModel: Record<string, any>) => Object.assign(rendered, { view, viewModel }),
+			redirect: () => assert.fail('should not redirect when the inspector is a duplicate')
+		};
+		const req = {
+			params: { reference: 'LP-TEST-001', section: 'inspectors', question: questions.examiningInspector2.url },
+			body: { examiningInspector2: ' inspector-1 ' },
+			res
+		} as unknown as Request;
+		req.res = res as any;
+		const saveData = mock.fn(async () => {});
+		const next = () => {};
+
+		// The middleware the save route runs: validate -> validationErrorHandler -> buildSave
+		await validateMiddleware(req, res as any, next);
+		validationErrorHandler(req, res as any, next);
+		await buildSave(saveData)(req, res as any, next);
+
+		assert.equal(saveData.mock.callCount(), 0);
+		assert.equal(rendered.view, 'components/select/index');
+		assert.equal(rendered.viewModel?.errors.examiningInspector2.msg, DUPLICATE_EXAMINATION_INSPECTOR_ERROR);
+		assert.deepEqual(rendered.viewModel?.errorSummary, [
+			{ text: DUPLICATE_EXAMINATION_INSPECTOR_ERROR, href: '#examiningInspector2' }
+		]);
+
+		const html = configureNunjucks().render(`${rendered.view}.njk`, {
+			...rendered.viewModel,
+			config: { headerTitle: 'Manage', footerLinks: [] }
+		});
+		const inlineError = html.match(/<p id="examiningInspector2-error" class="govuk-error-message">([\s\S]*?)<\/p>/);
+		assert.ok(inlineError, 'expected an inline govuk error message for examiningInspector2');
+		assert.ok(inlineError[1].includes(DUPLICATE_EXAMINATION_INSPECTOR_ERROR));
+		const select = html.match(/<select\b[^>]*id="examiningInspector2"[^>]*>/)?.[0];
+		assert.ok(select, 'expected the examiningInspector2 select');
+		assert.match(select, /govuk-select--error/);
+		assert.match(select, /aria-describedby="examiningInspector2-error"/);
+		assert.match(html, /href="#examiningInspector2"/);
 	});
 });

@@ -134,8 +134,8 @@ export default defineConfig({
 					await runCommand('node packages/database/src/seed/seed-prod.ts');
 					return null;
 				},
-				seedCase: async (options?: { singleLpa?: boolean }) => {
-					await seedPortalCases({ caseOnly: true, singleLpa: options?.singleLpa });
+				seedCase: async (options?: { singleLpa?: boolean; contactEmail?: string }) => {
+					await seedPortalCases({ caseOnly: true, ...options });
 					return null;
 				},
 				seedAssignedToMeCase: async () => {

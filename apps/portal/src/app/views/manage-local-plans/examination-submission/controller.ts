@@ -1,7 +1,8 @@
 import type { PortalService } from '#service';
-import { formatDisplayDate } from '#util/date.ts';
+import { formatDisplayDate, formatDisplayTime } from '#util/date.ts';
 import { getExaminationStatusTagClass } from '#util/examination-status-tag.ts';
 import { getEffectiveExaminationStatus, type ExaminationPause } from '#util/examination-pause.ts';
+import { getExaminationStatusForDisplay } from '#util/examination-status.ts';
 import { type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import multer from 'multer';
 import {
@@ -38,6 +39,8 @@ import {
 	EXAMINATION_REQUIRED_FILE_UPLOAD_QUESTIONS,
 	REQUIRED_EXAMINATION_ITEM_TITLES
 } from './questions.ts';
+import { renderSubmissionFailurePage } from '../../static/error/submission-failure.ts';
+import { ODWServiceBusDataSender } from '@pins/local-plans-lib/odw/odw-service-bus.ts';
 
 type ExaminationInfoRecord = {
 	status: string;
@@ -45,9 +48,13 @@ type ExaminationInfoRecord = {
 	examinationWebsiteUrl: string | null;
 	expectedSubmissionForExaminationDate: Date | null;
 	submissionForExaminationDate: Date | null;
+	submissionForExaminationBy?: string | null;
 	soundUnsoundDate: Date | null;
 	miqDocumentSharedDate: Date | null;
 	miqDocumentSharedBy?: string | null;
+	examiningInspector1?: string | null;
+	examiningInspector2?: string | null;
+	examiningInspector3?: string | null;
 	statusLookup: { displayName: string } | null;
 	planPauseHistory?: ExaminationPause[];
 };
@@ -120,15 +127,6 @@ function getPlanDetailsUrl(req: Request) {
 
 function getExaminationSubmissionUrl(req: Request) {
 	return `${getPlanDetailsUrl(req)}/examination`;
-}
-
-function formatDisplayTime(date: Date) {
-	return date.toLocaleTimeString('en-GB', {
-		hour: '2-digit',
-		minute: '2-digit',
-		hour12: false,
-		timeZone: 'Europe/London'
-	});
 }
 
 function effectiveExaminationStatus(examinationInfo: ExaminationInfoRecord | null | undefined) {
@@ -244,6 +242,7 @@ export async function markExaminationInProgress(service: PortalService, caseId: 
 		where: { caseId },
 		data: { status: EXAMINATION_STATUS_ID.IN_PROGRESS }
 	});
+	new ODWServiceBusDataSender(service).sendUpdateMessageSafe({ caseId: caseId }, false, false);
 }
 
 export function buildSaveDataToCase(service: PortalService): SaveDataFn {
@@ -266,6 +265,7 @@ export function buildSaveDataToCase(service: PortalService): SaveDataFn {
 				status: EXAMINATION_STATUS_ID.IN_PROGRESS
 			}
 		});
+		new ODWServiceBusDataSender(service).sendUpdateMessageSafe({ caseId: params.referenceId }, false, false);
 	};
 }
 
@@ -290,11 +290,26 @@ export function setExaminationViewLocals(req: Request, res: Response) {
 		res.locals.targetDate = formatDisplayDate(examinationInfo.expectedSubmissionForExaminationDate);
 	}
 	if (examinationInfo && examinationStatus && examinationStatus !== EXAMINATION_STATUS_ID.CANNOT_START_YET) {
+		const displayStatus = getExaminationStatusForDisplay(examinationInfo.status, [
+			examinationInfo.examiningInspector1,
+			examinationInfo.examiningInspector2,
+			examinationInfo.examiningInspector3
+		]);
+
+		let label;
+		if (examinationStatus === EXAMINATION_STATUS_ID.PAUSED) {
+			label = 'Paused';
+		} else if (
+			examinationInfo.status === EXAMINATION_STATUS_ID.SUBMITTED &&
+			displayStatus === EXAMINATION_STATUS_ID.IN_EXAMINATION
+		) {
+			label = 'In examination';
+		} else {
+			label = examinationInfo.statusLookup?.displayName ?? examinationStatus;
+		}
+
 		res.locals.statusTag = {
-			label:
-				examinationStatus === EXAMINATION_STATUS_ID.PAUSED
-					? 'Paused'
-					: (examinationInfo.statusLookup?.displayName ?? examinationStatus),
+			label: label,
 			class: getExaminationStatusTagClass(examinationStatus) ?? 'govuk-tag govuk-tag--blue'
 		};
 	} else {
@@ -355,7 +370,7 @@ export function buildSubmittedExaminationView(service: PortalService): RequestHa
 		if (submissionDate) {
 			res.locals.submissionDate = formatDisplayDate(submissionDate);
 			res.locals.submissionTime = formatDisplayTime(submissionDate);
-			res.locals.submitter = request.currentCase?.email;
+			res.locals.submitter = examinationInfo.submissionForExaminationBy ?? request.currentCase?.email;
 		}
 		delete res.locals.saveAndComeBackUrl;
 
@@ -365,7 +380,7 @@ export function buildSubmittedExaminationView(service: PortalService): RequestHa
 			const miqDocuments = await loadMiqDocuments(service, request.currentCase.id, planReference);
 			if (miqDocuments.length > 0) {
 				res.locals.miqDocuments = miqDocuments;
-				res.locals.miqSharedDate = formatDisplayDate(examinationInfo.miqDocumentSharedDate as Date);
+				res.locals.miqSharedDate = formatDisplayDate(examinationInfo.miqDocumentSharedDate);
 			}
 		}
 
@@ -466,6 +481,7 @@ export function buildGetJourneyResponseFromCase(service: PortalService): Request
 					examinationWebsiteUrl: gateway3ExaminationWebsiteUrl
 				}
 			});
+			new ODWServiceBusDataSender(service).sendUpdateMessageSafe({ caseId: currentCase.id }, false, false);
 		}
 		const examinationWebsiteUrl =
 			savedExaminationWebsiteUrl ?? gateway3ExaminationWebsiteUrl ?? currentCase.examinationInfo?.examinationWebsite;
@@ -577,7 +593,7 @@ export function buildPostDeclarationPage(service: PortalService): RequestHandler
 		const caseId = request.currentCase?.id;
 		if (!caseId) {
 			service.logger.error(`No case loaded for examination declaration submission ${planReference ?? ''}`);
-			return res.status(500).send('No case found');
+			return renderSubmissionFailurePage(res, { planReference });
 		}
 
 		const submissionDate = new Date();
@@ -591,16 +607,19 @@ export function buildPostDeclarationPage(service: PortalService): RequestHandler
 					where: { caseId },
 					data: {
 						status: EXAMINATION_STATUS_ID.SUBMITTED,
-						submissionForExaminationDate: submissionDate
+						submissionForExaminationDate: submissionDate,
+						submissionForExaminationBy: request.session.authenticatedEmail
 					}
 				}),
 				DocumentUtil.commitTempDocuments(service, caseId, [...documentSetIds.values()])
 			]);
 		} catch (error) {
 			service.logger.error({ error }, `Failed to record examination submission for case ${planReference ?? ''}`);
-			return res.status(500).send('Failed to record submission');
+			return renderSubmissionFailurePage(res, { planReference });
 		}
+		new ODWServiceBusDataSender(service).sendUpdateMessageSafe({ caseId: caseId }, false, false);
 
+		res.locals.submissionCompleted = true;
 		return res.redirect(`${getExaminationSubmissionUrl(req)}/submission-complete`);
 	};
 }

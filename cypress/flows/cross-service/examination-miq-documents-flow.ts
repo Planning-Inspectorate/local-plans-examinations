@@ -1,12 +1,13 @@
 export const verifyExaminationMIQDocumentsInPortal = (
 	reference: string,
 	fileNames: string[] = [],
-	sharedDate: string
+	sharedDate: string,
+	submission: { date: string; email: string }
 ) => {
 	cy.origin(
 		Cypress.env('portalBaseUrl'),
-		{ args: { reference, fileNames, sharedDate } },
-		({ reference, fileNames, sharedDate }) => {
+		{ args: { reference, fileNames, sharedDate, submission } },
+		({ reference, fileNames, sharedDate, submission }) => {
 			cy.visit('/manage-local-plans/your-plans');
 			cy.contains('tbody tr', reference)
 				.should('be.visible')
@@ -33,6 +34,9 @@ export const verifyExaminationMIQDocumentsInPortal = (
 				.and('contain.text', `(issued on ${sharedDate})`);
 
 			cy.contains('.govuk-tag', 'In examination').should('be.visible');
+			cy.get('[data-cy="submission-copy"]')
+				.should('contain.text', submission.date)
+				.and('contain.text', `by ${submission.email}`);
 		}
 	);
 };

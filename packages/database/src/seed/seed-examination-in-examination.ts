@@ -11,7 +11,10 @@ try { loadEnvFile(path.resolve(__dirname, '../../.env')); } catch {/* ignore err
 
 const PLAN_REFERENCE = 'PLAN-001';
 
-export async function seedExaminationInExamination() {
+export async function seedExaminationInExamination({
+	submissionDate = new Date().toISOString(),
+	submitterEmail
+}: { submissionDate?: string; submitterEmail?: string } = {}) {
 	const dbClient = newDatabaseClient(loadConfig().db);
 
 	try {
@@ -27,7 +30,7 @@ export async function seedExaminationInExamination() {
 			throw new Error(`Case ${PLAN_REFERENCE} must exist before seeding examination submission`);
 		}
 
-		const submissionDate = new Date();
+		const submittedAt = new Date(submissionDate);
 		const EXAMINING_INSPECTOR_1_ANSWER = 'inspector-1';
 
 		await dbClient.examinationInfo.upsert({
@@ -35,19 +38,21 @@ export async function seedExaminationInExamination() {
 			create: {
 				caseId: currentCase.id,
 				status: EXAMINATION_STATUS_ID.IN_EXAMINATION,
-				submissionForExaminationDate: submissionDate,
+				submissionForExaminationDate: submittedAt,
+				submissionForExaminationBy: submitterEmail,
 				examiningInspector1: EXAMINING_INSPECTOR_1_ANSWER,
-				examiningInspectorAppointmentDate: submissionDate
+				examiningInspectorAppointmentDate: submittedAt
 			},
 			update: {
 				status: EXAMINATION_STATUS_ID.IN_EXAMINATION,
-				submissionForExaminationDate: submissionDate,
+				submissionForExaminationDate: submittedAt,
+				submissionForExaminationBy: submitterEmail,
 				examiningInspector1: EXAMINING_INSPECTOR_1_ANSWER,
-				examiningInspectorAppointmentDate: submissionDate
+				examiningInspectorAppointmentDate: submittedAt
 			}
 		});
 
-		return { reference: PLAN_REFERENCE, submissionDate };
+		return { reference: PLAN_REFERENCE, submissionDate: submittedAt };
 	} finally {
 		await dbClient.$disconnect();
 	}
