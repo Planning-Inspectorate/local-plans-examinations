@@ -2,7 +2,6 @@ import {
 	COMPONENT_TYPES,
 	createQuestions,
 	RequiredValidator,
-	SameAnswerValidator,
 	questionClasses,
 	DateValidator,
 	type BaseQuestionProps,
@@ -48,10 +47,6 @@ import {
 	COMMON_CONSTS
 } from '../../classes/common-consts.ts';
 import { formatDateToString, parseDate } from '../../../app/util/date.ts';
-import {
-	DUPLICATE_EXAMINATION_INSPECTOR_ERROR,
-	EXAMINING_INSPECTOR_FIELDS
-} from '../../classes/case-field-mappings.ts';
 import { FRONT_OFFICE_GW2_QUESTIONS } from '@pins/local-plans-lib/app/questions.ts';
 import { fileUploadCountFormat } from '@pins/local-plans-lib/forms/custom-components/file-uploader/question.ts';
 
@@ -406,11 +401,11 @@ for (let workshopId = 1; workshopId < NUM_GW2_WORKSHOP_QUESTIONS; workshopId++) 
 							},
 							{
 								fieldName: `workshopTime-${workshopId}_hour`,
-								validators: [new RequiredValidator('a valid time')]
+								validators: [new RequiredValidator('Enter a valid time')]
 							},
 							{
 								fieldName: `workshopTime-${workshopId}_minute`,
-								validators: [new RequiredValidator('a valid time')]
+								validators: [new RequiredValidator('Enter a valid time')]
 							}
 						]
 					})
@@ -452,9 +447,12 @@ const examinationPauseBaseQuestions: Record<string, ManageQuestionConfig> = {
 		url: 'examination-pause-start-date',
 		title: 'Examination pause date',
 		validators: [
-			// The label builds every other message (e.g. 'The pause start date month must be between 1 and 12')
-			new DateValidator('the pause start date', undefined, {
-				emptyErrorMessage: 'Please enter a valid date'
+			new DateValidator('', undefined, {
+				emptyErrorMessage: 'Please enter a valid date',
+				noDayErrorMessage: 'The pause start date must include a day',
+				noMonthErrorMessage: 'The pause start date must include a month',
+				noYearErrorMessage: 'The pause start date must include a year',
+				noMonthYearErrorMessage: 'The pause start date must include a month and year'
 			})
 		],
 		inputAttributes: { 'data-cy': 'examination-pause-start-date' }
@@ -487,9 +485,12 @@ const examinationPauseBaseQuestions: Record<string, ManageQuestionConfig> = {
 		url: 'examination-pause-end-date',
 		title: 'Examination restart date',
 		validators: [
-			// The label builds every other message (e.g. 'The restart date month must be between 1 and 12')
-			new DateValidator('the restart date', undefined, {
-				emptyErrorMessage: 'Please enter a valid date'
+			new DateValidator('', undefined, {
+				emptyErrorMessage: 'Please enter a valid date',
+				noDayErrorMessage: 'The restart date must include a day',
+				noMonthErrorMessage: 'The restart date must include a month',
+				noYearErrorMessage: 'The restart date must include a year',
+				noMonthYearErrorMessage: 'The restart date must include a month and year'
 			})
 		],
 		inputAttributes: { 'data-cy': 'examination-pause-end-date' }
@@ -754,18 +755,6 @@ for (let hearingId = 1; hearingId < NUM_GW2_WORKSHOP_QUESTIONS; hearingId++) {
 	}
 }
 
-/**
- * Stops an examining inspector being assigned to more than one slot. Runs as a field validator so the error is
- * attached to the inspector's select (shown inline and linked from the error summary), rather than being thrown
- * from the save controller, which can only populate the error summary.
- */
-function uniqueExaminingInspectorValidator(fieldName: (typeof EXAMINING_INSPECTOR_FIELDS)[number]) {
-	return new SameAnswerValidator(
-		EXAMINING_INSPECTOR_FIELDS.filter((otherField) => otherField !== fieldName),
-		DUPLICATE_EXAMINATION_INSPECTOR_ERROR
-	);
-}
-
 const caseQuestions: Record<string, ManageQuestionConfig> = {
 	//overview
 	planTitle: {
@@ -995,10 +984,7 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		fieldName: 'examiningInspector1',
 		url: 'examining-inspector-1',
 		title: 'Examining Inspector 1',
-		validators: [
-			new RequiredValidator('Input Examining Inspector 1'),
-			uniqueExaminingInspectorValidator('examiningInspector1')
-		]
+		validators: [new RequiredValidator('Input Examining Inspector 1')]
 	},
 	examiningInspector2: {
 		type: COMPONENT_TYPES.SELECT,
@@ -1013,10 +999,7 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		fieldName: 'examiningInspector2',
 		url: 'examining-inspector-2',
 		title: 'Examining Inspector 2',
-		validators: [
-			new RequiredValidator('Input Examining Inspector 2'),
-			uniqueExaminingInspectorValidator('examiningInspector2')
-		]
+		validators: [new RequiredValidator('Input Examining Inspector 2')]
 	},
 	examiningInspector3: {
 		type: COMPONENT_TYPES.SELECT,
@@ -1031,10 +1014,7 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		fieldName: 'examiningInspector3',
 		url: 'examining-inspector-3',
 		title: 'Examining Inspector 3',
-		validators: [
-			new RequiredValidator('Input Examining Inspector 3'),
-			uniqueExaminingInspectorValidator('examiningInspector3')
-		]
+		validators: [new RequiredValidator('Input Examining Inspector 3')]
 	},
 	qaInspector1: {
 		type: COMPONENT_TYPES.SELECT,
