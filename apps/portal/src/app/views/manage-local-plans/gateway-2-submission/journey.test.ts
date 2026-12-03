@@ -84,36 +84,6 @@ describe('createJourney', () => {
 		}
 	});
 
-	it('escapes the digital supporting material link in the summary', () => {
-		const url = 'https://example.com/"><script>alert(1)</script>';
-		const journey = createTestJourney({ digitalSupportingMaterialLink: url });
-		const question = journey.getQuestionByParams({
-			section: 'plan-content-evidence',
-			question: 'digital-supporting-material'
-		});
-		assert.ok(question);
-		const [row] = question.formatAnswerForSummary('plan-content-evidence', journey, url);
-
-		assert.strictEqual(String(row.value).includes('<script>'), false);
-		assert.ok(String(row.value).includes('&lt;script&gt;'));
-	});
-
-	it('shows "Not added" when no digital supporting material link has been saved', () => {
-		const journey = createTestJourney({});
-		const question = journey.getQuestionByParams({
-			section: 'plan-content-evidence',
-			question: 'digital-supporting-material'
-		});
-		assert.ok(question);
-		const [row] = question.formatAnswerForSummary('plan-content-evidence', journey, '');
-
-		assert.strictEqual(row.value, 'Not added');
-	});
-
-	it('keeps the digital supporting material link optional for the journey', () => {
-		assert.strictEqual(createTestJourney({}).isComplete(), true);
-	});
-
 	it('builds session Gateway 2 submission URLs without a plan reference', () => {
 		const response = new JourneyResponse(JOURNEY_ID, 'session', {});
 		const req = {

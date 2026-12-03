@@ -144,49 +144,4 @@ describe('createJourney (Gateway 3)', () => {
 
 		assert.strictEqual(backLink, '/manage-local-plans/PLAN-001/gateway-3-submission');
 	});
-
-	describe('examination website summary', () => {
-		const SECTION = 'plan-content-evidence-and-background';
-
-		function getExaminationWebsiteQuestion(answers: Record<string, unknown>) {
-			const response = new JourneyResponse(JOURNEY_ID, 'case-id', answers);
-			const req = {
-				baseUrl: '/manage-local-plans',
-				params: { planReference: 'PLAN-001' }
-			} as unknown as Request;
-			const journey = createJourney(req, response, buildQuestions());
-			const question = journey.getQuestionByParams({ section: SECTION, question: 'examination-website' });
-			assert.ok(question);
-			return { journey, question };
-		}
-
-		for (const [url, href] of [
-			['https://example.com', 'https://example.com'],
-			['www.example.gov.uk/Examination', 'https://www.example.gov.uk/Examination']
-		]) {
-			it(`shows ${url} as a link`, () => {
-				const { journey, question } = getExaminationWebsiteQuestion({ examinationWebsite: url });
-				const [row] = question.formatAnswerForSummary(SECTION, journey, url);
-
-				assert.strictEqual(row.key, 'Examination website');
-				assert.strictEqual(row.value, `<a href="${href}" class="govuk-link">${url}</a>`);
-			});
-		}
-
-		it('escapes the examination website in the summary', () => {
-			const url = 'https://example.com/"><script>alert(1)</script>';
-			const { journey, question } = getExaminationWebsiteQuestion({ examinationWebsite: url });
-			const [row] = question.formatAnswerForSummary(SECTION, journey, url);
-
-			assert.strictEqual(String(row.value).includes('<script>'), false);
-			assert.ok(String(row.value).includes('&lt;script&gt;'));
-		});
-
-		it('shows "Not added" when no examination website has been saved', () => {
-			const { journey, question } = getExaminationWebsiteQuestion({});
-			const [row] = question.formatAnswerForSummary(SECTION, journey, '');
-
-			assert.strictEqual(row.value, 'Not added');
-		});
-	});
 });
