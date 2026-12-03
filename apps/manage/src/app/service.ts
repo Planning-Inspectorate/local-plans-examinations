@@ -53,6 +53,10 @@ export class ManageService extends Service {
 		return this.#config.govNotify.localPlansTeamEmail;
 	}
 
+	get environment(): string {
+		return this.#config.environment;
+	}
+
 	get clarityId(): string | undefined {
 		return this.#config.clarityId;
 	}
