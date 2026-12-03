@@ -452,18 +452,14 @@ const examinationPauseBaseQuestions: Record<string, ManageQuestionConfig> = {
 		url: 'examination-pause-start-date',
 		title: 'Examination pause date',
 		validators: [
-			// Every message is set so none falls back to a default built from the label
+			// Messages not set here are built from the label (e.g. 'The pause start date month must be between 1 and 12')
 			new DateValidator('the pause start date', undefined, {
 				emptyErrorMessage: 'Please enter a valid date',
 				noDayErrorMessage: 'The pause start date must include a day',
 				noMonthErrorMessage: 'The pause start date must include a month',
 				noYearErrorMessage: 'The pause start date must include a year',
 				noDayMonthErrorMessage: 'The pause start date must include a day and month',
-				noDayYearErrorMessage: 'The pause start date must include a day and year',
-				noMonthYearErrorMessage: 'The pause start date must include a month and year',
-				invalidDateErrorMessage: 'The pause start date day must be a real day',
-				invalidMonthErrorMessage: 'The pause start date month must be between 1 and 12',
-				invalidYearErrorMessage: 'The pause start date year must include 4 numbers'
+				noDayYearErrorMessage: 'The pause start date must include a day and year'
 			})
 		],
 		inputAttributes: { 'data-cy': 'examination-pause-start-date' }
@@ -496,18 +492,14 @@ const examinationPauseBaseQuestions: Record<string, ManageQuestionConfig> = {
 		url: 'examination-pause-end-date',
 		title: 'Examination restart date',
 		validators: [
-			// Every message is set so none falls back to a default built from the label
+			// Messages not set here are built from the label (e.g. 'The restart date month must be between 1 and 12')
 			new DateValidator('the restart date', undefined, {
 				emptyErrorMessage: 'Please enter a valid date',
 				noDayErrorMessage: 'The restart date must include a day',
 				noMonthErrorMessage: 'The restart date must include a month',
 				noYearErrorMessage: 'The restart date must include a year',
 				noDayMonthErrorMessage: 'The restart date must include a day and month',
-				noDayYearErrorMessage: 'The restart date must include a day and year',
-				noMonthYearErrorMessage: 'The restart date must include a month and year',
-				invalidDateErrorMessage: 'The restart date day must be a real day',
-				invalidMonthErrorMessage: 'The restart date month must be between 1 and 12',
-				invalidYearErrorMessage: 'The restart date year must include 4 numbers'
+				noDayYearErrorMessage: 'The restart date must include a day and year'
 			})
 		],
 		inputAttributes: { 'data-cy': 'examination-pause-end-date' }

@@ -349,16 +349,29 @@ describe('Examination pause questions', () => {
 				});
 			}
 
-			// Every message names the same field, so none starts with a blank label
 			for (const [part, body, message] of [
 				['day', { day: '', month: '', year: '2026' }, `The ${label} must include a day and month`],
-				['day', { day: '', month: '11', year: '' }, `The ${label} must include a day and year`],
+				['day', { day: '', month: '11', year: '' }, `The ${label} must include a day and year`]
+			] as const) {
+				it(`reports "${message}" for ${key}`, async () => {
+					const errors = await validate(key, {
+						[`${field}_day`]: body.day,
+						[`${field}_month`]: body.month,
+						[`${field}_year`]: body.year
+					});
+
+					assert.equal(errors[`${field}_${part}`].msg, message);
+				});
+			}
+
+			// Not set on the validator: built from its label, so they still name the field instead of starting blank
+			for (const [part, body, message] of [
 				['month', { day: '7', month: '', year: '' }, `The ${label} must include a month and year`],
 				['day', { day: '31', month: '2', year: '2026' }, `The ${label} day must be a real day`],
 				['month', { day: '7', month: '13', year: '2026' }, `The ${label} month must be between 1 and 12`],
 				['year', { day: '7', month: '11', year: '26' }, `The ${label} year must include 4 numbers`]
 			] as const) {
-				it(`reports "${message}" for ${key}`, async () => {
+				it(`builds "${message}" from the label for ${key}`, async () => {
 					const errors = await validate(key, {
 						[`${field}_day`]: body.day,
 						[`${field}_month`]: body.month,
