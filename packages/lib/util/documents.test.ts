@@ -432,7 +432,7 @@ describe('getLatestDocumentBlobDetails', () => {
 		const service = createMockService({});
 		assert.rejects(async () => {
 			await DocumentUtil.getLatestDocumentBlobDetails(service as unknown as Service, { documentGuid: documentId });
-		}, /Could not find an active document version for 'document-1'/);
+		}, /Could not find an active document version for document with guid 'document-1'/);
 	});
 	it('rejects queries that have no latest version of the document', async () => {
 		const documentId = 'document-1';
