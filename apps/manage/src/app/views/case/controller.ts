@@ -317,7 +317,7 @@ export function updateCaseField(service: ManageService): SaveDataFn {
 	};
 }
 
-async function resolveCaseIdFromReference(db: PrismaClient, reference: string): Promise<string> {
+export async function resolveCaseIdFromReference(db: PrismaClient, reference: string): Promise<string> {
 	const caseRecord = await db.case.findUnique({
 		where: { reference },
 		select: { id: true }

@@ -24,6 +24,7 @@
           attributes: { "data-cy": "virus-scan-in-progress-banner" }
       }) }}
   {% endif %}
+  
   <div class="govuk-grid-row">
     <div class="govuk-grid-column-full">
       {% if alerts %}
@@ -56,6 +57,10 @@
         ],
         rows: dataRows
       }) }}
+
+      {% if dataRows == '' %}
+        <p class='govuk-body'>No documents have been added yet.</p>
+      {% endif %}
     </div>
   </div>
 {% endblock content %}

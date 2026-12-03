@@ -332,11 +332,12 @@ export function createGateway2Journey(req: Request, response: JourneyResponse, q
 	//Hide the report upload and management
 	questions.gateway2Report.taskList = false;
 	questions.gateway2ReportManage.taskList = false;
+	console.log(questions.reportIssuedDate, 'here324', response);
 
 	// View link override
 	questions.reportIssuedDate.actionLink = {
 		href: `${gateway2Url}/report/${questions.gateway2ReportManage.url}`,
-		text: 'View'
+		text: response.answers.reportIssuedDate ? 'View' : 'Add'
 	};
 
 	const gateway2DocumntUrl = req.baseUrl + '/gateway-2/gateway2Documents';
