@@ -272,7 +272,7 @@ describe('Examination pause questions', () => {
 			'planPauseDate-3_month': '',
 			'planPauseDate-3_year': ''
 		});
-		assert.equal(errors['planPauseDate-3_day'].msg, 'Please enter an input for the pause start date');
+		assert.equal(errors['planPauseDate-3_day'].msg, 'Please enter a valid date');
 	});
 
 	it('asks for a restart date when empty', async () => {
@@ -281,7 +281,7 @@ describe('Examination pause questions', () => {
 			'planPauseEndDate-1_month': '',
 			'planPauseEndDate-1_year': ''
 		});
-		assert.equal(errors['planPauseEndDate-1_day'].msg, 'Please enter an input for the restart date');
+		assert.equal(errors['planPauseEndDate-1_day'].msg, 'Please enter a valid date');
 	});
 
 	it('asks for pause details when empty', async () => {
@@ -316,7 +316,7 @@ describe('Examination pause questions', () => {
 
 	for (const [prefix, fieldPrefix, label] of [
 		['examinationPauseStartDate', 'planPauseDate', 'pause start date'],
-		['examinationPauseEndDate', 'planPauseEndDate', 'pause restart date']
+		['examinationPauseEndDate', 'planPauseEndDate', 'restart date']
 	] as const) {
 		for (const pauseId of [1, 3]) {
 			const key = `${prefix}-${pauseId}`;
@@ -336,6 +336,26 @@ describe('Examination pause questions', () => {
 
 					assert.deepEqual(Object.keys(errors), [`${field}_${missing}`]);
 					assert.equal(errors[`${field}_${missing}`].msg, `The ${label} must include a ${missing}`);
+				});
+			}
+
+			// Every message names the same field, so none starts with a blank label
+			for (const [part, body, message] of [
+				['day', { day: '', month: '', year: '2026' }, `The ${label} must include a day and month`],
+				['day', { day: '', month: '11', year: '' }, `The ${label} must include a day and year`],
+				['month', { day: '7', month: '', year: '' }, `The ${label} must include a month and year`],
+				['day', { day: '31', month: '2', year: '2026' }, `The ${label} day must be a real day`],
+				['month', { day: '7', month: '13', year: '2026' }, `The ${label} month must be between 1 and 12`],
+				['year', { day: '7', month: '11', year: '26' }, `The ${label} year must include 4 numbers`]
+			] as const) {
+				it(`reports "${message}" for ${key}`, async () => {
+					const errors = await validate(key, {
+						[`${field}_day`]: body.day,
+						[`${field}_month`]: body.month,
+						[`${field}_year`]: body.year
+					});
+
+					assert.equal(errors[`${field}_${part}`].msg, message);
 				});
 			}
 
@@ -421,6 +441,19 @@ describe('Valid date validation messages', () => {
 			});
 
 			assert.equal(errors[`${dateField}_month`].msg, 'A valid date month must be between 1 and 12');
+		});
+
+		it(`asks for a valid workshop time, worded like the hearing time, for ${key}`, async () => {
+			const errors = await validate(key, {
+				[`${dateField}_day`]: '7',
+				[`${dateField}_month`]: '11',
+				[`${dateField}_year`]: '2026',
+				[`workshopTime-${workshopId}_hour`]: '',
+				[`workshopTime-${workshopId}_minute`]: ''
+			});
+
+			assert.equal(errors[`workshopTime-${workshopId}_hour`].msg, 'Enter a valid time');
+			assert.equal(errors[`workshopTime-${workshopId}_minute`].msg, 'Enter a valid time');
 		});
 
 		it(`accepts a complete workshop date and time for ${key}`, async () => {

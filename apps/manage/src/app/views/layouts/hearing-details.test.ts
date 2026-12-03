@@ -33,6 +33,45 @@ describe('Hearing templates', () => {
 		assert.ok(!html.includes('Time is not valid'));
 	});
 
+	for (const [questionKey, dateField] of [
+		['examinationHearingDateAndTime-1', 'hearingDate-1'],
+		['gateway2WorkshopDateAndTime-1', 'workshopDate-1']
+	]) {
+		for (const [part, message] of [
+			['day', 'Enter a valid date'],
+			['month', 'A valid date month must be between 1 and 12']
+		]) {
+			it(`uses the date validation error in both the summary and inline message for ${questionKey} (${part})`, () => {
+				const html = configureNunjucks().render('views/layouts/custom-multi-field-input/index.njk', {
+					layoutTemplate: 'views/layouts/forms-question.njk',
+					config: { headerTitle: 'Manage', footerLinks: [] },
+					question: {
+						question: 'Date and time',
+						value: questions[questionKey].answerForViewModel({})
+					},
+					errors: { [`${dateField}_${part}`]: { msg: message } },
+					errorSummary: [{ text: message, href: `#${dateField}_${part}` }]
+				});
+				assert.equal(html.split(message).length - 1, 2);
+				assert.ok(!html.includes('Date is not valid'));
+			});
+		}
+	}
+
+	it('uses the workshop time error in both the summary and inline message', () => {
+		const html = configureNunjucks().render('views/layouts/custom-multi-field-input/index.njk', {
+			layoutTemplate: 'views/layouts/forms-question.njk',
+			config: { headerTitle: 'Manage', footerLinks: [] },
+			question: {
+				question: 'Workshop date and time',
+				value: questions['gateway2WorkshopDateAndTime-1'].answerForViewModel({})
+			},
+			errors: { 'workshopTime-1_hour': { msg: 'Enter a valid time' } },
+			errorSummary: [{ text: 'Enter a valid time', href: '#workshopTime-1_hour' }]
+		});
+		assert.equal((html.match(/Enter a valid time/g) ?? []).length, 2);
+	});
+
 	it('adds direct Change links to each answer for the correct hearing number', () => {
 		const html = configureNunjucks().renderString(
 			'{% from "views/layouts/hearing-details.njk" import hearingDetails %}{{ hearingDetails(answers, reference) }}',

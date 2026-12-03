@@ -401,11 +401,11 @@ for (let workshopId = 1; workshopId < NUM_GW2_WORKSHOP_QUESTIONS; workshopId++) 
 							},
 							{
 								fieldName: `workshopTime-${workshopId}_hour`,
-								validators: [new RequiredValidator(' a valid time')]
+								validators: [new RequiredValidator('a valid time')]
 							},
 							{
 								fieldName: `workshopTime-${workshopId}_minute`,
-								validators: [new RequiredValidator(' a valid time')]
+								validators: [new RequiredValidator('a valid time')]
 							}
 						]
 					})
@@ -447,12 +447,9 @@ const examinationPauseBaseQuestions: Record<string, ManageQuestionConfig> = {
 		url: 'examination-pause-start-date',
 		title: 'Examination pause date',
 		validators: [
-			new DateValidator('', undefined, {
-				emptyErrorMessage: 'Please enter a valid date',
-				noDayErrorMessage: 'The pause start date must include a day',
-				noMonthErrorMessage: 'The pause start date must include a month',
-				noYearErrorMessage: 'The pause start date must include a year',
-				noMonthYearErrorMessage: 'The pause start date must include a month and year'
+			// The label builds every other message (e.g. 'The pause start date month must be between 1 and 12')
+			new DateValidator('the pause start date', undefined, {
+				emptyErrorMessage: 'Please enter a valid date'
 			})
 		],
 		inputAttributes: { 'data-cy': 'examination-pause-start-date' }
@@ -485,12 +482,9 @@ const examinationPauseBaseQuestions: Record<string, ManageQuestionConfig> = {
 		url: 'examination-pause-end-date',
 		title: 'Examination restart date',
 		validators: [
-			new DateValidator('', undefined, {
-				emptyErrorMessage: 'Please enter a valid date',
-				noDayErrorMessage: 'The restart date must include a day',
-				noMonthErrorMessage: 'The restart date must include a month',
-				noYearErrorMessage: 'The restart date must include a year',
-				noMonthYearErrorMessage: 'The restart date must include a month and year'
+			// The label builds every other message (e.g. 'The restart date month must be between 1 and 12')
+			new DateValidator('the restart date', undefined, {
+				emptyErrorMessage: 'Please enter a valid date'
 			})
 		],
 		inputAttributes: { 'data-cy': 'examination-pause-end-date' }

@@ -104,10 +104,6 @@
                                 or errors[inputField.fieldName + '_month']
                                 or errors[inputField.fieldName + '_year']
                             %}
-                            {% if dateError %}
-                                {% set label = inputField.label | replace(' (optional)', '') %}
-                                {% set errorText = label ~ ' is not valid' %}
-                            {% endif %}
                             {{ govukDateInput({
                                 id: inputField.fieldName,
                                 hint: {
@@ -120,7 +116,7 @@
                                     }
                                 },
                                 errorMessage: dateError and {
-                                    text: "Date is not valid"
+                                    text: dateError.msg
                                 },
                                 items: inputField.items
                             }) }}
