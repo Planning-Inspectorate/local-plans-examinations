@@ -10,8 +10,6 @@ import {
 	examinationDocuments,
 	examinationReport as report,
 	examinationWebsite,
-	examiningInspector1,
-	examiningInspectors,
 	examinationFactCheckDates,
 	examinationImportantDates,
 	examinationLetterDates,
@@ -27,10 +25,10 @@ import {
 	actualSubmissionDatePage,
 	examinationDocumentsPage,
 	examinationPage,
+	examiningInspectorExamPage,
 	examinationProgrammeOfficerPage,
 	examinationReportManagePage as managePage,
 	examinationWebsitePage,
-	examiningInspector1Page,
 	factCheckDateReceivedFromInspectorPage,
 	letterSentToMHCLGDatePage
 } from '../../../../page-objects/manage/examination/index.ts';
@@ -62,14 +60,21 @@ describe('Examination page content', () => {
 	});
 
 	it('displays the Inspectors content for a case', { tags: ['smoke', 'regression'] }, () => {
-		examinationPage.verifySectionContent('Inspectors', 'inspectors', examiningInspectors);
+		// LP-1018: appointed inspectors are listed with remove links below the section
+		// heading, followed by a single Add inspector link
+		examinationPage.verifySectionHeading('Inspectors');
+		examinationPage.verifySummaryRowContains('Inspector 1', 'Inspector 1');
+		examinationPage.verifySummaryRowContains('Inspector 1 appointed', '1 September 2026');
+		examinationPage.verifyAddInspectorLink(
+			`/case/${seededManageCase.reference}/examination/inspector/inspector/who-is-the-examining-inspector`
+		);
 	});
 
-	it('loads an Examining Inspector page with the saved answer', { tags: ['regression'] }, () => {
-		examinationPage.openActionLinkFor(examiningInspector1.row);
+	it('shows the plan reference caption on the Who is the examining inspector? page', { tags: ['regression'] }, () => {
+		examinationPage.addInspector();
 
-		examiningInspector1Page.verifyLoaded();
-		examiningInspector1Page.verifyLookupAnswer(examiningInspector1.display);
+		examiningInspectorExamPage.verifyLoaded();
+		cy.contains('.govuk-caption-xl', seededManageCase.reference).should('be.visible');
 	});
 
 	it('displays the Programme officer row below Submission received', { tags: ['smoke', 'regression'] }, () => {

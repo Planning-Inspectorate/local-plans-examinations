@@ -130,6 +130,42 @@
 
                   {% if caseNote %}<h2 class="govuk-heading-s govuk-!-margin-bottom-2">Case Notes</h2>{{ caseNote | safe }}{% endif %}
 
+                  {# LP-1018: the Inspectors section shows the appointed examining
+                     inspectors and the 'Add inspector' link #}
+                  {% if inspectorLink and section.heading == 'Inspectors' %}
+                    <section data-cy="examining-inspectors-section">
+                      {% if inspectingInspectors and inspectingInspectors.length %}
+                        {% set inspectorRows = [] %}
+                        {% for inspector in inspectingInspectors %}
+                          {% set _ = inspectorRows.push({
+                            key: { text: 'Inspector ' + inspector.number },
+                            value: { text: inspector.name },
+                            actions: {
+                              items: [{
+                                href: inspector.removeLink,
+                                text: 'Remove',
+                                visuallyHiddenText: 'inspector ' + inspector.number,
+                                attributes: { 'data-cy': 'remove-inspector-' + inspector.number }
+                              }]
+                            }
+                          }) %}
+                          {% set _ = inspectorRows.push({
+                            key: { text: 'Inspector ' + inspector.number + ' appointed' },
+                            value: { text: inspector.appointedDate }
+                          }) %}
+                        {% endfor %}
+                        {{ govukSummaryList({
+                              rows: inspectorRows,
+                              attributes: { 'data-cy': 'examining-inspectors-list' }
+                          })
+                        }}
+                      {% endif %}
+                      <p class="govuk-body">
+                        <a href="{{ inspectorLink }}" class="govuk-link" data-cy="add-inspector">Add inspector</a>
+                      </p>
+                    </section>
+                  {% endif %}
+
                   {% if section.heading == 'Workshop'%}
                     {% if section.list.rows.length %}
                       {{ govukSummaryList({

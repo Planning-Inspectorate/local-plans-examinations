@@ -1,6 +1,5 @@
 import type { ManageService } from '#service';
 import type { AuthSession } from '#util/cached-entra-client.ts';
-import { EXAMINING_INSPECTOR_FIELDS } from '../app/classes/case-field-mappings.ts';
 import type { Request } from 'express';
 import type { PrismaClient } from '@pins/local-plans-database/src/client/client.ts';
 import {
@@ -145,7 +144,14 @@ export async function getExaminingInspectorContacts(
 	const entraClient = service.getEntraClient(req.session);
 	if (!entraClient || !examinationInfo) return [];
 
-	const inspectorIds = EXAMINING_INSPECTOR_FIELDS.map((field) => examinationInfo[field]).filter(
+	// LP-1018: the first inspector is on the ExaminationInfo row, inspectors appointed
+	// after that are in the ExaminingInspector table
+	const additionalInspectors =
+		(examinationInfo.additionalExaminingInspectors as { examiningInspector: string }[] | null | undefined) ?? [];
+	const inspectorIds = [
+		examinationInfo.examiningInspector1,
+		...additionalInspectors.map((inspector) => inspector.examiningInspector)
+	].filter(
 		(id): id is string =>
 			typeof id === 'string' && id.length > 0 && (!onlyInspectorIds || onlyInspectorIds.includes(id))
 	);
