@@ -87,7 +87,11 @@ describe('Gateway 2 workshop documents', () => {
 		return question;
 	};
 
-	async function loadGateway2Tab(withWorkshopDocuments: boolean) {
+	// actualDate is set when the LPA submits Gateway 2 in the front office
+	async function loadGateway2Tab(
+		withWorkshopDocuments: boolean,
+		actualDate: Date | null = new Date('2026-03-01T10:00:00.000Z')
+	) {
 		const loadFiles = mock.method(DocumentUtil, 'loadUploadedDocuments', async (_service, caseId, documentSetId) => {
 			if (caseId !== 'PLAN-123456') return [];
 			if (documentSetId === 'covering-letter') return [coverLetter];
@@ -96,6 +100,7 @@ describe('Gateway 2 workshop documents', () => {
 		});
 		try {
 			const context = buildContext('gateway-2', 'PLAN-123456', {});
+			context.service.db.gateway2Info.findUnique = (async () => ({ workshops: [], actualDate })) as any;
 			await new Gateway2TabHandler().handle(context);
 			return context;
 		} finally {
@@ -128,18 +133,26 @@ describe('Gateway 2 workshop documents', () => {
 		);
 	});
 
-	it('leaves the Submission documents count unchanged when workshop documents are uploaded', async () => {
-		const question = submissionDocumentsQuestion();
-		const countFor = (context: PageLoadContext) => {
-			const answer = context.res.locals.journeyResponse.answers.gateway2Documents;
-			return question.formatAnswerForSummary('gateway-2', {}, answer)[0].value;
-		};
+	const submissionDocumentsCount = (context: PageLoadContext) => {
+		const { journeyResponse } = context.res.locals;
+		return submissionDocumentsQuestion().formatAnswerForSummary(
+			'gateway-2',
+			{ response: journeyResponse },
+			journeyResponse.answers.gateway2Documents
+		)[0].value;
+	};
 
-		const withoutWorkshop = countFor(await loadGateway2Tab(false));
-		const withWorkshop = countFor(await loadGateway2Tab(true));
+	it('leaves the Submission documents count unchanged when workshop documents are uploaded', async () => {
+		const withoutWorkshop = submissionDocumentsCount(await loadGateway2Tab(false));
+		const withWorkshop = submissionDocumentsCount(await loadGateway2Tab(true));
 
 		assert.equal(withoutWorkshop, '1 document(s)');
 		assert.equal(withWorkshop, withoutWorkshop);
+	});
+
+	it('does not count the Submission documents until Gateway 2 has been submitted', async () => {
+		assert.equal(submissionDocumentsCount(await loadGateway2Tab(false, null)), '0 document(s)');
+		assert.equal(submissionDocumentsCount(await loadGateway2Tab(false)), '1 document(s)');
 	});
 });
 

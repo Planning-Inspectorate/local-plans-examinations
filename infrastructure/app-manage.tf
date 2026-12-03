@@ -52,6 +52,7 @@ module "app_manage" {
     AUTH_CLIENT_SECRET            = local.key_vault_refs["localplans-client-secret"]
     AUTH_GROUP_APPLICATION_ACCESS = var.apps_config.auth.group_application_access
     AUTH_TENANT_ID                = data.azurerm_client_config.current.tenant_id
+    AUTH_RATE_LIMIT_MAX           = var.environment == "test" ? "10000" : ""
     ENTRA_GROUP_ID_CASE_OFFICERS  = var.apps_config.entra.group_ids.case_officers
     ENTRA_GROUP_ID_INSPECTORS     = var.apps_config.entra.group_ids.inspectors
 
@@ -79,6 +80,10 @@ module "app_manage" {
     GOV_NOTIFY_GW3_ASSESSOR_UPDATED_LPA_TEMPLATE_ID      = var.gov_notify.templates.gw3_assessor_updated_lpa
     GOV_NOTIFY_GW3_PASS_TEMPLATE_ID                      = var.gov_notify.templates.gw3_passed
     GOV_NOTIFY_GW3_RESUBMISSION_REQUIRED_TEMPLATE_ID     = var.gov_notify.templates.gw3_resubmission_required
+    GOV_NOTIFY_APPOINTED_INSPECTOR_TEMPLATE_ID           = var.gov_notify.templates.appointedInspectorNotifyId
+    GOV_NOTIFY_APPOINTED_INSPECTOR_LPA_TEMPLATE_ID       = var.gov_notify.templates.appointedInspectorLpaNotifyId
+    GOV_NOTIFY_EXAMINATION_OUTCOME_SOUND_TEMPLATE_ID     = var.gov_notify.templates.examinationOutcomeSoundId
+    GOV_NOTIFY_EXAMINATION_OUTCOME_UNSOUND_TEMPLATE_ID   = var.gov_notify.templates.examinationOutcomeUnsoundId
     LOCAL_PLANS_TEAM_EMAIL                               = "enquiries@planninginspectorate.gov.uk"
 
     # document storage
@@ -95,6 +100,9 @@ module "app_manage" {
     MANAGED_REDIS_URL       = local.managed_redis_url
     REDIS_CONNECTION_STRING = local.key_vault_refs["redis-connection-string"]
     SESSION_SECRET          = local.key_vault_refs["session-secret-manage"]
+
+    # ODW
+    ODW_SERVICE_BUS_NAME = var.odw_config == null ? null : var.odw_config.service_bus_name
 
   }
 
@@ -131,6 +139,7 @@ resource "azurerm_role_assignment" "app_manage_staging_documents_contributor" {
   role_definition_name = "Storage Blob Data Contributor"
   principal_id         = module.app_manage.staging_principal_id
 }
+
 
 # sessions
 resource "random_password" "manage_session_secret" {

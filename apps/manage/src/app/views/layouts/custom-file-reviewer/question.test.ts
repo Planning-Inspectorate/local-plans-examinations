@@ -16,8 +16,12 @@ const buildQuestion = () => {
 	return question;
 };
 
-const buildJourney = (answer: unknown) => ({
-	response: { answers: { reviewFiles: answer } },
+// actualDate is when the Gateway 2 submission was received; the front office sets it when the LPA submits
+const buildJourney = (
+	answer: unknown,
+	{ actualDate = new Date('2026-03-01T10:00:00.000Z') }: { actualDate?: Date | null } = {}
+) => ({
+	response: { answers: { reviewFiles: answer, actualDate } },
 	journeyTemplate: 'test-template',
 	taskListUrl: '/task-list',
 	journeyTitle: 'Journey',
@@ -128,6 +132,49 @@ describe('CustomFileReviewerQuestion', () => {
 		const summary = question.formatAnswerForSummary('case', buildJourney([]), []);
 
 		assert.deepEqual(summary, [{ key: 'Review files', value: '0 document(s)', action: undefined }]);
+	});
+
+	describe('only counts documents once the LPA has submitted Gateway 2 in the front office', () => {
+		const answer = [
+			{
+				category: 'procedural',
+				documents: [
+					{ title: 'Gateway 2 cover letter', files: [{ fileName: 'cover.pdf', id: 'cover' }] },
+					{ title: 'Local plan timetable', files: [{ fileName: 'timetable.pdf', id: 'timetable' }] }
+				]
+			}
+		];
+
+		for (const actualDate of [null, undefined]) {
+			it(`does not count documents or offer Review before the submission is received (actualDate ${String(actualDate)})`, () => {
+				const question = buildQuestion();
+				const journey = { response: { answers: { reviewFiles: answer, actualDate } } };
+
+				const summary = question.formatAnswerForSummary('case', journey, answer);
+
+				assert.deepEqual(summary, [{ key: 'Review files', value: '0 document(s)', action: undefined }]);
+			});
+		}
+
+		it('counts the documents once the submission is received', () => {
+			const question = buildQuestion();
+
+			const summary = question.formatAnswerForSummary('case', buildJourney(answer), answer);
+
+			assert.equal(summary[0].value, '2 document(s)');
+			assert.equal(summary[0].action?.text, 'Review');
+		});
+
+		it('only shows the count once the LPA has submitted', () => {
+			const question = buildQuestion();
+			const countFor = (actualDate: Date | null) =>
+				question.formatAnswerForSummary('case', buildJourney(answer, { actualDate }), answer)[0].value;
+
+			// Documents uploaded in the front office: no count in Manage
+			assert.equal(countFor(null), '0 document(s)');
+			// Submission received from the front office: Manage shows the count
+			assert.equal(countFor(new Date('2026-03-01')), '2 document(s)');
+		});
 	});
 
 	it('should default to an empty document group list when the answer is not an array', () => {

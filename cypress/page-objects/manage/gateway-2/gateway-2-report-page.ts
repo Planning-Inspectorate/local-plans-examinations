@@ -30,13 +30,17 @@ class Gateway2ReportCheckPage extends BasePage {
 		this.issueReportButton.should('be.visible');
 		this.previewDropDown.should('be.visible');
 		this.verifyChangeLinks();
+		cy.get('.govuk-summary-list__key').should((keys) => {
+			expect(keys.eq(0).text().trim()).to.equal('Gateway 2 report');
+			expect(keys.eq(1).text().trim()).to.equal('Date uploaded');
+		});
 
 		if (fileName) {
-			this.verifySummaryRowContains('Document 1', fileName);
+			this.verifySummaryRowContains('Gateway 2 report', fileName);
 		}
 	}
 	verifyChangeLinks() {
-		this.verifySummaryRowActionHref('Document 1', gateway2ReportPath(gateway2Report.path));
+		this.verifySummaryRowActionHref('Gateway 2 report', gateway2ReportPath(gateway2Report.path));
 	}
 
 	issueReport() {

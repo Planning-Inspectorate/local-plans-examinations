@@ -135,6 +135,10 @@ variable "gov_notify" {
       gw3_assessor_updated_lpa      = string
       gw3_passed                    = string
       gw3_resubmission_required     = string
+      appointedInspectorNotifyId    = string
+      appointedInspectorLpaNotifyId = string
+      examinationOutcomeSoundId     = string
+      examinationOutcomeUnsoundId   = string
     })
   })
 }
@@ -219,4 +223,16 @@ variable "web_domains" {
     manage = string
     portal = string
   })
+}
+
+variable "odw_config" {
+  description = "Config for ODW resources - Service Bus integration"
+  type = object({
+    network_resource_group_name = string
+    network_name                = string
+    subscription_id             = string
+    resource_group_name         = string
+    service_bus_name            = string
+  })
+  default = null
 }

@@ -14,6 +14,7 @@ import {
 	issueGateway3Document,
 	issueGateway2WorkshopDocuments,
 	issueExaminationReport,
+	confirmExaminationInspectorAppointment,
 	issueMiqs,
 	fileUploaderCaseSessionKeyForField,
 	redirectToFileUploaderQuestion,
@@ -46,6 +47,7 @@ import {
 } from '@pins/local-plans-database/src/seed/static-data/ids/document-set.ts';
 import CustomDocumentsQuestion from '../layouts/custom-documents-viewer/question.ts';
 import { CUSTOM_COMPONENTS, CUSTOM_COMPONENT_CLASSES } from '../layouts/index.ts';
+import { resetGovNotifyConfig } from '../../config.ts';
 
 const REFERENCE = 'PLAN-123456';
 const JOURNEY_ID = 'edit-case-overview';
@@ -109,7 +111,15 @@ function createService(): any {
 		contact: {
 			update: mock.fn(async () => ({})),
 			delete: mock.fn(async () => ({})),
-			upsert: mock.fn(async () => ({}))
+			upsert: mock.fn(async () => ({})),
+			findUnique: mock.fn(async () => null),
+			count: mock.fn(async () => null)
+		},
+		lPA: {
+			findUnique: mock.fn(async () => null)
+		},
+		lPA: {
+			findUnique: mock.fn(async () => null)
 		},
 		lPA: {
 			findUnique: mock.fn(async () => null)
@@ -294,7 +304,7 @@ describe('updateCaseField', () => {
 			}
 		});
 
-		assert.equal(service.db.case.update.mock.callCount(), 0);
+		assert.equal(service.db.case.update.mock.callCount(), 1);
 	});
 
 	it('disconnects an LPA and records its removal in case history', async () => {
@@ -356,6 +366,7 @@ describe('updateCaseField', () => {
 				id: 'contact-1'
 			},
 			data: {
+				displayOrder: undefined,
 				firstName: 'Jane',
 				lastName: 'Smith',
 				email: 'jane@example.com',
@@ -488,7 +499,9 @@ describe('updateCaseField', () => {
 			},
 			create: {
 				firstName: 'Jane',
+				id: 'contact-1',
 				lastName: 'Smith',
+				displayOrder: 1,
 				email: 'jane@example.com',
 				phoneNumber: '01234567890',
 				lpa: {
@@ -511,6 +524,7 @@ describe('updateCaseField', () => {
 			update: {
 				firstName: 'Jane',
 				lastName: 'Smith',
+				displayOrder: 1,
 				email: 'jane@example.com',
 				phoneNumber: '01234567890',
 				lpa: {
@@ -1072,7 +1086,8 @@ describe('buildGetJourneyMiddleware', () => {
 			},
 			select: {
 				id: true,
-				planTitle: true
+				planTitle: true,
+				deletedDate: true
 			}
 		});
 
@@ -1085,6 +1100,23 @@ describe('buildGetJourneyMiddleware', () => {
 		assert.equal(ctx.next.mock.callCount(), 0);
 	});
 
+	it('renders a 404 when the case has been deleted', async () => {
+		const ctx = createMiddlewareContext();
+
+		ctx.service.db.case.findUnique.mock.mockImplementation(async () => {
+			return {
+				deletedDate: new Date(2026, 0, 1)
+			};
+		});
+		await ctx.handler(ctx.req, ctx.res, ctx.next);
+		assert.equal(ctx.res.status.mock.callCount(), 1);
+		assert.equal(ctx.res.status.mock.calls[0].arguments[0], 404);
+
+		assert.equal(ctx.res.render.mock.callCount(), 1);
+		assert.equal(ctx.res.render.mock.calls[0].arguments[0], 'views/errors/404.njk');
+
+		assert.equal(ctx.next.mock.callCount(), 0);
+	});
 	it('loads overview journey data and maps list answers', async () => {
 		const ctx = createMiddlewareContext({
 			url: '/overview'
@@ -1148,7 +1180,7 @@ describe('buildGetJourneyMiddleware', () => {
 
 		assert.deepEqual(ctx.service.db.case.findUnique.mock.calls[0].arguments[0], {
 			where: { reference: 'PLAN-123456' },
-			select: { id: true, planTitle: true }
+			select: { id: true, planTitle: true, deletedDate: true }
 		});
 
 		assert.deepEqual(ctx.service.db.case.findUnique.mock.calls[1].arguments[0], {
@@ -2339,6 +2371,82 @@ describe('issueExaminationReport', () => {
 	});
 });
 
+describe('confirmExaminationInspectorAppointment', () => {
+	const templateIds = {
+		appointedInspector: 'appointed-inspector-template',
+		appointedInspectorLpa: 'appointed-inspector-lpa-template'
+	};
+
+	it('sends the LPA and newly appointed inspector notifications only on confirmation', async () => {
+		process.env.GOV_NOTIFY_DISABLED = 'false';
+		process.env.PORTAL_URL = 'https://portal.example.com';
+		process.env.GOV_NOTIFY_API_KEY = 'test-key';
+		process.env.GOV_NOTIFY_WEBHOOK_TOKEN = 'test-token';
+		process.env.GOV_NOTIFY_APPOINTED_INSPECTOR_TEMPLATE_ID = templateIds.appointedInspector;
+		process.env.GOV_NOTIFY_APPOINTED_INSPECTOR_LPA_TEMPLATE_ID = templateIds.appointedInspectorLpa;
+		resetGovNotifyConfig();
+
+		try {
+			const service = createService();
+			const sendEmail = mock.fn(async () => ({}));
+			const examinationInfo = {
+				examiningInspector1: 'inspector-1',
+				examiningInspector2: 'inspector-2',
+				examiningInspector3: null
+			};
+			service.notifyClient = { sendEmail };
+			service.localPlansTeamEmail = 'team@example.com';
+			service.db.case.findUnique.mock.mockImplementation(async () => ({
+				id: CASE_ID,
+				examinationInfo,
+				lpas: [{ lpaName: 'Test Council' }],
+				planType: 'local-plan',
+				contacts: [{ email: 'lpa@example.com' }]
+			}));
+			service.db.examinationInfo.findUnique.mock.mockImplementation(async () => examinationInfo);
+			const entraClient = {
+				getUserName: mock.fn(async (id: string) => ({
+					givenName: id === 'inspector-1' ? 'Jane' : 'Alex',
+					surname: id === 'inspector-1' ? 'Smith' : 'Jones'
+				})),
+				getUserEmailFromId: mock.fn(async (id: string) => `${id}@example.com`)
+			};
+			service.getEntraClient.mock.mockImplementation(() => entraClient);
+			const req = {
+				params: { reference: REFERENCE },
+				session: {
+					pendingExaminationInspectorNotification: { inspectorIds: ['inspector-2', 'removed-inspector'] }
+				}
+			} as unknown as Request;
+			const redirect = mock.fn();
+			const res = { redirect } as unknown as Response;
+
+			await confirmExaminationInspectorAppointment(service, 'examination')(req, res, mock.fn());
+
+			assert.deepEqual(
+				sendEmail.mock.calls.map(({ arguments: args }) => args.slice(0, 2)),
+				[
+					[templateIds.appointedInspectorLpa, 'lpa@example.com'],
+					[templateIds.appointedInspector, 'inspector-2@example.com']
+				]
+			);
+			assert.equal((req.session as any).pendingExaminationInspectorNotification, undefined);
+			assert.equal(redirect.mock.calls[0].arguments[0], `/case/${REFERENCE}/examination`);
+
+			await confirmExaminationInspectorAppointment(service, 'examination')(req, res, mock.fn());
+			assert.equal(sendEmail.mock.callCount(), 2);
+		} finally {
+			process.env.GOV_NOTIFY_DISABLED = 'true';
+			delete process.env.PORTAL_URL;
+			delete process.env.GOV_NOTIFY_API_KEY;
+			delete process.env.GOV_NOTIFY_WEBHOOK_TOKEN;
+			delete process.env.GOV_NOTIFY_APPOINTED_INSPECTOR_TEMPLATE_ID;
+			delete process.env.GOV_NOTIFY_APPOINTED_INSPECTOR_LPA_TEMPLATE_ID;
+			resetGovNotifyConfig();
+		}
+	});
+});
+
 describe('buildCheckReportMiddleware', () => {
 	const service = createService();
 	const caseId = 'some-case-id';
@@ -2391,7 +2499,7 @@ describe('buildCheckReportMiddleware', () => {
 						value: '1 January 2026'
 					},
 					{
-						name: 'Document 1',
+						name: 'Signed SLA document 1',
 						url: '/case/some-case-reference/some-journey-id/gateway-1/signed-sla',
 						value:
 							'<a class="govuk-link" href="/case/some-case-reference/download-case-document/someDocumentGuid">someFile.txt</a>'
@@ -2453,7 +2561,7 @@ describe('buildCheckReportMiddleware', () => {
 						value: '1 January 2026'
 					},
 					{
-						name: 'Document 1',
+						name: 'Signed SLA document 1',
 						url: '/case/some-case-reference/some-journey-id/gateway-1/signed-sla',
 						value:
 							'<a class="govuk-link" href="/case/some-case-reference/download-case-document/someDocumentGuid">someFile.txt</a>'
@@ -2509,15 +2617,15 @@ describe('buildCheckReportMiddleware', () => {
 			{
 				answersToReview: [
 					{
-						name: 'Date uploaded',
-						url: undefined,
-						value: '1 January 2026'
-					},
-					{
-						name: 'Document 1',
+						name: 'Gateway 2 report',
 						url: '/case/some-case-reference/some-journey-id/gateway-2/gateway-2-report',
 						value:
 							'<a class="govuk-link" href="/case/some-case-reference/download-case-document/someDocumentGuid">someFile.txt</a>'
+					},
+					{
+						name: 'Date uploaded',
+						url: undefined,
+						value: '1 January 2026'
 					}
 				],
 				backLink: 'url-to-redirect-do',
@@ -2570,15 +2678,15 @@ describe('buildCheckReportMiddleware', () => {
 			{
 				answersToReview: [
 					{
-						name: 'Date uploaded',
-						url: undefined,
-						value: '1 January 2026'
-					},
-					{
-						name: 'Document 1',
+						name: 'Gateway 2 report',
 						url: '/case/some-case-reference/some-journey-id/gateway-2/gateway-2-report',
 						value:
 							'<a class="govuk-link" href="/case/some-case-reference/download-case-document/someDocumentGuid">someFile.txt</a>'
+					},
+					{
+						name: 'Date uploaded',
+						url: undefined,
+						value: '1 January 2026'
 					}
 				],
 				backLink: 'url-to-redirect-do',
@@ -2593,6 +2701,61 @@ describe('buildCheckReportMiddleware', () => {
 			}
 		];
 		assert.deepEqual(res.render.mock.calls[0].arguments, expected_call_args);
+	});
+	it('renders an examining inspector appointment confirmation page', async () => {
+		const res = { render: mock.fn(() => {}) };
+		const appointmentDate = new Date('2026-11-20T00:00:00.000Z');
+		service.db.examinationInfo.findUnique.mock.mockImplementation(async () => ({
+			examiningInspector1: 'inspector-1',
+			examiningInspector2: 'inspector-2',
+			examiningInspector3: null,
+			examiningInspectorAppointmentDate: appointmentDate
+		}));
+		service.getEntraClient.mock.mockImplementation(() => ({
+			getUserDisplayName: mock.fn(async (id: string) => (id === 'inspector-1' ? 'Jane Smith' : 'Alex Jones'))
+		}));
+		const req = {
+			session: {},
+			params: {
+				reference: caseReference,
+				question: questions.examiningInspectorAppointmentDate.url,
+				section: 'inspectors'
+			},
+			originalUrl: `/case/${caseReference}/${journeyId}/inspectors/${questions.examiningInspectorAppointmentDate.url}/check`
+		} as unknown as Request;
+
+		await buildCheckReportMiddleware(service, journeyId)(req, res as unknown as Response);
+
+		assert.deepEqual(res.render.mock.calls[0].arguments, [
+			'views/layouts/submit-documents-check-your-answers',
+			{
+				titleHeading: 'Confirm and send notification',
+				answersToReview: [
+					{
+						name: 'Examining Inspector 1',
+						value: 'Jane Smith',
+						url: `/case/${caseReference}/${journeyId}/inspectors/${questions.examiningInspector1.url}?returnTo=check`
+					},
+					{
+						name: 'Examining Inspector 2',
+						value: 'Alex Jones',
+						url: `/case/${caseReference}/${journeyId}/inspectors/${questions.examiningInspector2.url}?returnTo=check`
+					},
+					{
+						name: questions.examiningInspectorAppointmentDate.title,
+						value: '20 November 2026',
+						url: `/case/${caseReference}/${journeyId}/inspectors/${questions.examiningInspectorAppointmentDate.url}?returnTo=check`
+					}
+				],
+				caseReference,
+				journeyId,
+				section: 'inspectors',
+				question: questions.examiningInspectorAppointmentDate.url,
+				backLink: `/case/${caseReference}/${journeyId}/inspectors/${questions.examiningInspectorAppointmentDate.url}`,
+				submitButtonText: 'Confirm and send',
+				notificationTextLPA: 'A notification will be sent to the examining inspectors and the planning authority.'
+			}
+		]);
 	});
 	it('rejects when there is an unexpected question', async () => {
 		const res = {
@@ -2673,26 +2836,27 @@ describe('preprocessQuestionProperties', () => {
 		assert.equal(next.mock.callCount(), 1);
 	});
 
-	it('hides Review when documents have been uploaded but not submitted', async () => {
+	it('hides Review and the document count when documents have been uploaded but not submitted', async () => {
 		const service = createService();
-		service.db.case.findUnique.mock.mockImplementation(async () => ({
-			gateway3Info: {
-				submissions: [
-					{
-						id: 'someId',
-						decision: undefined,
-						completionDate: undefined,
-						submittedDate: null,
-						gateway3InfoId: undefined
-					}
-				]
-			}
-		}));
+		const gateway3Info = {
+			submissions: [
+				{
+					id: 'someId',
+					decision: undefined,
+					completionDate: undefined,
+					submittedDate: null,
+					gateway3InfoId: undefined
+				}
+			]
+		};
+		service.db.case.findUnique.mock.mockImplementation(async () => ({ gateway3Info }));
 		const res = {
 			render: mock.fn(() => {}),
 			locals: {
 				journeyResponse: {
+					// The Gateway 3 tab builds its answers from the Gateway 3 record, so they include its submissions
 					answers: {
+						...gateway3Info,
 						proposedLocalPlan: 'plan.pdf',
 						documentFiles: { proposedLocalPlan: [{ guid: 'plan-guid', fileName: 'plan.pdf' }] }
 					}
@@ -2739,10 +2903,11 @@ describe('preprocessQuestionProperties', () => {
 		delete questions['gateway3DocumentsCheck-1'];
 		assert.deepEqual(questions, expectedModifiedQuestions);
 		assert.equal(typeof actualDecisionQuestion.formatSummaryValue, 'function');
-		assertDocumentsCheckQuestionPrepared(actualDocumentsCheckQuestion, 'Review', false);
+		assertDocumentsCheckQuestionPrepared(actualDocumentsCheckQuestion, '', false);
 		const [documentsRow] = actualDocumentsCheckQuestion.formatAnswerForSummary('gateway-3-submission-1', {
 			response: res.locals.journeyResponse
 		});
+		assert.equal(documentsRow.value, '0 document(s)');
 		assert.equal(documentsRow.action, undefined);
 	});
 
@@ -2778,24 +2943,24 @@ describe('preprocessQuestionProperties', () => {
 
 	it('can preprocess gateway3 when the documents have submitted', async () => {
 		const service = createService();
-		service.db.case.findUnique.mock.mockImplementation(async () => ({
-			gateway3Info: {
-				submissions: [
-					{
-						id: 'someId',
-						decision: '1',
-						completionDate: new Date(2026, 0, 1),
-						submittedDate: new Date(2025, 11, 1),
-						gateway3InfoId: undefined
-					}
-				]
-			}
-		}));
+		const gateway3Info = {
+			submissions: [
+				{
+					id: 'someId',
+					decision: '1',
+					completionDate: new Date(2026, 0, 1),
+					submittedDate: new Date(2025, 11, 1),
+					gateway3InfoId: undefined
+				}
+			]
+		};
+		service.db.case.findUnique.mock.mockImplementation(async () => ({ gateway3Info }));
 		const res = {
 			render: mock.fn(() => {}),
 			locals: {
 				journeyResponse: {
 					answers: {
+						...gateway3Info,
 						proposedLocalPlan: 'plan.pdf',
 						documentFiles: { proposedLocalPlan: [{ guid: 'plan-guid', fileName: 'plan.pdf' }] }
 					}
@@ -2851,15 +3016,14 @@ describe('preprocessQuestionProperties', () => {
 	it('uses the initial receipt date without revealing an unsubmitted resubmission', async () => {
 		for (const submittedDate of [null, new Date(2026, 0, 2)]) {
 			const service = createService();
-			service.db.case.findUnique.mock.mockImplementation(async () => ({
-				gateway3Info: {
-					actualDate: new Date(2025, 11, 1),
-					submissions: [
-						{ decision: '2', completionDate: new Date(2026, 0, 1), submittedDate: null },
-						{ decision: null, completionDate: null, submittedDate }
-					]
-				}
-			}));
+			const gateway3Info = {
+				actualDate: new Date(2025, 11, 1),
+				submissions: [
+					{ decision: '2', completionDate: new Date(2026, 0, 1), submittedDate: null },
+					{ decision: null, completionDate: null, submittedDate }
+				]
+			};
+			service.db.case.findUnique.mock.mockImplementation(async () => ({ gateway3Info }));
 			const questions: Record<string, any> = {};
 			for (const submissionId of [1, 2]) {
 				questions[`gateway3DocumentsCheck-${submissionId}`] = createDocumentsCheckQuestion(submissionId);
@@ -2870,6 +3034,7 @@ describe('preprocessQuestionProperties', () => {
 				locals: {
 					journeyResponse: {
 						answers: {
+							...gateway3Info,
 							proposedLocalPlan: 'plan.pdf',
 							documentFiles: { proposedLocalPlan: [{ guid: 'plan-guid', fileName: 'plan.pdf' }] },
 							resubmissionDocumentFiles: { 2: [{ guid: 'guid', fileName: 'new.pdf' }] }
@@ -2886,6 +3051,14 @@ describe('preprocessQuestionProperties', () => {
 
 			assert.equal(questions['gateway3DocumentsCheck-1'].config.actionButtonVisibleInSummary, true);
 			assert.equal(questions['gateway3DocumentsCheck-2'].config.actionButtonVisibleInSummary, !!submittedDate);
+			const countFor = (submissionId: number) =>
+				questions[`gateway3DocumentsCheck-${submissionId}`].formatAnswerForSummary(
+					`gateway-3-submission-${submissionId}`,
+					{ response: res.locals.journeyResponse }
+				)[0].value;
+			assert.equal(countFor(1), '1 document(s)');
+			// The resubmission documents are only counted once the LPA has submitted the resubmission
+			assert.equal(countFor(2), submittedDate ? '1 document(s)' : '0 document(s)');
 		}
 	});
 });

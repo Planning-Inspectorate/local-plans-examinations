@@ -30,7 +30,10 @@ export function createApp(service: ManageService): Express {
 		service,
 		configureNunjucks,
 		router,
-		middlewares: [cookieParser(), addLocalsConfiguration(service.clarityId, service.googleAnalyticsId)],
+		middlewares: [
+			cookieParser(),
+			addLocalsConfiguration(service.clarityId, service.googleAnalyticsId, service.environment)
+		],
 		cspDirectives: service.clarityId || service.googleAnalyticsId ? manageCspDirectives : undefined,
 		// skip CSRF checks for document uploads
 		// lusca csrf middleware is added after multer for these routes

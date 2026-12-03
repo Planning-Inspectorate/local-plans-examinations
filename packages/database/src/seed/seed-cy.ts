@@ -8,6 +8,8 @@ import { assertEnvironmentSmokeDatabase } from './environment-smoke-safety.ts';
 import type { Prisma } from '../client/client.ts';
 
 export type SeedCyOptions = {
+	caseData?: Prisma.CaseCreateInput;
+	seedReferenceData?: boolean;
 	workshops?: Prisma.Gateway2WorkshopCreateWithoutGateway2InfoInput[];
 	gateway3Submission?: Prisma.Gateway3SubmissionCreateManyGateway3InfoInput;
 	examination?: Prisma.ExaminationInfoCreateWithoutCaseInput;
@@ -43,20 +45,22 @@ export async function seedCy(options: SeedCyOptions | null = {}) {
 			lastName: 'Smith',
 			email: 'jane@lpa.gov.uk',
 			phone: '01234567890',
-			lpaContact: 'lpa-1'
+			lpaContact: 'lpa-1',
+			displayOrder: 1
 		},
 		{
 			firstName: 'Bob',
 			lastName: 'Johnson',
 			email: 'bob@lpa.gov.uk',
-			lpaContact: 'lpa-2'
+			lpaContact: 'lpa-2',
+			displayOrder: 2
 		}
 	];
 	try {
-		await seedStaticData(dbClient);
+		if (options?.seedReferenceData !== false) await seedStaticData(dbClient);
 
 		const seededCase = await dbClient.case.create({
-			data: {
+			data: options?.caseData ?? {
 				reference: `PLAN-${Date.now()}`,
 				email: 'cypress@test.com',
 				caseOfficer: 'officer-1',
@@ -78,7 +82,8 @@ export async function seedCy(options: SeedCyOptions | null = {}) {
 						lastName: contact.lastName,
 						email: contact.email,
 						phoneNumber: contact.phone || '',
-						lpaCode: contact.lpaContact
+						lpaCode: contact.lpaContact,
+						displayOrder: contact.displayOrder
 					}))
 				},
 				notes: {

@@ -33,12 +33,22 @@ const buildQuestion = () => {
 
 const withoutDocuments = (fields: string[]) => Object.fromEntries(fields.map((field) => [field, '']));
 
+// A Gateway 3 submission the LPA has submitted in the front office
+const submittedSubmission = (submittedDate = new Date('2026-03-01T10:00:00.000Z')) => ({
+	id: `submission-${submittedDate.toISOString()}`,
+	decision: null,
+	completionDate: null,
+	submittedDate,
+	gateway3InfoId: 'gateway-3-info'
+});
+
 const buildAnswers = ({
 	optionalData = {},
 	...requiredOverrides
 }: Record<string, unknown> & { optionalData?: Record<string, string> } = {}) => ({
 	...withoutDocuments(requiredDocumentFields),
 	examinationWebsite: null,
+	submissions: [submittedSubmission()],
 	...requiredOverrides,
 	optionalData: { ...withoutDocuments(optionalDocumentFields), ...optionalData }
 });
@@ -108,6 +118,95 @@ describe('CustomDocumentsQuestion', () => {
 			const [summaryRow] = question.formatAnswerForSummary(SUBMISSION_SECTION, buildJourney(buildAnswers()) as any);
 
 			assert.equal(summaryRow.value, '0 document(s)');
+		});
+
+		describe('only counts documents once the LPA has submitted them in the front office', () => {
+			const documentFiles = {
+				proposedLocalPlan: filesFor('proposedLocalPlan', 'plan.pdf'),
+				mapOfPolicies: filesFor('mapOfPolicies', 'map.pdf')
+			};
+			const countFor = (answers: Record<string, unknown>, section = SUBMISSION_SECTION) =>
+				buildQuestion().formatAnswerForSummary(section, buildJourney(answers) as any)[0].value;
+
+			it('does not count documents before the first submission has been submitted', () => {
+				assert.equal(countFor(buildAnswers({ submissions: [], actualDate: null, documentFiles })), '0 document(s)');
+			});
+
+			it('does not count documents when the submission row exists but has not been submitted yet', () => {
+				const openSubmission = { ...submittedSubmission(), submittedDate: null };
+
+				assert.equal(
+					countFor(buildAnswers({ submissions: [openSubmission], actualDate: null, documentFiles })),
+					'0 document(s)'
+				);
+			});
+
+			it('counts the documents once the first submission has been submitted', () => {
+				assert.equal(countFor(buildAnswers({ documentFiles })), '2 document(s)');
+			});
+
+			it('counts the documents for the first submission once its received date is recorded', () => {
+				assert.equal(
+					countFor(buildAnswers({ submissions: [], actualDate: new Date('2026-03-01'), documentFiles })),
+					'2 document(s)'
+				);
+			});
+
+			it('counts the documents once the submission has been decided', () => {
+				const decidedSubmission = {
+					...submittedSubmission(),
+					submittedDate: null,
+					decision: 'resubmission-required',
+					completionDate: new Date('2026-04-01')
+				};
+
+				assert.equal(countFor(buildAnswers({ submissions: [decidedSubmission], documentFiles })), '2 document(s)');
+			});
+
+			it('does not count resubmission documents until that resubmission has been submitted', () => {
+				const decidedFirstSubmission = {
+					...submittedSubmission(),
+					decision: 'resubmission-required',
+					completionDate: new Date('2026-04-01')
+				};
+				const openResubmission = { ...submittedSubmission(new Date('2026-05-01')), submittedDate: null };
+				const resubmissionDocumentFiles = { 2: filesFor('resubmission', 'revised-plan.pdf', 'revised-map.pdf') };
+
+				assert.equal(
+					countFor(
+						buildAnswers({
+							submissions: [decidedFirstSubmission, openResubmission],
+							actualDate: new Date('2026-03-01'),
+							resubmissionDocumentFiles
+						}),
+						'gateway-3-submission-2'
+					),
+					'0 document(s)'
+				);
+				assert.equal(
+					countFor(
+						buildAnswers({
+							submissions: [decidedFirstSubmission, { ...openResubmission, submittedDate: new Date('2026-05-02') }],
+							actualDate: new Date('2026-03-01'),
+							resubmissionDocumentFiles
+						}),
+						'gateway-3-submission-2'
+					),
+					'2 document(s)'
+				);
+			});
+
+			it('does not offer the Review link before the submission has been submitted', () => {
+				const question = buildQuestion();
+
+				question.setActionLink(
+					SUBMISSION_ID,
+					REFERENCE,
+					buildAnswers({ submissions: [], actualDate: null, documentFiles })
+				);
+
+				assert.deepEqual(question.actionLink, { href: reviewDocumentsHref, text: '' });
+			});
 		});
 	});
 

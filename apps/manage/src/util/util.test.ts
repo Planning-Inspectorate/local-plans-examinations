@@ -3,6 +3,8 @@ import { describe, it, mock } from 'node:test';
 import {
 	compileExaminationDocumentFiles,
 	getExaminationStages,
+	getExaminingInspectorContacts,
+	isGateway3SubmissionReceived,
 	sortByDateColumn,
 	sortGateway3Submissions,
 	type examinationStatusWithPause
@@ -12,6 +14,64 @@ import {
 	EXAMINATION_OTHER_DOCUMENT_SETS,
 	EXAMINATION_REQUIRED_DOCUMENT_SETS
 } from '@pins/local-plans-database/src/seed/static-data/ids/document-set.ts';
+
+describe('isGateway3SubmissionReceived', () => {
+	const submission = (overrides: Record<string, unknown> = {}) => ({
+		id: 'submission',
+		decision: null,
+		completionDate: null,
+		submittedDate: null,
+		gateway3InfoId: 'gateway-3-info',
+		...overrides
+	});
+
+	it('is false when there is no Gateway 3 record', () => {
+		assert.strictEqual(isGateway3SubmissionReceived(null, 1), false);
+		assert.strictEqual(isGateway3SubmissionReceived(undefined, 1), false);
+	});
+
+	it('is false before the LPA has submitted the first submission', () => {
+		assert.strictEqual(isGateway3SubmissionReceived({ actualDate: null, submissions: [] }, 1), false);
+		assert.strictEqual(isGateway3SubmissionReceived({ actualDate: null, submissions: [submission()] }, 1), false);
+	});
+
+	it('is true once the LPA has submitted the submission in the front office', () => {
+		const gateway3Info = { actualDate: null, submissions: [submission({ submittedDate: new Date('2026-03-01') })] };
+
+		assert.strictEqual(isGateway3SubmissionReceived(gateway3Info, 1), true);
+	});
+
+	it('is true once the submission has been decided', () => {
+		const gateway3Info = { actualDate: null, submissions: [submission({ completionDate: new Date('2026-04-01') })] };
+
+		assert.strictEqual(isGateway3SubmissionReceived(gateway3Info, 1), true);
+	});
+
+	it('uses the received date only for the first submission', () => {
+		const gateway3Info = {
+			actualDate: new Date('2026-03-01'),
+			submissions: [
+				submission({ id: 'first', decision: 'resubmission-required', completionDate: new Date('2026-04-01') }),
+				submission({ id: 'second' })
+			]
+		};
+
+		assert.strictEqual(isGateway3SubmissionReceived({ actualDate: new Date('2026-03-01'), submissions: [] }, 1), true);
+		assert.strictEqual(isGateway3SubmissionReceived(gateway3Info, 2), false);
+	});
+
+	it('is true for a resubmission once the LPA has submitted it', () => {
+		const gateway3Info = {
+			actualDate: new Date('2026-03-01'),
+			submissions: [
+				submission({ id: 'first', decision: 'resubmission-required', completionDate: new Date('2026-04-01') }),
+				submission({ id: 'second', submittedDate: new Date('2026-05-01') })
+			]
+		};
+
+		assert.strictEqual(isGateway3SubmissionReceived(gateway3Info, 2), true);
+	});
+});
 
 describe('compileExaminationDocumentFiles', () => {
 	it("loads only this case's saved examination documents and groups their latest filenames", async () => {
@@ -216,5 +276,122 @@ describe('getExaminationStages', () => {
 		const service = { db: { examinationInfo: { findFirst } } } as unknown as ManageService;
 
 		await assert.rejects(() => getExaminationStages(service, CASE_ID), { message: 'db down' });
+	});
+});
+
+describe('getExaminingInspectorContacts', () => {
+	type InspectorRequest = Parameters<typeof getExaminingInspectorContacts>[1];
+	const request = { session: {} } as InspectorRequest;
+
+	function createService(emails: Record<string, string | Error> = {}) {
+		const entraClient = {
+			getUserEmailFromId: mock.fn(async (id: string) => {
+				const email = emails[id];
+				if (email instanceof Error) throw email;
+				return email ?? '';
+			})
+		};
+		const service = {
+			getEntraClient: mock.fn((_session: unknown) => entraClient),
+			logger: { warn: mock.fn() }
+		};
+
+		return { service, entraClient };
+	}
+
+	it('returns the trimmed email of each assigned examining inspector in field order', async () => {
+		const { service, entraClient } = createService({
+			'inspector-1': ' one@example.com ',
+			'inspector-3': 'three@example.com'
+		});
+
+		const result = await getExaminingInspectorContacts(service as unknown as ManageService, request, {
+			examiningInspector3: 'inspector-3',
+			examiningInspector1: 'inspector-1',
+			examiningInspector2: null,
+			status: 'not-an-inspector'
+		});
+
+		assert.deepStrictEqual(result, ['one@example.com', 'three@example.com']);
+		assert.deepStrictEqual(
+			entraClient.getUserEmailFromId.mock.calls.map(({ arguments: args }) => args[0]),
+			['inspector-1', 'inspector-3']
+		);
+		assert.strictEqual(service.getEntraClient.mock.calls[0].arguments[0], request.session);
+	});
+
+	it('only returns the given inspectors when onlyInspectorIds is provided', async () => {
+		const { service, entraClient } = createService({
+			'inspector-1': 'one@example.com',
+			'inspector-2': 'two@example.com'
+		});
+
+		const result = await getExaminingInspectorContacts(
+			service as unknown as ManageService,
+			request,
+			{ examiningInspector1: 'inspector-1', examiningInspector2: 'inspector-2' },
+			['inspector-2', 'not-an-examining-inspector']
+		);
+
+		assert.deepStrictEqual(result, ['two@example.com']);
+		assert.deepStrictEqual(
+			entraClient.getUserEmailFromId.mock.calls.map(({ arguments: args }) => args[0]),
+			['inspector-2']
+		);
+	});
+
+	it('ignores empty and non-string inspector ids', async () => {
+		const { service, entraClient } = createService();
+
+		const result = await getExaminingInspectorContacts(service as unknown as ManageService, request, {
+			examiningInspector1: '',
+			examiningInspector2: 123,
+			examiningInspector3: undefined
+		});
+
+		assert.deepStrictEqual(result, []);
+		assert.strictEqual(entraClient.getUserEmailFromId.mock.callCount(), 0);
+	});
+
+	it('skips inspectors whose email lookup fails or is blank and logs a warning', async () => {
+		const lookupError = new Error('User not found');
+		const { service } = createService({
+			'inspector-1': lookupError,
+			'inspector-2': '   ',
+			'inspector-3': 'three@example.com'
+		});
+
+		const result = await getExaminingInspectorContacts(service as unknown as ManageService, request, {
+			examiningInspector1: 'inspector-1',
+			examiningInspector2: 'inspector-2',
+			examiningInspector3: 'inspector-3'
+		});
+
+		assert.deepStrictEqual(result, ['three@example.com']);
+		assert.strictEqual(service.logger.warn.mock.callCount(), 1);
+		assert.deepStrictEqual(service.logger.warn.mock.calls[0].arguments, [
+			{ error: lookupError, inspectorId: 'inspector-1' },
+			'Could not look up examining inspector email in Entra'
+		]);
+	});
+
+	it('returns an empty list when there is no examination info', async () => {
+		const { service, entraClient } = createService();
+
+		const result = await getExaminingInspectorContacts(service as unknown as ManageService, request, null);
+
+		assert.deepStrictEqual(result, []);
+		assert.strictEqual(entraClient.getUserEmailFromId.mock.callCount(), 0);
+	});
+
+	it('returns an empty list when there is no Entra client', async () => {
+		const { service } = createService();
+		service.getEntraClient.mock.mockImplementation(() => null);
+
+		const result = await getExaminingInspectorContacts(service as unknown as ManageService, request, {
+			examiningInspector1: 'inspector-1'
+		});
+
+		assert.deepStrictEqual(result, []);
 	});
 });

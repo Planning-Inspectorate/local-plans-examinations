@@ -46,7 +46,6 @@ export class ContactDetailsListBasePage extends BasePage {
 		this.removeListItem(index);
 		this.verifyHeading('Remove contact');
 		this.saveAndContinue();
-		this.verifyLoaded();
 	}
 
 	verifyContactListed(contact: ContactDetails) {
