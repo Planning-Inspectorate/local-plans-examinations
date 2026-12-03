@@ -13,8 +13,7 @@ export type RequestWithCurrentCase = Request & {
 	};
 };
 
-export type DocumentGuidOrName =
-	{ documentGuid: string; documentName?: never } | { documentGuid?: never; documentName: string };
+export type DocumentGuidOrName = { documentGuid: string; documentName?: string };
 
 type DocumentVersionRow = {
 	version: number;

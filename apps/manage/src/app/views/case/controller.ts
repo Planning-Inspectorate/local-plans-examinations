@@ -1101,17 +1101,20 @@ export function fileUploaderCaseSessionKeyForField(req: Request, fieldName: stri
 
 export function downloadDocument(service: ManageService): AsyncRequestHandler {
 	return async (req, res) => {
-		const documentName = getParam(req.params.documentName);
-		if (!documentName) {
-			console.log('req.params');
-			console.log(req.params);
+		const documentNameOrGuid = getParam(req.params.documentName);
+		if (!documentNameOrGuid) {
 			throw Error(`Missing a documentName from the download-case-document endpoint`);
 		}
 		// Todo add error handling for if the file is not found
 		// LPA resubmission documents are soft-deleted once the BO report is saved to the same document set
-		await DocumentUtil.downloadDocumentToResponse(service, { documentName: documentName }, res, {
-			includeDeleted: true
-		});
+		await DocumentUtil.downloadDocumentToResponse(
+			service,
+			{ documentName: documentNameOrGuid, documentGuid: documentNameOrGuid },
+			res,
+			{
+				includeDeleted: true
+			}
+		);
 	};
 }
 
