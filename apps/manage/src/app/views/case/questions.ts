@@ -447,11 +447,12 @@ const examinationPauseBaseQuestions: Record<string, ManageQuestionConfig> = {
 		url: 'examination-pause-start-date',
 		title: 'Examination pause date',
 		validators: [
-			new DateValidator('Input an exam pause start date', undefined, {
-				emptyErrorMessage: 'Please enter an input for the pause start date',
+			new DateValidator('', undefined, {
+				emptyErrorMessage: 'Please enter a valid date',
 				noDayErrorMessage: 'The pause start date must include a day',
 				noMonthErrorMessage: 'The pause start date must include a month',
-				noYearErrorMessage: 'The pause start date must include a year'
+				noYearErrorMessage: 'The pause start date must include a year',
+				noMonthYearErrorMessage: 'The pause start date must include a month and year'
 			})
 		],
 		inputAttributes: { 'data-cy': 'examination-pause-start-date' }
@@ -484,11 +485,12 @@ const examinationPauseBaseQuestions: Record<string, ManageQuestionConfig> = {
 		url: 'examination-pause-end-date',
 		title: 'Examination restart date',
 		validators: [
-			new DateValidator('Input an exam pause restart date', undefined, {
-				emptyErrorMessage: 'Please enter an input for the restart date',
-				noDayErrorMessage: 'The pause restart date must include a day',
-				noMonthErrorMessage: 'The pause restart date must include a month',
-				noYearErrorMessage: 'The pause restart date must include a year'
+			new DateValidator('', undefined, {
+				emptyErrorMessage: 'Please enter a valid date',
+				noDayErrorMessage: 'The restart date must include a day',
+				noMonthErrorMessage: 'The restart date must include a month',
+				noYearErrorMessage: 'The restart date must include a year',
+				noMonthYearErrorMessage: 'The restart date must include a month and year'
 			})
 		],
 		inputAttributes: { 'data-cy': 'examination-pause-end-date' }
@@ -715,7 +717,7 @@ for (let hearingId = 1; hearingId < NUM_GW2_WORKSHOP_QUESTIONS; hearingId++) {
 						fields: [
 							{
 								fieldName: `hearingDate-${hearingId}`,
-								validators: [new DateValidator('Input a valid date')]
+								validators: [new DateValidator('a valid date')]
 							},
 							{
 								fieldName: `hearingTime-${hearingId}`,
