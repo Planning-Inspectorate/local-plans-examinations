@@ -54,6 +54,7 @@ import {
 } from '../../classes/case-field-mappings.ts';
 import { FRONT_OFFICE_GW2_QUESTIONS } from '@pins/local-plans-lib/app/questions.ts';
 import { fileUploadCountFormat } from '@pins/local-plans-lib/forms/custom-components/file-uploader/question.ts';
+import DateRangeValidator from '../validators/date-range-validator.ts';
 
 type ManageQuestionConfig = BaseQuestionProps & Record<string, any>;
 
@@ -443,6 +444,15 @@ for (let workshopId = 1; workshopId < NUM_GW2_WORKSHOP_QUESTIONS; workshopId++) 
 		}
 	}
 }
+
+const pauseDateRangeValidator = new DateRangeValidator({
+	startField: 'planPauseDate',
+	endField: 'planPauseEndDate',
+	messages: {
+		start: 'The pause start date must be on or before the restart date',
+		end: 'The restart date must be on or after the pause start date'
+	}
+});
 // Examination pause
 const examinationPauseBaseQuestions: Record<string, ManageQuestionConfig> = {
 	examinationPauseStartDate: {
@@ -454,7 +464,8 @@ const examinationPauseBaseQuestions: Record<string, ManageQuestionConfig> = {
 		validators: [
 			new DateValidator('Input an exam pause start date', undefined, {
 				emptyErrorMessage: 'Please enter an input for the pause start date'
-			})
+			}),
+			pauseDateRangeValidator
 		],
 		inputAttributes: { 'data-cy': 'examination-pause-start-date' }
 	},
@@ -488,7 +499,8 @@ const examinationPauseBaseQuestions: Record<string, ManageQuestionConfig> = {
 		validators: [
 			new DateValidator('Input an exam pause restart date', undefined, {
 				emptyErrorMessage: 'Please enter an input for the restart date'
-			})
+			}),
+			pauseDateRangeValidator
 		],
 		inputAttributes: { 'data-cy': 'examination-pause-end-date' }
 	},
