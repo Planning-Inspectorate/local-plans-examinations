@@ -43,7 +43,10 @@ import {
 } from '@pins/local-plans-database/src/seed/static-data/ids/index.ts';
 import {
 	OPTIONAL_DOCUMENT_SETS,
-	REQUIRED_DOCUMENT_SETS
+	REQUIRED_DOCUMENT_SETS,
+	PROCEDURAL_DOCUMENTS_SET,
+	CONSULTATION_DOCUMENTS_SET,
+	PLAN_CONTENT_EVIDENCE_BACKGROUND_DOCUMENTS_SET
 } from '@pins/local-plans-database/src/seed/static-data/ids/document-set.ts';
 import CustomDocumentsQuestion from '../layouts/custom-documents-viewer/question.ts';
 import { CUSTOM_COMPONENTS, CUSTOM_COMPONENT_CLASSES } from '../layouts/index.ts';
@@ -1580,8 +1583,8 @@ describe('buildGetJourneyMiddleware', () => {
 
 			assert.equal(ctx.req.session.gateway3DocumentErrors.length, allRequiredDocumentSetIds.length);
 			assert.deepEqual(ctx.req.session.gateway3DocumentErrors.at(-1), {
-				text: 'Statement setting out practical arrangements document is required.',
-				href: '#document-statement-setting-out-practical-arrangements'
+				text: 'Practical arrangements demonstrating readiness for examination document is required.',
+				href: '#document-practical-arrangements-demonstrating-readiness-for-examination'
 			});
 			assert.equal(ctx.res.redirect.mock.calls[0].arguments[0], reviewDocumentsUrl);
 		});
@@ -1638,9 +1641,9 @@ describe('buildGetJourneyMiddleware', () => {
 			await ctx.handler(ctx.req, ctx.res, ctx.next);
 
 			const { answers } = ctx.res.locals.journeyResponse;
-			assert.equal(answers.proposedLocalPlan, `${REQUIRED_DOCUMENT_SETS.proposedLocalPlan}.pdf`);
-			assert.equal(answers.mapOfPolicies, '');
-			assert.equal(answers.optionalData.otherDocuments, `${OPTIONAL_DOCUMENT_SETS.otherDocuments}.pdf`);
+			assert.equal(answers.planContentData.proposedLocalPlan, `${REQUIRED_DOCUMENT_SETS.proposedLocalPlan}.pdf`);
+			assert.equal(answers.planContentData.mapOfPolicies, '');
+			assert.equal(answers.planContentData.otherDocuments, `${OPTIONAL_DOCUMENT_SETS.otherDocuments}.pdf`);
 		});
 	});
 
@@ -1992,6 +1995,11 @@ describe('Gateway 3 document loading', () => {
 
 describe('compileGateway3Data', () => {
 	const gateway3Answers = { id: 'gateway-3-info-id', caseId: CASE_ID, examinationWebsite: 'https://example.com' };
+	const documentSetIdsByPageGroup = [
+		PROCEDURAL_DOCUMENTS_SET,
+		CONSULTATION_DOCUMENTS_SET,
+		PLAN_CONTENT_EVIDENCE_BACKGROUND_DOCUMENTS_SET
+	];
 
 	function createServiceWithDocuments(documents: unknown[]) {
 		const service = createService();
@@ -2009,9 +2017,7 @@ describe('compileGateway3Data', () => {
 				caseId: CASE_ID,
 				isDeleted: false,
 				isTemp: false,
-				documentSetId: {
-					in: [...Object.values(REQUIRED_DOCUMENT_SETS), ...Object.values(OPTIONAL_DOCUMENT_SETS)]
-				}
+				documentSetId: { in: documentSetIdsByPageGroup.flatMap((group) => Object.values(group)) }
 			},
 			include: { latestDocumentVersion: true }
 		});
@@ -2038,10 +2044,10 @@ describe('compileGateway3Data', () => {
 
 		const compiledAnswers: Record<string, any> = await compileGateway3Data(service.db, gateway3Answers);
 
-		assert.equal(compiledAnswers.proposedLocalPlan, 'plan.pdf, plan-appendix.pdf');
-		assert.equal(compiledAnswers.mapOfPolicies, '');
-		assert.equal(compiledAnswers.optionalData.environmentalReport, 'environmental-report.pdf');
-		assert.equal(compiledAnswers.optionalData.otherDocuments, '');
+		assert.equal(compiledAnswers.planContentData.proposedLocalPlan, 'plan.pdf, plan-appendix.pdf');
+		assert.equal(compiledAnswers.planContentData.mapOfPolicies, '');
+		assert.equal(compiledAnswers.planContentData.environmentalReport, 'environmental-report.pdf');
+		assert.equal(compiledAnswers.planContentData.otherDocuments, '');
 	});
 
 	it('uses the document name when there is no latest version', async () => {
@@ -2051,7 +2057,7 @@ describe('compileGateway3Data', () => {
 
 		const compiledAnswers: Record<string, any> = await compileGateway3Data(service.db, gateway3Answers);
 
-		assert.equal(compiledAnswers.statementOfSoundness, 'soundness.pdf');
+		assert.equal(compiledAnswers.proceduralData.statementOfSoundness, 'soundness.pdf');
 	});
 
 	it('keeps each document guid and file name so the files can be downloaded', async () => {
@@ -2093,8 +2099,9 @@ describe('compileGateway3Data', () => {
 		const compiledAnswers: Record<string, any> = await compileGateway3Data(service.db, gateway3Answers);
 
 		assert.deepEqual(Object.keys(compiledAnswers.documentFiles), [
-			...Object.keys(REQUIRED_DOCUMENT_SETS),
-			...Object.keys(OPTIONAL_DOCUMENT_SETS)
+			...Object.keys(PROCEDURAL_DOCUMENTS_SET),
+			...Object.keys(CONSULTATION_DOCUMENTS_SET),
+			...Object.keys(PLAN_CONTENT_EVIDENCE_BACKGROUND_DOCUMENTS_SET)
 		]);
 		assert.ok(
 			Object.values(compiledAnswers.documentFiles).every((files) => Array.isArray(files) && files.length === 0)
@@ -2130,21 +2137,43 @@ describe('compileGateway3Data', () => {
 });
 
 describe('getMissingRequiredDocuments', () => {
-	const requiredDocumentFields = Object.keys(REQUIRED_DOCUMENT_SETS);
-	const allRequiredDocumentsAdded = Object.fromEntries(requiredDocumentFields.map((field) => [field, `${field}.pdf`]));
+	const allRequiredDocumentsAdded = {
+		proceduralData: {
+			statementOfCompliance: 'statementOfCompliance.pdf',
+			statementOfSoundness: 'statementOfSoundness.pdf',
+			consultationProposedPlanSummary: 'consultationProposedPlanSummary.pdf'
+		},
+		consultationData: {
+			consultationEngagementSummary: 'consultationEngagementSummary.pdf',
+			scopingConsultationSummary: 'scopingConsultationSummary.pdf',
+			consultationContentEvidenceSummary: 'consultationContentEvidenceSummary.pdf'
+		},
+		planContentData: {
+			proposedLocalPlan: 'proposedLocalPlan.pdf',
+			mapOfPolicies: 'mapOfPolicies.pdf',
+			practicalArrangementsStatement: 'practicalArrangementsStatement.pdf'
+		}
+	};
 
 	it('returns nothing when every required document has been added', () => {
 		assert.deepEqual(getMissingRequiredDocuments(allRequiredDocumentsAdded as any), []);
 	});
 
 	it('returns each required document that has not been added, in display order', () => {
-		const answers = { ...allRequiredDocumentsAdded, mapOfPolicies: '', practicalArrangementsStatement: '' };
+		const answers = {
+			...allRequiredDocumentsAdded,
+			planContentData: { ...allRequiredDocumentsAdded.planContentData, mapOfPolicies: '' },
+			proceduralData: { ...allRequiredDocumentsAdded.proceduralData, statementOfCompliance: '' }
+		};
 
-		assert.deepEqual(getMissingRequiredDocuments(answers as any), ['mapOfPolicies', 'practicalArrangementsStatement']);
+		assert.deepEqual(getMissingRequiredDocuments(answers as any), ['mapOfPolicies', 'statementOfCompliance']);
 	});
 
 	it('ignores optional documents', () => {
-		const answers = { ...allRequiredDocumentsAdded, optionalData: { otherDocuments: '' } };
+		const answers = {
+			...allRequiredDocumentsAdded,
+			planContentData: { ...allRequiredDocumentsAdded.planContentData, otherDocuments: '' }
+		};
 
 		assert.deepEqual(getMissingRequiredDocuments(answers as any), []);
 	});

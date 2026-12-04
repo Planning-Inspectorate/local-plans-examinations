@@ -17,9 +17,9 @@ export class Gateway3DecisionPage extends BasePage {
 	}
 
 	verifyDecisionForm() {
-		this.verifyHeading('What is the outcome of your Gateway 3 decision');
-		this.decisionRadio('Proceed').parent().should('contain.text', 'Proceed to examination');
-		this.decisionRadio('Resubmit').parent().should('contain.text', 'Resubmission required');
+		this.verifyHeading('What is the assessment outcome?');
+		this.decisionRadio('Proceed').parent().should('contain.text', 'Ready: proceed to examination');
+		this.decisionRadio('Resubmit').parent().should('contain.text', 'Not ready: resubmission required');
 		this.verifySaveAndContinueVisible();
 	}
 

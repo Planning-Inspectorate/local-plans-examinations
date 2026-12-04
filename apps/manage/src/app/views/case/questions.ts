@@ -6,6 +6,7 @@ import {
 	questionClasses,
 	DateValidator,
 	type BaseQuestionProps,
+	type Question,
 	StringValidator
 } from '@planning-inspectorate/dynamic-forms';
 import { CUSTOM_COMPONENT_CLASSES, CUSTOM_COMPONENTS } from '../layouts/index.ts';
@@ -187,21 +188,22 @@ const gateway3BaseQuestions: Record<string, ManageQuestionConfig> = {
 	gateway3DocumentsCheck: {
 		type: CUSTOM_COMPONENTS.CUSTOM_DOCUMENTS_VIEW,
 		title: 'Documents',
-		question: 'Gateway 3 documents',
+		question: 'Gateway 3, submission 1',
 		fieldName: 'gateway3DocumentSubmission',
 		url: 'gateway-3-review-documents'
 	},
 	gateway3Decision: {
 		type: COMPONENT_TYPES.RADIO,
 		options: [
-			{ value: GATEWAY_3_DECISION_ID.PROCEED_TO_EXAMINATION, text: 'Proceed to examination' },
-			{ value: GATEWAY_3_DECISION_ID.RESUBMISSION_REQUIRED, text: 'Resubmission required' }
+			{ value: GATEWAY_3_DECISION_ID.PROCEED_TO_EXAMINATION, text: 'Ready: proceed to examination' },
+			{ value: GATEWAY_3_DECISION_ID.RESUBMISSION_REQUIRED, text: 'Not ready: resubmission required' }
 		],
-		question: 'What is the outcome of your Gateway 3 decision',
+		question: 'What is the assessment outcome?',
 		fieldName: 'decision', //'decision',
 		url: 'gateway-3-decision',
 		title: 'Gateway 3 decision',
-		validators: [new RequiredValidator('Select a decision')]
+		validators: [new RequiredValidator('Select a decision')],
+		continueButtonText: 'Continue'
 	},
 	gateway3CompletionDate: {
 		type: COMPONENT_TYPES.DATE,
@@ -220,6 +222,9 @@ for (let i = 1; i < NUM_GW3_SUBMISSIONS_QUESTIONS; i++) {
 		const questionConfigCopy = { ...gateway3BaseQuestions[key] };
 		questionConfigCopy.url = `${questionConfigCopy.url}-${i}`;
 		questionConfigCopy.fieldName = `${questionConfigCopy.fieldName}-${i}`;
+		if (key === 'gateway3DocumentsCheck') {
+			questionConfigCopy.question = `Gateway 3, submission ${i}`;
+		}
 		if (questionConfigCopy.type == CUSTOM_COMPONENTS.FILE_UPLOADER) {
 			questionConfigCopy.validators = [
 				new FileUploadRequiredValidator(questionConfigCopy.fieldName, 'Please upload your Gateway 3 report')
@@ -1772,12 +1777,50 @@ export const fileUploadQuestionProperties = Object.fromEntries(
 	Object.entries(caseQuestions).filter(([, v]) => v.type === CUSTOM_COMPONENTS.FILE_UPLOADER)
 ) as Record<string, FileUploaderQuestionProps>;
 
+function exposeViewDataOnQuestion(question: Question) {
+	const toViewModel = question.toViewModel.bind(question);
+	question.toViewModel = (options) => {
+		const viewModel = toViewModel(options);
+		Object.assign(viewModel.question, { viewData: question.viewData });
+		return viewModel;
+	};
+}
+
 export const questions = createQuestions(
 	caseQuestions,
 	allQuestionClasses,
 	{},
 	{ continueButtonText: 'Save and continue' }
 );
+
+Object.values(questions).forEach(exposeViewDataOnQuestion);
+
+/**
+ * Create a gateway 3 decision question. Stored here due to needing access to gateway3Questions.
+ * @param submissionId - the number of the submission.
+ * @param pageCaption - the page caption shown above the question title.
+ * @returns a Question object for the gateway 3 decision question.
+ */
+export function createGateway3DecisionQuestion(submissionId: number, pageCaption: string): Question {
+	const questionKey = `gateway3Decision-${submissionId}`;
+	const questionConfig = gateway3Questions[questionKey];
+
+	const decisionQuestion = createQuestions(
+		{
+			[questionKey]: {
+				...questionConfig,
+				viewData: { ...questionConfig.viewData, pageCaption }
+			}
+		},
+		allQuestionClasses,
+		{},
+		{ continueButtonText: 'Continue' }
+	)[questionKey];
+
+	exposeViewDataOnQuestion(decisionQuestion);
+	return decisionQuestion;
+}
+
 // Some questions require different submit button text
 for (const prefix of ['examinationPauseDetail', 'examinationRestartDetail']) {
 	const questionsStartingWithPrefix = Object.fromEntries(

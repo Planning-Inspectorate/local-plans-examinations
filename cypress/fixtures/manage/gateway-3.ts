@@ -113,21 +113,25 @@ export const gateway3DecisionAnswer = {
 
 export const gateway3ReviewDocumentsAnswer = {
 	row: 'Documents',
-	heading: 'Gateway 3 documents',
+	heading: 'Gateway 3, submission',
 	path: 'gateway-3-review-documents',
 	reviewLinkText: 'Review',
-	viewLinkText: 'View',
 	noDocumentsDisplay: '0 document(s)',
 	notAddedDisplay: 'Not provided',
-	requiredSection: {
-		id: 'required-documents',
-		heading: 'Required information',
-		description: 'You must add each of these documents as a link or an attachment before submitting.'
-	},
-	optionalSection: {
-		id: 'optional-documents',
-		heading: 'Optional documents',
-		description: 'You can add these additional documents if they are relevant to your plan.'
+	examinationWebsiteNotAddedDisplay: 'Not added',
+	documentSections: {
+		procedural: {
+			id: 'procedural-documents',
+			heading: 'Procedural documents'
+		},
+		consultation: {
+			id: 'consultation-documents',
+			heading: 'Consultation documents'
+		},
+		planContent: {
+			id: 'plan-content-evidence-bg-documents',
+			heading: 'Plan content, evidence and background'
+		}
 	},
 	errorSummaryTitle: 'There is a problem'
 } as const;
@@ -162,7 +166,7 @@ export const gateway3RequiredSubmissionDocuments = [
 		fileName: 'statement-of-soundness.pdf'
 	},
 	{
-		label: 'Summary of consultation and engagement activities undertaken in preparing the proposed local plan',
+		label: 'Summary of consultation and engagement activities in preparing the proposed local plan',
 		documentSetKey: 'G3_CONSULTATION_ENGAGEMENT_SUMMARY',
 		fileName: 'consultation-engagement-summary.pdf'
 	},
@@ -182,24 +186,23 @@ export const gateway3RequiredSubmissionDocuments = [
 		fileName: 'consultation-proposed-plan-summary.pdf'
 	},
 	{
-		label: 'Statement setting out practical arrangements',
+		label: 'Practical arrangements demonstrating readiness for examination',
 		documentSetKey: 'G3_PRACTICAL_ARRANGEMENTS_STATEMENT',
 		fileName: 'practical-arrangements-statement.pdf'
 	}
 ] as const satisfies readonly Gateway3SubmissionDocument[];
 
 export const gateway3OptionalSubmissionDocumentLabels = [
-	'Copies of representations',
+	'Representations',
 	'Supplementary plans statement',
 	'Environmental report',
-	'Statement of reasons for a determination that the proposed local plan is unlikely to have significant environmental effects',
-	'Summary of representations relating to progress towards meeting prescribed requirements and the LPA response',
+	'Statement demonstrating that the proposed local plan is unlikely to have significant environmental effects',
+	'Summary of representations and responses on meeting prescribed requirements',
 	'Summary of how Gateway 2 assessor issues have been addressed',
-	'Statement explaining changes since proposed local plan consultation, reasons for those changes and any additional consultation',
-	'Other documents'
+	'Statement explaining changes since the proposed local plan consultation, reasons for changes, any additional consultation',
+	'Supporting material'
 ] as const;
 
-// A second file for a required set and a file for an optional set, to check one View link per file in each section
 export const gateway3AdditionalSubmissionDocuments = [
 	{
 		label: 'Proposed local plan intended for submission for examination',
