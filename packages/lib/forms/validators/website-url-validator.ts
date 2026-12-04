@@ -17,13 +17,25 @@ const WEBSITE_URL_OPTIONS = {
 /* eslint-enable camelcase */
 
 export class WebsiteUrlValidator extends RequiredValidator {
-	constructor(errorMessage = 'Enter a valid link to your examination website') {
+	readonly required: boolean;
+
+	constructor(errorMessage = 'Enter a valid link to your examination website', { required = true } = {}) {
 		super(errorMessage);
+		this.required = required;
+	}
+
+	// Journey completion reads this; false still validates a non-empty answer but lets the answer be left blank.
+	isRequired() {
+		return this.required;
 	}
 
 	validate(question: Question) {
-		return body(question.fieldName)
-			.trim()
+		const chain = body(question.fieldName).trim();
+		if (!this.required) {
+			chain.optional({ values: 'falsy' });
+		}
+
+		return chain
 			.custom((value) => typeof value === 'string' && ALLOWED_WEBSITE_PREFIX.test(value))
 			.withMessage(this.errorMessage)
 			.bail()

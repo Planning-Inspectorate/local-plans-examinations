@@ -66,8 +66,11 @@ describe('createJourney', () => {
 		);
 	});
 
-	it('preserves URL casing in the digital supporting material summary', () => {
-		for (const url of ['https://www.example.com/LocalPlan', 'www.example.com/LocalPlan']) {
+	it('shows the digital supporting material as a link that preserves URL casing', () => {
+		for (const [url, href] of [
+			['https://www.example.com/LocalPlan', 'https://www.example.com/LocalPlan'],
+			['www.example.com/LocalPlan', 'https://www.example.com/LocalPlan']
+		]) {
 			const journey = createTestJourney({ digitalSupportingMaterialLink: url });
 			const question = journey.getQuestionByParams({
 				section: 'plan-content-evidence',
@@ -76,7 +79,8 @@ describe('createJourney', () => {
 			assert.ok(question);
 			const [row] = question.formatAnswerForSummary('plan-content-evidence', journey, url);
 
-			assert.strictEqual(row.value, url);
+			assert.strictEqual(row.key, 'Digital supporting material');
+			assert.strictEqual(row.value, `<a href="${href}" class="govuk-link">${url}</a>`);
 		}
 	});
 
