@@ -24,9 +24,12 @@ describe('getExaminingInspectorNames', () => {
 		return { service, entraClient, findUnique };
 	}
 
-	it('looks up the name of each assigned examining inspector in order', async () => {
+	it('looks up the name of the first inspector and each additional inspector in appointment order', async () => {
 		const { service, entraClient, findUnique } = createService(
-			{ examiningInspector1: 'inspector-1', examiningInspector2: null, examiningInspector3: 'inspector-3' },
+			{
+				examiningInspector1: 'inspector-1',
+				additionalExaminingInspectors: [{ examiningInspector: 'inspector-3' }]
+			},
 			{
 				'inspector-1': { givenName: 'Jane', surname: 'Smith' },
 				'inspector-3': { givenName: 'Alex', surname: null }
@@ -44,7 +47,13 @@ describe('getExaminingInspectorNames', () => {
 				where: { reference: 'PLAN-1' },
 				select: {
 					examinationInfo: {
-						select: { examiningInspector1: true, examiningInspector2: true, examiningInspector3: true }
+						select: {
+							examiningInspector1: true,
+							additionalExaminingInspectors: {
+								orderBy: { createdDate: 'asc' },
+								select: { examiningInspector: true }
+							}
+						}
 					}
 				}
 			}

@@ -315,7 +315,11 @@ export async function sendAppointedInspectorNotifyEmail(
 	if (!caseRecord) {
 		throw new Error(`Case not found for reference '${reference}'`);
 	}
-	const examInfo = await service.db.examinationInfo.findUnique({ where: { caseId: caseRecord.id } });
+	// include the additional inspectors so their contacts are looked up too (LP-1018)
+	const examInfo = await service.db.examinationInfo.findUnique({
+		where: { caseId: caseRecord.id },
+		include: { additionalExaminingInspectors: true }
+	});
 	const recipients = await getExaminingInspectorContacts(service, req, examInfo, inspectorIds);
 	await sendNotifyEmail(service, reference, 'appointedInspector', {
 		recipients,

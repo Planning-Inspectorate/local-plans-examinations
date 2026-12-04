@@ -299,16 +299,17 @@ describe('getExaminingInspectorContacts', () => {
 		return { service, entraClient };
 	}
 
-	it('returns the trimmed email of each assigned examining inspector in field order', async () => {
+	it('returns the trimmed email of the first inspector and the additional inspectors in appointment order', async () => {
 		const { service, entraClient } = createService({
 			'inspector-1': ' one@example.com ',
 			'inspector-3': 'three@example.com'
 		});
 
 		const result = await getExaminingInspectorContacts(service as unknown as ManageService, request, {
-			examiningInspector3: 'inspector-3',
 			examiningInspector1: 'inspector-1',
 			examiningInspector2: null,
+			// LP-1018: inspectors appointed after the first one are in the ExaminingInspector table
+			additionalExaminingInspectors: [{ examiningInspector: 'inspector-3' }],
 			status: 'not-an-inspector'
 		});
 
@@ -329,7 +330,10 @@ describe('getExaminingInspectorContacts', () => {
 		const result = await getExaminingInspectorContacts(
 			service as unknown as ManageService,
 			request,
-			{ examiningInspector1: 'inspector-1', examiningInspector2: 'inspector-2' },
+			{
+				examiningInspector1: 'inspector-1',
+				additionalExaminingInspectors: [{ examiningInspector: 'inspector-2' }]
+			},
 			['inspector-2', 'not-an-examining-inspector']
 		);
 
@@ -345,8 +349,7 @@ describe('getExaminingInspectorContacts', () => {
 
 		const result = await getExaminingInspectorContacts(service as unknown as ManageService, request, {
 			examiningInspector1: '',
-			examiningInspector2: 123,
-			examiningInspector3: undefined
+			additionalExaminingInspectors: [{}]
 		});
 
 		assert.deepStrictEqual(result, []);
@@ -363,8 +366,7 @@ describe('getExaminingInspectorContacts', () => {
 
 		const result = await getExaminingInspectorContacts(service as unknown as ManageService, request, {
 			examiningInspector1: 'inspector-1',
-			examiningInspector2: 'inspector-2',
-			examiningInspector3: 'inspector-3'
+			additionalExaminingInspectors: [{ examiningInspector: 'inspector-2' }, { examiningInspector: 'inspector-3' }]
 		});
 
 		assert.deepStrictEqual(result, ['three@example.com']);

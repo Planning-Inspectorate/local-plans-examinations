@@ -177,6 +177,18 @@ export class ExaminationPage extends GatewayBasePage {
 			this.hearingsHeadings.eq(index).should('have.text', `Hearing ${hearingNumbers} details`);
 		});
 	}
+	// LP-1018: the Inspectors section shows appointed inspectors and an Add inspector link
+	addInspector() {
+		this.mainContent.find('[data-cy="add-inspector"]').click();
+	}
+
+	verifyAddInspectorLink(href: string) {
+		this.mainContent.find('[data-cy="add-inspector"]').should('be.visible').and('have.attr', 'href', href);
+	}
+
+	verifyInspectorRemoveLink(number: number) {
+		this.mainContent.find('[data-cy="remove-inspector-' + number + '"]').should('be.visible');
+	}
 }
 
 export const examinationPage = new ExaminationPage();

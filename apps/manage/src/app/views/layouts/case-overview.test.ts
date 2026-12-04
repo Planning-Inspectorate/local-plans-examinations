@@ -323,3 +323,64 @@ describe('remove-assessor.njk', () => {
 		);
 	});
 });
+
+describe('case-overview.njk Inspectors block', () => {
+	function renderInspectors(context: Record<string, unknown>) {
+		return configureNunjucks().render('views/layouts/case-overview.njk', {
+			planTitle: 'somePlan',
+			reference: 'someCaseReference',
+			journeyResponse: { answers: { workshops: [], hearings: [] } },
+			summaryListData: {
+				sections: [{ heading: 'Inspectors', list: { rows: [] } }]
+			},
+			...context
+		});
+	}
+
+	it('shows a single Add inspector link when no inspectors are appointed', () => {
+		const html = renderInspectors({
+			inspectorLink: '/case/someCaseReference/examination/inspector/inspector/who-is-the-examining-inspector'
+		});
+
+		assertStringOccursInHtmlExactlyOnce(html, 'Add inspector');
+		assert.ok(html.includes('data-cy="add-inspector"'));
+		assert.ok(html.includes('data-cy="examining-inspectors-section"'));
+	});
+
+	it('shows numbered inspector rows with Remove links when inspectors are appointed', () => {
+		const html = renderInspectors({
+			inspectorLink: '/case/someCaseReference/examination/inspector/inspector/who-is-the-examining-inspector',
+			inspectingInspectors: [
+				{
+					number: 1,
+					name: 'Jane Inspector',
+					appointedDate: '24 November 2026',
+					removeLink: '/case/someCaseReference/examination/inspector/remove/first'
+				},
+				{
+					number: 2,
+					name: 'John Inspector',
+					appointedDate: '1 December 2026',
+					removeLink: '/case/someCaseReference/examination/inspector/remove/row-1'
+				}
+			]
+		});
+
+		assert.match(html, /Inspector 1\s*<\/dt>/);
+		assert.match(html, /Inspector 2\s*<\/dt>/);
+		assert.ok(html.includes('Jane Inspector'));
+		assert.ok(html.includes('John Inspector'));
+		assert.ok(html.includes('Inspector 1 appointed'));
+		assert.ok(html.includes('Inspector 2 appointed'));
+		assert.ok(html.includes('data-cy="remove-inspector-1"'));
+		assert.ok(html.includes('data-cy="remove-inspector-2"'));
+		assertStringOccursInHtmlExactlyOnce(html, 'Add inspector');
+	});
+
+	it('renders nothing when the handler provides no data', () => {
+		const html = renderInspectors({});
+
+		assert.equal(html.includes('Add inspector'), false);
+		assert.equal(html.includes('data-cy="remove-inspector-1"'), false);
+	});
+});
