@@ -730,7 +730,7 @@ export function buildExaminationMiddleware(service: PortalService) {
 			if (!documentId || typeof documentId !== 'string') {
 				throw new Error('Missing documentId for download');
 			}
-			await DocumentUtil.downloadDocumentToResponse(service, documentId, res);
+			await DocumentUtil.downloadDocumentToResponse(service, { documentGuid: documentId }, res);
 		}),
 		validate,
 		validationErrorHandler,

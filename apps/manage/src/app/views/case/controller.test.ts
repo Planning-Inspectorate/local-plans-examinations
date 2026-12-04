@@ -2156,23 +2156,28 @@ describe('downloadDocument', () => {
 		const mockDownload = mock.method(DocumentUtil, 'downloadDocumentToResponse', async () => {});
 		const req = {
 			params: {
-				documentId: 'some-document'
+				documentNameOrGuid: 'some-document'
 			}
 		};
 		const res = {};
 		await downloadDocument(service)(req as unknown as Request, res as Response);
-		assert.deepEqual(mockDownload.mock.calls[0].arguments, [service, 'some-document', res, { includeDeleted: true }]);
+		assert.deepEqual(mockDownload.mock.calls[0].arguments, [
+			service,
+			{ documentName: 'some-document', documentGuid: 'some-document' }, // Would be good to refactor this so only one gets sent
+			res,
+			{ includeDeleted: true }
+		]);
 	});
-	it('rejects when the documentId is not found in the request', async () => {
+	it('rejects when the documentNameOrGuid is not found in the request', async () => {
 		const service = createService();
-		const mockDownload = mock.method(DocumentUtil, 'downloadDocumentToResponse', async () => {});
+		mock.method(DocumentUtil, 'downloadDocumentToResponse', async () => {});
 		const req = {
 			params: {}
 		};
 		const res = {};
 		assert.rejects(async () => {
 			await downloadDocument(service)(req as unknown as Request, res as Response);
-		}, /Missing a documentId from the download-case-document endpoint/);
+		}, /Missing a documentNameOrGuid from the download-case-document endpoint/);
 	});
 });
 

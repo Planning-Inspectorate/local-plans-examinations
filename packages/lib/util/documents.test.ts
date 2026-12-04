@@ -422,18 +422,17 @@ describe('getLatestDocumentBlobDetails', () => {
 			blobPath: 'a/path/to/myblob.txt',
 			fileName: 'myblob.txt'
 		};
-		const actualBlobDetails = await DocumentUtil.getLatestDocumentBlobDetails(
-			service as unknown as Service,
-			documentId
-		);
+		const actualBlobDetails = await DocumentUtil.getLatestDocumentBlobDetails(service as unknown as Service, {
+			documentGuid: documentId
+		});
 		assert.deepEqual(actualBlobDetails, expectedBlobDetails);
 	});
 	it('rejects queries that cannot find a document', async () => {
 		const documentId = 'document-1';
 		const service = createMockService({});
 		assert.rejects(async () => {
-			await DocumentUtil.getLatestDocumentBlobDetails(service as unknown as Service, documentId);
-		}, /Could not find an active document version for 'document-1'/);
+			await DocumentUtil.getLatestDocumentBlobDetails(service as unknown as Service, { documentGuid: documentId });
+		}, /Could not find an active document version for document with guid 'document-1'/);
 	});
 	it('rejects queries that have no latest version of the document', async () => {
 		const documentId = 'document-1';
@@ -447,7 +446,7 @@ describe('getLatestDocumentBlobDetails', () => {
 			]
 		});
 		assert.rejects(async () => {
-			await DocumentUtil.getLatestDocumentBlobDetails(service as unknown as Service, documentId);
+			await DocumentUtil.getLatestDocumentBlobDetails(service as unknown as Service, { documentGuid: documentId });
 		});
 	});
 	it('rejects cases where the container name is missing from the latest document version', async () => {
@@ -466,7 +465,7 @@ describe('getLatestDocumentBlobDetails', () => {
 			]
 		});
 		assert.rejects(async () => {
-			await DocumentUtil.getLatestDocumentBlobDetails(service as unknown as Service, documentId);
+			await DocumentUtil.getLatestDocumentBlobDetails(service as unknown as Service, { documentGuid: documentId });
 		});
 	});
 	it('rejects cases where the blob path is missing from the latest document version', async () => {
@@ -485,7 +484,7 @@ describe('getLatestDocumentBlobDetails', () => {
 			]
 		});
 		assert.rejects(async () => {
-			await DocumentUtil.getLatestDocumentBlobDetails(service as unknown as Service, documentId);
+			await DocumentUtil.getLatestDocumentBlobDetails(service as unknown as Service, { documentGuid: documentId });
 		});
 	});
 	it('rejects cases where the file name is missing from the latest document version', async () => {
@@ -504,7 +503,7 @@ describe('getLatestDocumentBlobDetails', () => {
 			]
 		});
 		assert.rejects(async () => {
-			await DocumentUtil.getLatestDocumentBlobDetails(service as unknown as Service, documentId);
+			await DocumentUtil.getLatestDocumentBlobDetails(service as unknown as Service, { documentGuid: documentId });
 		});
 	});
 });
@@ -519,7 +518,11 @@ describe('downloadDocumentToResponse', () => {
 	const res = {};
 	it('can download blob data to a response object', async () => {
 		mock.method(DocumentUtil, 'getLatestDocumentBlobDetails', async () => blobDetails);
-		await DocumentUtil.downloadDocumentToResponse(service as unknown as Service, '1', res as unknown as Response);
+		await DocumentUtil.downloadDocumentToResponse(
+			service as unknown as Service,
+			{ documentGuid: '1' },
+			res as unknown as Response
+		);
 		assert.deepStrictEqual(service.createFileStorage.mock.calls[0].arguments, [undefined, blobDetails.containerName]);
 		assert.deepStrictEqual(MOCK_BLOB_STORAGE_UTIL.downloadToExpressResponse.mock.calls[0].arguments, [
 			blobDetails.blobPath,
