@@ -22,7 +22,7 @@ describe('Gateway 3 submission 2 previous submission journeys', () => {
 	it('Navigates to Submission 1 and back to the resubmission page', { tags: ['smoke'] }, () => {
 		loadPlanDetails().then((plan) => {
 			gateway3ResubmissionPage.visit(plan.urlReference);
-			gateway3ResubmissionPage.clickPreviousSubmission(1);
+			gateway3ResubmissionPage.clickPreviousSubmissionRow(1);
 
 			gateway3PreviousSubmissionPage.verifyLoaded('1');
 			gateway3PreviousSubmissionPage.verifyNoEditingControls();
@@ -47,7 +47,7 @@ describe('Gateway 3 submission 3 previous submission journeys', () => {
 	it('Navigates from Submission 2 to Submission 1', { tags: ['regression'] }, () => {
 		loadPlanDetails().then((plan) => {
 			gateway3ResubmissionPage.visit(plan.urlReference);
-			gateway3ResubmissionPage.clickPreviousSubmission(2);
+			gateway3ResubmissionPage.clickPreviousSubmissionRow(2);
 
 			gateway3PreviousSubmissionPage.verifyLoaded('2');
 			gateway3PreviousSubmissionPage.verifyNoEditingControls();

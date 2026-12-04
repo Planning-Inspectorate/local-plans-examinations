@@ -155,6 +155,45 @@ describe('buildGetResubmissionPage', () => {
 		assert.strictEqual(previousSubmissions[0].number, 1);
 	});
 
+	it('renders previous submissions in descending order (LPBO-467)', () => {
+		const handler = buildGetResubmissionPage();
+		const req = {
+			params: { planReference: 'PLAN-001' },
+			currentCase: {
+				planTitle: 'East Borough Local Plan',
+				gateway3Info: {
+					submissions: [
+						{
+							completionDate: new Date('2026-06-20'),
+							submittedDate: new Date('2026-06-20'),
+							decision: GATEWAY_3_DECISION_ID.PROCEED_TO_EXAMINATION
+						},
+						{
+							completionDate: new Date('2026-07-01'),
+							submittedDate: new Date('2026-07-01'),
+							decision: GATEWAY_3_DECISION_ID.RESUBMISSION_REQUIRED
+						},
+						{ completionDate: null, submittedDate: null, decision: null }
+					]
+				},
+				documents: []
+			},
+			session: { fileUploader: {} }
+		} as unknown as Request;
+		const { res, calls } = buildMockResponse();
+
+		handler(req, res, () => {});
+
+		const [view, data] = calls[0].args as [string, Record<string, unknown>];
+		assert.ok(view.includes('resubmission.njk'));
+		assert.strictEqual(data.submissionNumber, 3);
+		const previousSubmissions = data.previousSubmissions as { number: number }[];
+		assert.deepStrictEqual(
+			previousSubmissions.map((s) => s.number),
+			[2, 1]
+		);
+	});
+
 	it('sets backLinkUrl and saveAndComeBackUrl to plan overview', () => {
 		const handler = buildGetResubmissionPage();
 		const req = {
