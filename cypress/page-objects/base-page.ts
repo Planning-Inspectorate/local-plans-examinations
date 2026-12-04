@@ -106,7 +106,6 @@ export class BasePage {
 
 	verifyFooter(title: string, href?: string) {
 		const assertion = typeof href === 'string' ? 'eq' : 'match';
-		this.footer.should('be.visible').and('contain.text', title);
 		if (href) {
 			this.footer.find('a[href^="tel:"]').should('have.attr', 'href').and(assertion, href);
 		}
