@@ -9,7 +9,8 @@ import {
 	clearQaInspectorDraft,
 	getQaInspectorDraft,
 	setQaInspectorDraft,
-	updateQaInspectorDraft
+	updateQaInspectorDraft,
+	qaInspectorDraftAnswers
 } from './qa-inspector-helper.ts';
 
 function createReq(session: Record<string, unknown> = {}) {
@@ -68,6 +69,22 @@ describe('qa-inspector-helper drafts', () => {
 			const draft = updateQaInspectorDraft(undefined, { qaInspectorName: ' Jane Inspector ' });
 
 			assert.deepEqual(draft, { name: 'Jane Inspector', lastEdited: 'name' });
+		});
+
+		it('defaults the appointment date to today (UK time) when no date has been chosen, so the Change page pre-populates', () => {
+			const answers = qaInspectorDraftAnswers({ name: 'Jane Inspector' });
+
+			assert.equal(answers.qaInspectorName, 'Jane Inspector');
+			const appointed = new Date(String(answers.qaInspectorAppointmentDate));
+			assert.equal(
+				appointed.toISOString().slice(0, 10),
+				new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' }),
+				'expected the UK current date'
+			);
+
+			// the chosen date always wins over the default
+			const withDate = qaInspectorDraftAnswers({ name: 'Jane Inspector', appointedDate: '2026-12-12T00:00:00.000Z' });
+			assert.equal(withDate.qaInspectorAppointmentDate, '2026-12-12T00:00:00.000Z');
 		});
 
 		it('merges a date answer into an existing draft as ISO so the date page pre-populates', () => {

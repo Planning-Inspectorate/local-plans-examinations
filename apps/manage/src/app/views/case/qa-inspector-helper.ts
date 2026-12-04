@@ -1,4 +1,5 @@
 import type { Request } from 'express';
+import { startOfDay } from '@planning-inspectorate/dynamic-forms';
 import type { PrismaClient } from '@pins/local-plans-database/src/client/client.ts';
 import { questions } from './questions.ts';
 import { COMMON_CONSTS } from '../../classes/common-consts.ts';
@@ -50,7 +51,9 @@ export function clearQaInspectorDraft(req: Request, reference: string) {
 }
 
 /**
- * The answers the QA inspector journey questions read from, built from the session draft
+ * The answers the QA inspector journey questions read from, built from the session draft.
+ * The appointment date falls back to today (UK time), so the Change page pre-populates
+ * the fields with the same default the confirm page displays (LPBO-478 QA fix).
  */
 export function qaInspectorDraftAnswers(draft: QaInspectorDraft | undefined): Record<string, unknown> {
 	if (!draft) {
@@ -58,7 +61,7 @@ export function qaInspectorDraftAnswers(draft: QaInspectorDraft | undefined): Re
 	}
 	return {
 		qaInspectorName: draft.name ?? '',
-		qaInspectorAppointmentDate: draft.appointedDate
+		qaInspectorAppointmentDate: draft.appointedDate ?? startOfDay().toISOString()
 	};
 }
 

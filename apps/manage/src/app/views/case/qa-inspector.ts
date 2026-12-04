@@ -20,6 +20,7 @@ import {
 	addQaInspector,
 	clearQaInspectorDraft,
 	getQaInspectorDraft,
+	qaInspectorDraftAnswers,
 	getQaInspectorUrls,
 	getQaInspectors,
 	removeQaInspector,
@@ -69,7 +70,7 @@ export function registerQaInspectorJourney(router: IRouter, service: ManageServi
 		res.locals.journeyResponse = new JourneyResponse(
 			COMMON_CONSTS.QA_INSPECTOR_JOURNEY_ID,
 			'',
-			draft ? { qaInspectorName: draft.name ?? '', qaInspectorAppointmentDate: draft.appointedDate } : {}
+			qaInspectorDraftAnswers(draft)
 		);
 		next();
 	};
