@@ -57,6 +57,15 @@ resource "azurerm_storage_container" "local_planning_documents" {
   container_access_type = "private"
 }
 
+# Local Plans CI seeds and cleans up the performance document in Test.
+resource "azurerm_role_assignment" "performance_documents_contributor" {
+  count                = var.environment == "test" ? 1 : 0
+  scope                = azurerm_storage_container.local_planning_documents.id
+  role_definition_name = "Storage Blob Data Contributor"
+  principal_id         = "a65ec751-5eb7-4cf7-8a26-af0a052454ff"
+  principal_type       = "ServicePrincipal"
+}
+
 resource "azurerm_eventgrid_topic" "document_scan_results" {
   #checkov:skip=CKV_AZURE_192: TODO: Ensure that Azure Event Grid Topic local Authentication is disabled
   #checkov:skip=CKV_AZURE_193: TODO: Ensure public network access is disabled for Azure Event Grid Topic
