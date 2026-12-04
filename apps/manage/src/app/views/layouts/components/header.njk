@@ -1,7 +1,8 @@
 {% from "govuk/components/service-navigation/macro.njk" import govukServiceNavigation %}
+{% from "govuk/components/phase-banner/macro.njk" import govukPhaseBanner %}
 {% from "ui/header/pins-header.njk" import pinsHeader %}
 
-{% macro header(serviceName) %}
+{% macro header(serviceName, uatFeedbackBanner, uatFeedbackUrl) %}
     {{ pinsHeader({isExternal: true}) }}
 
     {{ govukServiceNavigation({
@@ -23,4 +24,13 @@
             }
         ]
     }) }}
+
+    {% if uatFeedbackBanner %}
+        <div class="govuk-width-container">
+            {{ govukPhaseBanner({
+                tag: { text: "Beta" },
+                html: 'This is a new service. Help us improve it and <a class="govuk-link" href="' + uatFeedbackUrl + '" target="_blank" rel="noopener noreferrer">give your feedback (opens in new tab)</a>'
+            }) }}
+        </div>
+    {% endif %}
 {% endmacro %}

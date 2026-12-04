@@ -59,6 +59,7 @@ export interface Config extends ConfigWithBlob {
 	appName: 'manage';
 	notifyCallbackEnabled: boolean;
 	clarityId?: string;
+	environment: string;
 	googleAnalyticsId?: string;
 }
 
@@ -218,6 +219,7 @@ export function loadConfig(): Config {
 		GOV_NOTIFY_EXAMINATION_OUTCOME_SOUND_TEMPLATE_ID,
 		GOV_NOTIFY_EXAMINATION_OUTCOME_UNSOUND_TEMPLATE_ID,
 		CLARITY_ID,
+		ENVIRONMENT,
 		GOOGLE_ANALYTICS_ID,
 		ODW_SERVICE_BUS_NAME
 	} = process.env;
@@ -353,6 +355,7 @@ export function loadConfig(): Config {
 		appName: 'manage',
 		notifyCallbackEnabled: FEATURE_FLAG_NOTIFY_CALLBACK_ENABLED === 'true',
 		clarityId: CLARITY_ID || undefined,
+		environment: ENVIRONMENT || 'local',
 		googleAnalyticsId: GOOGLE_ANALYTICS_ID || undefined,
 		odw: {
 			odwServiceBusName: ODW_SERVICE_BUS_NAME
