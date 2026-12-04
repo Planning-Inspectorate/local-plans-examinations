@@ -57,6 +57,12 @@ export function getPlanStatusClasses(statusText: string) {
 	return PLAN_STATUS_CLASS_MAP[statusText] ?? 'govuk-tag--turquoise';
 }
 
+export const LPA_STATUS_DOC_MAP: Record<string, string> = {
+	unread: `<strong class="govuk-tag govuk-tag--blue">Unread</strong>`,
+	read: `<strong class="govuk-tag govuk-tag--green">Read</strong>`,
+	flag: `<strong class="govuk-tag govuk-tag--yellow">Flagged</strong>`
+};
+
 const EXAMINATION_FIELDS = [
 	['submissionForExaminationDate', 'Submission received'],
 	...EXAMINING_INSPECTOR_FIELDS.map((field) => [field, 'Exam in progress'] as const),

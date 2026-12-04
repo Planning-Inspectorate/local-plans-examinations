@@ -1448,6 +1448,75 @@ export function handleMulterFileSizeError(err: Error, req: Request, res: Respons
 	return next(err);
 }
 
+export function updateLpaDocumentStatus(service: ManageService) {
+	return asyncHandler(async (req: Request, res: Response) => {
+		const reference = getParam(req.params.reference);
+		const documentGuid = getParam(req.params.documentGuid);
+		const action = getParam(req.params.action);
+
+		const account = service.authDisabled ? undefined : authSession.getAccount(req.session);
+		const accountId = account?.localAccountId;
+
+		if (!accountId) {
+			return res.sendStatus(403);
+		}
+
+		// Confirm that the document belongs to this case.
+		const document = await service.db.document.findFirst({
+			where: {
+				guid: documentGuid,
+				case: {
+					reference
+				},
+				isDeleted: false,
+				isTemp: false
+			},
+			select: {
+				guid: true
+			}
+		});
+
+		if (!document) {
+			return res.sendStatus(404);
+		}
+
+		const existingStatus = await service.db.docViewStatus.findFirst({
+			where: {
+				documentGuid,
+				accountId
+			}
+		});
+
+		if (existingStatus && action == 'unflag') {
+			await service.db.docViewStatus.update({
+				where: { id: existingStatus.id },
+				data: { status: 'read' }
+			});
+		} else if (existingStatus) {
+			await service.db.docViewStatus.update({
+				where: { id: existingStatus.id },
+				data: { status: action }
+			});
+		} else {
+			await service.db.docViewStatus.create({
+				data: {
+					documentGuid,
+					accountId,
+					status: action
+				}
+			});
+		}
+
+		const redirectUrl =
+			`/case/${encodeURIComponent(reference)}` +
+			`/${COMMON_CONSTS.GATEWAY_2_JOURNEY_ID}` +
+			`/gateway-2/gateway2Documents`;
+		console.log('here3232', redirectUrl);
+
+		return res.redirect(redirectUrl);
+	});
+}
+
 /**
  * Alter the properties of specific questions before they are rendered. This is useful for properties whose value is derived
  * from a condition
@@ -1463,6 +1532,8 @@ export function preprocessQuestionProperties(
 ) {
 	return asyncHandler(async (req: Request, _res: Response, next: NextFunction) => {
 		const reference = getParam(req.params.reference);
+		const account = service.authDisabled ? undefined : authSession.getAccount(req.session);
+		const accountId = account?.localAccountId;
 		if (journeyId == COMMON_CONSTS.OVERVIEW_JOURNEY_ID) {
 			if (req.method == 'POST' && String(req.url).includes('case-details/case-notes')) {
 				req.params.question = 'case-notes';
@@ -1470,23 +1541,55 @@ export function preprocessQuestionProperties(
 			}
 		}
 		if (journeyId == COMMON_CONSTS.GATEWAY_2_JOURNEY_ID) {
-			// Format the Start date answer into a human-readable date
+			// Format the workshop dates into human-readable dates
 			const workshopAnswers = _res.locals.journeyResponse.answers.workshops ?? [];
+
 			for (let i = 0; i < workshopAnswers.length; i++) {
 				workshopAnswers[i].workshopDate =
 					workshopAnswers[i].workshopDate && typeof workshopAnswers[i].workshopDate != 'string'
 						? formatDateToString(workshopAnswers[i].workshopDate)
 						: null;
 			}
+
 			const caseDetails = await service.db.case.findUnique({
-				include: {
-					gateway2Info: true
-				},
 				where: {
 					reference
+				},
+				include: {
+					gateway2Info: true,
+					documents: {
+						where: {
+							documentSetId: { in: gateway2SetIds },
+							isDeleted: false,
+							isTemp: false
+						},
+						select: {
+							guid: true,
+							name: true,
+							viewStatus: {
+								where: {
+									// Use accountId directly; don't read it from req.params here
+									accountId: accountId ?? '__no_account__'
+								},
+								select: {
+									accountId: true,
+									status: true
+								}
+							}
+						}
+					}
 				}
 			});
+
+			// Make the data available to the custom question's toViewModel()
+			Object.assign(req.params, {
+				currentAccountId: accountId,
+				csrfToken: _res.locals._csrf,
+				caseDetails
+			});
+
 			const gateway2Complete = !!caseDetails?.gateway2Info?.workshopDocumentUploadedDate;
+
 			if (gateway2Complete) {
 				questions['gateway2WorkshopDocuments'].actionLink = {
 					href: `/case/${reference}/gateway-2/workshop/gateway-2-workshop-documents/check`,

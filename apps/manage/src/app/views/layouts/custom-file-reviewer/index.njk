@@ -1,5 +1,5 @@
 {% extends layoutTemplate %}
-{% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+{% from "govuk/components/table/macro.njk" import govukTable %}
 
 {% block before_content %}
 	{% if backLink %}
@@ -23,7 +23,10 @@
             {{ group.category | capitalize }} documents
           </h2>
 
-          {{ govukSummaryList({ rows: group.rows }) }}
+          {{ govukTable({
+          firstCellIsHeader: false,
+          rows: group.rows
+        }) }}
         {% endfor %}
       </div>
   </div>

@@ -464,6 +464,7 @@ model Document {
   documentSet           DocumentSet       @relation(fields: [documentSetId], references: [id], onUpdate: NoAction, onDelete: NoAction)
   documentSetId         String            @db.NVarChar(20)
   createdAt             DateTime          @default(now())
+  viewStatus            docViewStatus[]
   /// Soft delete
   isDeleted             Boolean           @default(false)
   /// Cached pointer to the current version so list and download views do not need to calculate it.
@@ -475,6 +476,17 @@ model Document {
   @@unique([name, documentSetId])
   @@unique([guid, latestVersionId])
   @@index([caseId, documentSetId])
+}
+
+model docViewStatus {
+  id           String @id @default(uuid()) @db.UniqueIdentifier
+  documentGuid String @db.UniqueIdentifier
+  accountId    String
+  status       String
+
+  doc Document @relation(fields: [documentGuid], references: [guid])
+
+  @@index([documentGuid])
 }
 
 /// DocumentVersion model

@@ -1,7 +1,7 @@
 import { Question } from '@planning-inspectorate/dynamic-forms/src/questions/question.js';
 import { COMMON_CONSTS } from '../../../classes/common-consts.ts';
 import { frontOfficeGateway2questions } from '@pins/local-plans-lib/app/questions.ts';
-
+import { LPA_STATUS_DOC_MAP } from '../../../classes/status-tag-classes.ts';
 const EXCLUDED_DOCUMENT_TITLES = new Set(['workshop document']);
 
 export function getReviewableDocuments(group: any): any[] {
@@ -27,19 +27,37 @@ export default class CustomFileReviewerQuestion extends Question {
 	}
 
 	toViewModel(options: any) {
+		console.log('options.params?._csrf', options.params?.csrfToken);
 		const viewModel = super.toViewModel(options);
 		const reference = options.params.reference;
+		const currentAccount = options.params.currentAccountId;
+		const lpaStatusDocMap = options.params.caseDetails.documents;
+		const csrfToken = options.params?.csrfToken;
 		return {
 			...viewModel,
-			documentGroups: this.buildSummaryList(Array.isArray(viewModel.answer) ? viewModel.answer : [], reference)
+			documentGroups: this.buildSummaryList(
+				Array.isArray(viewModel.answer) ? viewModel.answer : [],
+				reference,
+				currentAccount,
+				lpaStatusDocMap,
+				csrfToken
+			)
 		};
 	}
 
-	buildSummaryList(documentGroups: any[], reference: string) {
+	buildSummaryList(
+		documentGroups: any[],
+		reference: string,
+		currentAccount: string,
+		lpaStatusDocMap: any[],
+		csrfToken: string
+	) {
 		return documentGroups.map((group: any) => ({
 			category: group.category,
 			rows: getReviewableDocuments(group).map((document: any) => {
 				const files = document.files ?? [];
+
+				let statusTag = '';
 
 				const fileLinksHtml =
 					files.length > 0
@@ -58,38 +76,68 @@ export default class CustomFileReviewerQuestion extends Question {
 						document.title.trim().replace(/\s+/g, ' ').toLowerCase()
 				);
 
-				const actions = fileLinksHtml.includes('Not provided')
-					? [
-							{
-								href: questionConfig
-									? `/case/${encodeURIComponent(reference)}/${COMMON_CONSTS.GATEWAY_2_JOURNEY_ID}/gateway-2/${questionConfig.url}`
-									: '#',
-								text: 'Add',
-								visuallyHiddenText: document.title
-							}
-						]
-					: [
-							{
-								href: questionConfig
-									? `/case/${encodeURIComponent(reference)}/${COMMON_CONSTS.GATEWAY_2_JOURNEY_ID}/gateway-2/${questionConfig.url}/check`
-									: '#',
-								text: 'Manage',
-								visuallyHiddenText: document.title
-							},
-							{
-								href: questionConfig
-									? `/case/${encodeURIComponent(reference)}/${COMMON_CONSTS.GATEWAY_2_JOURNEY_ID}/gateway-2/${questionConfig.url}`
-									: '#',
-								text: 'Add',
-								visuallyHiddenText: document.title
-							}
-						];
+				const baseUrl = questionConfig
+					? `/case/${encodeURIComponent(reference)}/${COMMON_CONSTS.GATEWAY_2_JOURNEY_ID}/gateway-2/${questionConfig.url}`
+					: '#';
 
-				return {
-					key: { text: document.title },
-					value: { html: fileLinksHtml },
-					actions: { items: actions }
-				};
+				let actions = `<a href="${baseUrl}" class="govuk-link">Add</a>`;
+
+				if (files.length > 0) {
+					actions += ` | <a href="${baseUrl}/check" class="govuk-link">Manage</a><br>`;
+
+					const doc = lpaStatusDocMap.find((item: any) => item.name === files[0].id);
+
+					const accountStatus = doc?.viewStatus?.find((item: any) => item.accountId === currentAccount);
+
+					const status = accountStatus?.status ?? 'unread';
+
+					statusTag = LPA_STATUS_DOC_MAP[status];
+					console.log('dsdsdsdsds', statusTag, status);
+
+					switch (status) {
+						case 'unread': {
+							actions += `
+								 | <form method="POST" action="${baseUrl}/read/${doc.guid}" class="govuk-!-display-inline">
+									<input type="hidden" name="_csrf" value="${csrfToken}">
+									<button type="submit" class="govuk-link" style="background:none;border:0;padding:0;cursor:pointer;font:inherit;text-decoration:underline;"> Read </button>
+								</form>
+								 | <form method="POST" action="${baseUrl}/flag/${doc.guid}" class="govuk-!-display-inline">
+									<input type="hidden" name="_csrf" value="${csrfToken}">
+									<button type="submit" class="govuk-link" style="background:none;border:0;padding:0;cursor:pointer;font:inherit;text-decoration:underline;"> Flag </button>
+								</form>
+							`;
+							break;
+						}
+						case 'read': {
+							actions += `
+								 | <form method="POST" action="${baseUrl}/unread/${doc.guid}" class="govuk-!-display-inline">
+									<input type="hidden" name="_csrf" value="${csrfToken}">
+									<button type="submit" class="govuk-link" style="background:none;border:0;padding:0;cursor:pointer;font:inherit;text-decoration:underline;"> Unread </button>
+								</form>
+								 | <form method="POST" action="${baseUrl}/flag/${doc.guid}" class="govuk-!-display-inline">
+									<input type="hidden" name="_csrf" value="${csrfToken}">
+									<button type="submit" class="govuk-link" style="background:none;border:0;padding:0;cursor:pointer;font:inherit;text-decoration:underline;"> Flag </button>
+								</form>
+							`;
+							break;
+						}
+						case 'flag': {
+							actions += `
+								 | <form method="POST" action="${baseUrl}/unread/${doc.guid}" class="govuk-!-display-inline">
+									<input type="hidden" name="_csrf" value="${csrfToken}">
+									<button type="submit" class="govuk-link" style="background:none;border:0;padding:0;cursor:pointer;font:inherit;text-decoration:underline;"> Unread </button>
+								</form>
+								 | <form method="POST" action="${baseUrl}/unflag/${doc.guid}" class="govuk-!-display-inline">
+									<input type="hidden" name="_csrf" value="${csrfToken}">
+									<button type="submit" class="govuk-link" style="background:none;border:0;padding:0;cursor:pointer;font:inherit;text-decoration:underline;"> Unflag </button>
+								</form>
+							`;
+							break;
+						}
+					}
+				}
+
+				return [{ text: document.title }, { html: fileLinksHtml }, { html: statusTag }, { html: actions }];
 			})
 		}));
 	}

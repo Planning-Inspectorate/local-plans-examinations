@@ -29,7 +29,8 @@ import {
 	journeyFileUploadQuestionConfigs,
 	issueMiqs,
 	issueGateway2WorkshopDocuments,
-	issueGateway2Document
+	issueGateway2Document,
+	updateLpaDocumentStatus
 } from './controller.ts';
 import { type SaveController } from './save/save-controller.ts';
 import { Gateway1SaveController } from './save/gateway-1-save-controller.ts';
@@ -606,6 +607,11 @@ function registerCaseJourney(
 		await getQuestions(service, req);
 		next();
 	});
+	const addCurrentUserToParams = (req: Request, _res: Response, next: NextFunction) => {
+		req.params.currentUser = authSession.getAccount(req.session)?.name ?? 'Unknown';
+		next();
+	};
+
 	const getJourney = buildGetJourney((req, journeyResponse) => createJourney(req, journeyResponse, questions));
 	const getJourneyResponse = buildGetJourneyMiddleware(service, journeyId, pageLoadHandler);
 
@@ -626,6 +632,7 @@ function registerCaseJourney(
 		resolveQuestions,
 		getJourney,
 		fileUploadMiddleware,
+		addCurrentUserToParams,
 		buildList()
 	);
 
@@ -633,6 +640,7 @@ function registerCaseJourney(
 	router.get(
 		questionPath,
 		getJourneyResponse,
+		addCurrentUserToParams,
 		preprocessQuestionProperties(service, journeyId, questions),
 		resolveQuestions,
 		getJourney,
@@ -662,6 +670,19 @@ function registerCaseJourney(
 	router.post(`/${path}/gateway-2/gateway-2/:question/check`, issueGateway2Document(service, journeyId));
 	router.post(`/${path}/gateway-3-submission-*submissionId/:question/check`, issueGateway3Document(service));
 
+	const validDocumentActions = new Set(['read', 'unread', 'flag', 'unflag']);
+
+	router.post(
+		`/${path}/gateway-2/:question/:action/:documentGuid`,
+		(req, res, next) => {
+			if (typeof req.params.action !== 'string' || !validDocumentActions.has(req.params.action)) {
+				return next('route');
+			}
+
+			next();
+		},
+		updateLpaDocumentStatus(service)
+	);
 	// Save answer
 	router.post(
 		questionPath,
