@@ -119,14 +119,12 @@ export function buildSubmitEmailPage(service: PortalService): AsyncRequestHandle
 
 			req.session.email = sanitisedEmail;
 
-			const signInUrl = `${req.protocol}://${req.get('host')}${req.baseUrl}/enter-code`;
-
 			try {
 				await sendAuthCodeNotification(service, sanitisedEmail, {
-					authCode: otp,
-					expiryMinutes: '20',
-					caseReference: emailIsAssociatedToACase.reference,
-					signInUrl
+					['security_code']: otp,
+					['code_expiry']: '20',
+					['plan_ref']: emailIsAssociatedToACase.reference,
+					['contact_info']: ''
 				});
 			} catch (error) {
 				const reason = error instanceof NotifyError ? error.getReason() : undefined;
@@ -421,13 +419,11 @@ export function buildRequestNewCode(service: PortalService): AsyncRequestHandler
 				}
 			});
 
-			// Send the new OTP email
-			const signInUrl = `${req.protocol}://${req.get('host')}${req.baseUrl}/enter-code`;
 			await sendAuthCodeNotification(service, email, {
 				['security_code']: otp,
-				expiryMinutes: '20',
-				caseReference: caseRecord?.reference || '',
-				signInUrl
+				['code_expiry']: '20',
+				['plan_ref']: caseRecord?.reference || '',
+				['contact_info']: ''
 			});
 
 			logger.info('New OTP requested and sent');
