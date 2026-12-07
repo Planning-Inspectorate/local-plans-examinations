@@ -79,8 +79,10 @@ describe('sendAuthCodeNotification', () => {
 		await assert.rejects(
 			() =>
 				sendAuthCodeNotification(service, 'test@example.com', {
-					authCode: 'ABCDEFGH',
-					expiryMinutes: '20'
+					['security_code']: 'ABCDEFGH',
+					['code_expiry']: '20',
+					['plan_ref']: 'PLAN-123456',
+					['contact_info']: ''
 				}),
 			(err) => err === originalError
 		);
@@ -104,9 +106,10 @@ describe('sendAuthCodeNotification', () => {
 		await assert.rejects(
 			() =>
 				sendAuthCodeNotification(service, 'test@example.com', {
-					authCode: 'ABCDEFGH',
-					expiryMinutes: '20',
-					caseReference: 'PLAN-123456'
+					['security_code']: 'ABCDEFGH',
+					['code_expiry']: '20',
+					['plan_ref']: 'PLAN-123456',
+					['contact_info']: ''
 				}),
 			(err) => {
 				assert.strictEqual(err, notifyError);
