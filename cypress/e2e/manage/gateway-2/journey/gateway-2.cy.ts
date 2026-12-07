@@ -3,6 +3,7 @@ import {
 	gateway2ActualDatePage,
 	gateway2ExpectedDatePage,
 	gateway2ReportPage,
+	gateway2ReportManagePage,
 	gateway2SubmissionDocumentsPage,
 	gateway2WorkshopDocumentsCheckPage,
 	gateway2WorkshopDocumentsPage
@@ -48,44 +49,55 @@ describe('Gateway 2 updates', () => {
 		'shows the issued Gateway 2 report when re-entering the upload page and keeps it after leaving',
 		{ tags: ['regression', 'environment-smoke'] },
 		() => {
-			issueGateway2Report(seededCase.planTitle);
+			cy.get<SeededManageCase>('@seededCase').then(({ reference }) => {
+				issueGateway2Report(seededCase.planTitle, reference);
+				gateway2Page.verifySummaryRowContains(gateway2Report.row, gateway2Report.issuedDate);
 
-			gateway2Page.openActionLinkFor(gateway2Report.row);
-			cy.reload();
-			gateway2ReportPage.verifyFileUploaded(gateway2Report.fileName);
-			gateway2ReportPage.goBack();
+				gateway2Page.openActionLinkFor(gateway2Report.row);
+				gateway2ReportManagePage.verifyLoaded(reference);
+				gateway2ReportManagePage.verifyDocumentsPersisted(gateway2Report.fileName);
 
-			gateway2Page.verifyLoaded(seededCase.planTitle);
-			gateway2Page.verifySummaryRowContains(gateway2Report.row, gateway2Report.fileName);
-			gateway2Page.openActionLinkFor(gateway2Report.row);
-			gateway2ReportPage.verifyFileUploaded(gateway2Report.fileName);
+				gateway2ReportManagePage.goBack();
+				gateway2Page.verifyLoaded(seededCase.planTitle);
+				gateway2Page.verifySummaryRowContains(gateway2Report.row, gateway2Report.issuedDate);
+				gateway2Page.openActionLinkFor(gateway2Report.row);
+				gateway2ReportManagePage.verifyDocuments(gateway2Report.fileName);
+			});
 		}
 	);
 
 	it('discards an unconfirmed Gateway 2 report after using the Back link', { tags: ['regression'] }, () => {
-		gateway2Page.openActionLinkFor(gateway2Report.row);
-		gateway2ReportPage.verifyLoaded();
-		gateway2ReportPage.uploadAndVerifyFile(gateway2Report.fileName);
-		gateway2ReportPage.goBack();
+		cy.get<SeededManageCase>('@seededCase').then(({ reference }) => {
+			gateway2Page.openActionLinkFor(gateway2Report.row);
+			gateway2ReportManagePage.verifyLoaded(reference);
 
-		gateway2Page.verifyLoaded(seededCase.planTitle);
-		gateway2Page.openActionLinkFor(gateway2Report.row);
-		gateway2ReportPage.verifyLoaded();
-		gateway2ReportPage.verifyFileNotUploaded(gateway2Report.fileName);
+			gateway2ReportManagePage.addDocument();
+			gateway2ReportPage.verifyLoaded();
+			gateway2ReportPage.uploadAndVerifyFile(gateway2Report.fileName);
+			gateway2ReportPage.goBack();
+
+			gateway2ReportManagePage.verifyLoaded();
+			gateway2ReportManagePage.verifyNoDocuments();
+		});
 	});
 
 	it('discards an unconfirmed Gateway 2 report after leaving for Home', { tags: ['regression'] }, () => {
-		gateway2Page.openActionLinkFor(gateway2Report.row);
-		gateway2ReportPage.verifyLoaded();
+		cy.get<SeededManageCase>('@seededCase').then(({ reference }) => {
+			gateway2Page.openActionLinkFor(gateway2Report.row);
+			gateway2ReportManagePage.verifyLoaded(reference);
 
-		cy.location('pathname').then((uploadPath) => {
-			gateway2ReportPage.uploadAndVerifyFile(gateway2Report.fileName);
-			gateway2ReportPage.openServiceNavigationItem('Manage development plans');
-			manageHomePage.verifyLoaded();
-
-			gateway2ReportPage.visit(uploadPath);
+			gateway2ReportManagePage.addDocument();
 			gateway2ReportPage.verifyLoaded();
-			gateway2ReportPage.verifyFileNotUploaded(gateway2Report.fileName);
+
+			cy.location('pathname').then((uploadPath) => {
+				gateway2ReportPage.uploadAndVerifyFile(gateway2Report.fileName);
+				gateway2ReportPage.openServiceNavigationItem('Manage development plans');
+				manageHomePage.verifyLoaded();
+
+				gateway2ReportPage.visit(uploadPath);
+				gateway2ReportPage.verifyLoaded();
+				gateway2ReportPage.verifyFileNotUploaded(gateway2Report.fileName);
+			});
 		});
 	});
 

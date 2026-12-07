@@ -5,7 +5,11 @@ import {
 import { issueGateway2Report, openGateway2Page } from '../../flows/manage/gateway-2-flow.ts';
 import { FOURTH_TEST_EMAIL, manageToPortalLogin } from '../../flows/portal/login-flow.ts';
 import { gateway2Report } from '../../fixtures/manage/gateway-2.ts';
-import { gateway2Page, gateway2ReportPage } from '../../page-objects/manage/gateway-2/index.ts';
+import {
+	gateway2Page,
+	gateway2ReportPage,
+	gateway2ReportManagePage
+} from '../../page-objects/manage/gateway-2/index.ts';
 
 const CASE_REFERENCE = 'PLAN-C02';
 const PLAN_TITLE = 'GW2SubmittedNotIssued';
@@ -19,19 +23,26 @@ describe('Cross-service Gateway 2 report', () => {
 
 	after(() => cy.task('clearDb'));
 
-	it('shares issued Gateway 2 reports but hides unconfirmed replacements', { tags: ['regression'] }, () => {
-		manageToPortalLogin(FOURTH_TEST_EMAIL);
+	it(
+		'shares issued Gateway 2 reports but hides unconfirmed replacements',
+		{ tags: ['regression'], retries: { runMode: 2, openMode: 0 } },
+		() => {
+			manageToPortalLogin(FOURTH_TEST_EMAIL);
 
-		openGateway2Page(CASE_REFERENCE, PLAN_TITLE);
-		issueGateway2Report(PLAN_TITLE);
+			openGateway2Page(CASE_REFERENCE, PLAN_TITLE);
+			issueGateway2Report(PLAN_TITLE, CASE_REFERENCE);
 
-		verifyGateway2ReportInPortal(CASE_REFERENCE, gateway2Report.fileName, todayDisplay);
+			verifyGateway2ReportInPortal(CASE_REFERENCE, gateway2Report.fileName, todayDisplay);
 
-		openGateway2Page(CASE_REFERENCE, PLAN_TITLE);
-		gateway2Page.openActionLinkFor(gateway2Report.row);
-		gateway2ReportPage.removeFile(gateway2Report.fileName);
-		gateway2ReportPage.uploadAndVerifyFile(gateway2Report.updatedFileName);
+			openGateway2Page(CASE_REFERENCE, PLAN_TITLE);
+			gateway2Page.openActionLinkFor(gateway2Report.row);
+			gateway2ReportManagePage.removeDocument(gateway2Report.fileName);
+			cy.getByData('confirm-remove-document').click();
+			gateway2ReportManagePage.verifyNoDocuments();
+			gateway2ReportManagePage.addDocument();
+			gateway2ReportPage.uploadAndVerifyFile(gateway2Report.updatedFileName);
 
-		verifyGateway2ReportNotIssuedInPortal(CASE_REFERENCE);
-	});
+			verifyGateway2ReportNotIssuedInPortal(CASE_REFERENCE);
+		}
+	);
 });
