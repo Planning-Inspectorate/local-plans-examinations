@@ -424,7 +424,7 @@ export function buildRequestNewCode(service: PortalService): AsyncRequestHandler
 			// Send the new OTP email
 			const signInUrl = `${req.protocol}://${req.get('host')}${req.baseUrl}/enter-code`;
 			await sendAuthCodeNotification(service, email, {
-				authCode: otp,
+				['security_code']: otp,
 				expiryMinutes: '20',
 				caseReference: caseRecord?.reference || '',
 				signInUrl
