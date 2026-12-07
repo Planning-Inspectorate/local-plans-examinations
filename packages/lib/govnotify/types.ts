@@ -15,9 +15,10 @@ export interface NotifyConfig {
 }
 
 export interface AuthCodePersonalisation {
-	[key: string]: string;
-	authCode: string;
-	expiryMinutes: string;
+	security_code: string;
+	code_expiry: string;
+	contact_info: string;
+	plan_ref: string;
 }
 
 export type NotifyEmail = {
