@@ -402,15 +402,15 @@ for (let workshopId = 1; workshopId < NUM_GW2_WORKSHOP_QUESTIONS; workshopId++) 
 						fields: [
 							{
 								fieldName: `workshopDate-${workshopId}`,
-								validators: [new DateValidator('Input a valid date')]
+								validators: [new DateValidator('a valid date')]
 							},
 							{
 								fieldName: `workshopTime-${workshopId}_hour`,
-								validators: [new RequiredValidator(' a valid time')]
+								validators: [new RequiredValidator('Enter a valid time')]
 							},
 							{
 								fieldName: `workshopTime-${workshopId}_minute`,
-								validators: [new RequiredValidator(' a valid time')]
+								validators: [new RequiredValidator('Enter a valid time')]
 							}
 						]
 					})
@@ -452,8 +452,14 @@ const examinationPauseBaseQuestions: Record<string, ManageQuestionConfig> = {
 		url: 'examination-pause-start-date',
 		title: 'Examination pause date',
 		validators: [
-			new DateValidator('Input an exam pause start date', undefined, {
-				emptyErrorMessage: 'Please enter an input for the pause start date'
+			// Messages not set here are built from the label (e.g. 'The pause start date month must be between 1 and 12')
+			new DateValidator('the pause start date', undefined, {
+				emptyErrorMessage: 'Please enter a valid date',
+				noDayErrorMessage: 'The pause start date must include a day',
+				noMonthErrorMessage: 'The pause start date must include a month',
+				noYearErrorMessage: 'The pause start date must include a year',
+				noDayMonthErrorMessage: 'The pause start date must include a day and month',
+				noDayYearErrorMessage: 'The pause start date must include a day and year'
 			})
 		],
 		inputAttributes: { 'data-cy': 'examination-pause-start-date' }
@@ -473,7 +479,7 @@ const examinationPauseBaseQuestions: Record<string, ManageQuestionConfig> = {
 				},
 				maxLength: {
 					maxLength: 1000,
-					maxLengthMessage: 'Please ensure the pause details contains up to 1000 characters'
+					maxLengthMessage: 'Pause details must be 1000 characters or fewer'
 				}
 			})
 		],
@@ -486,8 +492,14 @@ const examinationPauseBaseQuestions: Record<string, ManageQuestionConfig> = {
 		url: 'examination-pause-end-date',
 		title: 'Examination restart date',
 		validators: [
-			new DateValidator('Input an exam pause restart date', undefined, {
-				emptyErrorMessage: 'Please enter an input for the restart date'
+			// Messages not set here are built from the label (e.g. 'The restart date month must be between 1 and 12')
+			new DateValidator('the restart date', undefined, {
+				emptyErrorMessage: 'Please enter a valid date',
+				noDayErrorMessage: 'The restart date must include a day',
+				noMonthErrorMessage: 'The restart date must include a month',
+				noYearErrorMessage: 'The restart date must include a year',
+				noDayMonthErrorMessage: 'The restart date must include a day and month',
+				noDayYearErrorMessage: 'The restart date must include a day and year'
 			})
 		],
 		inputAttributes: { 'data-cy': 'examination-pause-end-date' }
@@ -507,7 +519,7 @@ const examinationPauseBaseQuestions: Record<string, ManageQuestionConfig> = {
 				},
 				maxLength: {
 					maxLength: 1000,
-					maxLengthMessage: 'Please ensure the pause restart details contains up to 1000 characters'
+					maxLengthMessage: 'Restart details must be 1000 characters or fewer'
 				}
 			})
 		],
@@ -714,7 +726,7 @@ for (let hearingId = 1; hearingId < NUM_GW2_WORKSHOP_QUESTIONS; hearingId++) {
 						fields: [
 							{
 								fieldName: `hearingDate-${hearingId}`,
-								validators: [new DateValidator('Input a valid date')]
+								validators: [new DateValidator('a valid date')]
 							},
 							{
 								fieldName: `hearingTime-${hearingId}`,
@@ -1329,7 +1341,7 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		fieldName: 'assessorAppointmentDate',
 		url: 'gateway-2-assessor-appointed',
 		title: 'Appointed',
-		validators: [new DateValidator(' Input a valid date')],
+		validators: [new DateValidator('a valid date')],
 		inputAttributes: { 'data-cy': 'gateway-2-assessor-appointed' }
 	},
 	gateway2WorkshopDocuments: {
