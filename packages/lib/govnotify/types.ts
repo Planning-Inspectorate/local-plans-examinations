@@ -1,5 +1,5 @@
-export interface GovNotifyOptions {
-	personalisation: Record<string, string>;
+export interface GovNotifyOptions<P extends object = object> {
+	personalisation: P;
 	reference?: string;
 }
 
