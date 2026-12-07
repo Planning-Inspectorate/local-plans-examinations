@@ -1,14 +1,20 @@
 import BaseValidator from '@planning-inspectorate/dynamic-forms/src/validator/base-validator.js';
 import { body } from 'express-validator';
 
+const DEFAULT_MIN_YEAR = 2000;
+
 export interface DateRangeValidatorOptions {
 	startField: string;
 	endField: string;
 	messages: {
 		start: string;
 		end: string;
+		/** Shown when the submitted date is before 1 January of `minYear`. */
+		min?: string;
 	};
 	allowSameDay?: boolean;
+	/** Earliest allowed year. Dates before 1 January of this year are rejected. Defaults to 2000. */
+	minYear?: number;
 }
 
 export default class DateRangeValidator extends BaseValidator {
@@ -20,7 +26,8 @@ export default class DateRangeValidator extends BaseValidator {
 	}
 
 	/**
-	 * Validates that a submitted date range field is in the expected order relative to its paired start or end field.
+	 * Validates that a submitted date range field is not before the minimum date (1 January 2000 by default)
+	 * and is in the expected order relative to its paired start or end field.
 	 *
 	 * @param questionObj Object containing the field name to validate.
 	 * @return An express-validator validation chain for the submitted day field.
@@ -35,9 +42,17 @@ export default class DateRangeValidator extends BaseValidator {
 		}
 		const otherField = `${isStart ? this.opts.endField : this.opts.startField}${suffix}`;
 
+		const minYear = this.opts.minYear ?? DEFAULT_MIN_YEAR;
+		const minDayKey = minYear * 10000 + 101; // 1 January of minYear, as YYYYMMDD
+		const minMessage = this.opts.messages.min ?? `Date must be the same as or after 1 January ${minYear}`;
+
 		return body(`${fieldName}_day`).custom((_value, { req }) => {
 			const submitted = dayKeyFromBody(req.body ?? {}, fieldName);
 			if (submitted === undefined) return true;
+
+			if (submitted < minDayKey) {
+				throw new Error(minMessage);
+			}
 
 			const saved = dayKeyFromAnswer(req?.res?.locals?.journeyResponse?.answers?.[otherField]);
 			if (saved === undefined) return true;
