@@ -146,7 +146,7 @@ describe('Examination pause validation', () => {
 		restartDate.verifyLoaded(examinationPause.restartInput);
 		restartDate.clearDate();
 		restartDate.saveAndContinue();
-		restartDate.verifyValidationError('Please enter an input for the restart date');
+		restartDate.verifyValidationError('Please enter a valid date');
 		restartDate.goBack();
 		cy.reload();
 		examinationPage.verifyRestarted();
