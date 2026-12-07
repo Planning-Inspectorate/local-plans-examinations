@@ -11,6 +11,7 @@ import {
 	createExaminationHearingJourney,
 	createExaminationPauseJourney,
 	createGateway3Journey,
+	createGateway3ReportJourney,
 	createDeleteCaseJourney,
 	createTimetableJourney,
 	createGateway2AssessorJourney,
@@ -282,6 +283,7 @@ describe('gateway3Journey', () => {
 			submissionSections[0].questions.map((question) => question.fieldName),
 			['gateway3DocumentSubmission-1', 'decision-1']
 		);
+		assert.equal(submissionSections[0].questions[0].question, 'Gateway 3, submission 1');
 	});
 
 	it('shows one numbered section per submission when there are several', () => {
@@ -294,6 +296,41 @@ describe('gateway3Journey', () => {
 			.filter((segment) => segment.startsWith('gateway-3-submission'));
 
 		assert.deepEqual(segments, ['gateway-3-submission-1', 'gateway-3-submission-2']);
+		assert.deepEqual(
+			journey.sections
+				.filter((section) => section.segment.startsWith('gateway-3-submission'))
+				.map((section) => section.questions[0].question),
+			['Gateway 3, submission 1', 'Gateway 3, submission 2']
+		);
+	});
+});
+
+describe('createGateway3ReportJourney', () => {
+	it('uses the case reference and submission number in the decision page caption', () => {
+		const reference = 'LP-TEST-001';
+		const submissionId = 2;
+		const journey = createGateway3ReportJourney(
+			{
+				baseUrl: `/case/${reference}`,
+				params: { reference, question: `gateway-3-decision-${submissionId}` }
+			} as unknown as Request,
+			new JourneyResponse(COMMON_CONSTS.GATEWAY_3_REPORT_JOURNEY_ID, '', { submissions: [{}, {}] }),
+			questions
+		);
+		const section = journey.sections[0];
+		const question = section.questions[0];
+		const viewModel = question.toViewModel({
+			params: { reference, section: section.segment, question: question.url },
+			section,
+			journey
+		});
+		const documentQuestion = section.questions[1];
+
+		assert.equal(viewModel.pageCaption, `${reference.replace('-', '/')} - Gateway 3, submission ${submissionId}`);
+		assert.equal(viewModel.question.viewData.pageCaption, viewModel.pageCaption);
+		assert.equal(section.name, 'Gateway 3 report');
+		assert.notEqual(documentQuestion.viewData?.pageCaption, viewModel.pageCaption);
+		assert.equal(questions[`gateway3Decision-${submissionId}`].viewData?.pageCaption, undefined);
 	});
 });
 

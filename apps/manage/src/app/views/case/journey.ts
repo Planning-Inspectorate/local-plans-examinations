@@ -18,6 +18,7 @@ import {
 } from '../../util/journey-util.ts';
 import { EXAMINING_INSPECTOR_FIELDS } from '../../classes/case-field-mappings.ts';
 import { NUM_GW3_SUBMISSIONS_QUESTIONS } from '@pins/local-plans-database/src/seed/static-data/ids/document-set.ts';
+import { createGateway3DecisionQuestion } from './questions.ts';
 
 type JourneyWithReference = Journey & {
 	caseReference: string;
@@ -231,11 +232,14 @@ export function createGateway3ReportJourney(req: Request, response: JourneyRespo
 		throw Error('submissionData is null');
 	}
 	const submissionId = Number(String(req.params.question).split('-').at(-1));
+	const pageCaption = `${(req.params.reference as string).replace('-', '/')} - Gateway 3, submission ${submissionId}`;
+	const decisionQuestion = createGateway3DecisionQuestion(submissionId, pageCaption);
+
 	return new Journey({
 		journeyId: COMMON_CONSTS.GATEWAY_3_REPORT_JOURNEY_ID,
 		sections: [
 			new Section('Gateway 3 report', `gateway-3-submission-${submissionId}`)
-				.addQuestion(questions[`gateway3Decision-${submissionId}`])
+				.addQuestion(decisionQuestion)
 				.addQuestion(questions[`gateway3Documents-${submissionId}`])
 		],
 		journeyTemplate: 'views/layouts/forms-question.njk',
