@@ -7,6 +7,7 @@ import {
 	VIRUS_CHECK_STATUS_ID
 } from '../../packages/database/src/seed/static-data/ids/index.ts';
 import { gateway2SubmittedPlan } from '../fixtures/portal/gateway-2-uploads.ts';
+import { digitalSupportingMaterial } from '../fixtures/portal/digital-supporting-material.ts';
 
 export async function seedGateway2SubmittedDocuments() {
 	if (process.env.ENVIRONMENT_SMOKE === 'true') {
@@ -18,6 +19,9 @@ export async function seedGateway2SubmittedDocuments() {
 			where: { reference: gateway2SubmittedPlan.reference },
 			select: { id: true, submissionDate: true }
 		});
+
+		const { id: caseId } = currentCase;
+
 		if (!currentCase.submissionDate) {
 			throw new Error(`Case ${gateway2SubmittedPlan.reference} must already be submitted`);
 		}
@@ -51,6 +55,12 @@ export async function seedGateway2SubmittedDocuments() {
 				await db.document.update({ where: { guid }, data: { latestVersionId: 1 } });
 			}
 		}
+
+		await db.gateway2Info.update({
+			where: { caseId },
+			data: { digitalSupportingMaterialLink: digitalSupportingMaterial.value }
+		});
+
 		return null;
 	} finally {
 		await db.$disconnect();

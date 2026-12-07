@@ -8,6 +8,7 @@ import { gateway2ApplicationPage } from '../../../../page-objects/portal/gw2-app
 import type { Gateway2ReportIssuedFixture } from '../../../../fixtures/portal/types.ts';
 import { gateway2SubmittedPlan } from '../../../../fixtures/portal/gateway-2-uploads.ts';
 import { openGateway2ApplicationPage } from '../../../../flows/portal/plan-flow.ts';
+import { digitalSupportingMaterial } from '../../../../fixtures/portal/digital-supporting-material.ts';
 
 const loadReportIssuedPlan = () => cy.fixture<Gateway2ReportIssuedFixture>('portal/gateway-2-report-issued.json');
 
@@ -23,6 +24,10 @@ describe('Gateway 2 application page content after submission', () => {
 
 	it('Shows the Gateway 2 submission data has been recorded correctly', { tags: ['regression'] }, () => {
 		gateway2ApplicationPage.verifySubmittedApplication(gateway2SubmittedPlan.submittedDate, FOURTH_TEST_EMAIL);
+	});
+
+	it('Verifies the digital supporting material is displayed as a hyperlink', { tags: ['regression'] }, () => {
+		gateway2ApplicationPage.verifyHyperlink(digitalSupportingMaterial.value);
 	});
 
 	it('shows an online workshop meeting link without a venue or unuploaded documents', { tags: ['regression'] }, () => {
