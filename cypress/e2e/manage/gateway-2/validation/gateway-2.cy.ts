@@ -5,8 +5,10 @@ import {
 	gateway2Page,
 	gateway2ActualDatePage,
 	gateway2AssessorPage,
-	gateway2ReportPage
+	gateway2ReportPage,
+	gateway2ReportManagePage
 } from '../../../../page-objects/manage/gateway-2/index.ts';
+import type { SeededManageCase } from '../../../../flows/manage/seeded-case-flow.ts';
 
 describe('Gateway 2 validation', () => {
 	beforeEach(() => {
@@ -48,11 +50,16 @@ describe('Gateway 2 validation', () => {
 	});
 
 	it('shows an error when the Gateway 2 report is not uploaded', { tags: ['regression'] }, () => {
-		gateway2Page.openActionLinkFor(gateway2Report.row);
-		gateway2ReportPage.verifyLoaded();
-		gateway2ReportPage.saveAndReturn();
+		cy.get<SeededManageCase>('@seededCase').then(({ reference }) => {
+			gateway2Page.openActionLinkFor(gateway2Report.row);
+			gateway2ReportManagePage.verifyLoaded(reference);
+			gateway2ReportManagePage.addDocument();
 
-		gateway2ReportPage.verifyLoaded();
-		gateway2ReportPage.verifyValidationError(gateway2Report.validationMessage);
+			gateway2ReportPage.verifyLoaded();
+			gateway2ReportPage.saveAndReturn();
+
+			gateway2ReportPage.verifyLoaded();
+			gateway2ReportPage.verifyValidationError(gateway2Report.validationMessage);
+		});
 	});
 });
