@@ -3,6 +3,7 @@ import { openSeededExaminationSubmission } from '../../../../flows/portal/examin
 import type { PlanDetailsFixture } from '../../../../fixtures/portal/types.ts';
 import { examinationPage } from '../../../../page-objects/portal/examination/examination-application-page.ts';
 import { examinationSubmissionAppendix } from '../../../../fixtures/portal/examination-uploads.ts';
+import { examinationSubmissionWebsite } from '../../../../fixtures/portal/examination-website.ts';
 
 const loadPlanDetails = () => cy.fixture<PlanDetailsFixture>('portal/plan-details.json');
 const today = new Date();
@@ -31,6 +32,7 @@ describe('Examination application page content after submission', () => {
 			examinationPage.verifySubHeading('Documents');
 			examinationPage.verifySubmittedDocuments();
 			examinationPage.verifyNoAddOrChangeLinks();
+			examinationPage.verifyHyperlink(examinationSubmissionWebsite.value);
 			examinationPage.verifySubmitExaminationNotShown();
 		});
 	});

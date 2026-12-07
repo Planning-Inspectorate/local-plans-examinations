@@ -55,3 +55,55 @@ describe('WebsiteUrlValidator', () => {
 		assert.equal(request.body.examinationWebsiteUrl, 'www.example.gov.uk/examination');
 	});
 });
+
+describe('WebsiteUrlValidator with required: false', () => {
+	const errorMessage = 'Enter a valid link to your digital supporting material';
+	const optionalQuestion = { fieldName: 'digitalSupportingMaterialLink' } as Question;
+
+	async function validateOptional(value: unknown) {
+		const request = { body: { digitalSupportingMaterialLink: value } };
+		await new WebsiteUrlValidator(errorMessage, { required: false }).validate(optionalQuestion).run(request);
+		return { request, result: validationResult(request) };
+	}
+
+	it('is not required for journey completion', () => {
+		assert.equal(new WebsiteUrlValidator(errorMessage, { required: false }).isRequired(), false);
+	});
+
+	it('stays required when the option is not passed', () => {
+		assert.equal(new WebsiteUrlValidator(errorMessage).isRequired(), true);
+		assert.equal(new WebsiteUrlValidator(errorMessage, {}).isRequired(), true);
+	});
+
+	for (const value of ['', undefined]) {
+		it(`accepts ${value === '' ? 'an empty value' : 'a missing value'}`, async () => {
+			const { result } = await validateOptional(value);
+
+			assert.equal(result.isEmpty(), true);
+		});
+	}
+
+	for (const websiteUrl of ['https://www.example.gov.uk/local-plan', 'www.example.com']) {
+		it(`accepts ${websiteUrl}`, async () => {
+			const { result } = await validateOptional(websiteUrl);
+
+			assert.equal(result.isEmpty(), true);
+		});
+	}
+
+	for (const websiteUrl of ['httpp://aasdad.com', 'example.com', 'javascript:alert(1)', 'ftp://example.com']) {
+		it(`rejects ${websiteUrl} with the custom message`, async () => {
+			const { result } = await validateOptional(websiteUrl);
+
+			assert.equal(result.isEmpty(), false);
+			assert.equal(result.array()[0].msg, errorMessage);
+		});
+	}
+
+	it('trims surrounding whitespace from a provided link', async () => {
+		const { request, result } = await validateOptional('  www.example.gov.uk/local-plan  ');
+
+		assert.equal(result.isEmpty(), true);
+		assert.equal(request.body.digitalSupportingMaterialLink, 'www.example.gov.uk/local-plan');
+	});
+});

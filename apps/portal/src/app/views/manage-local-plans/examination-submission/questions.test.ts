@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
 	createDownloadDocumentSummaryFormatter,
-	createExaminationQuestions,
-	EXAMINATION_FILE_UPLOAD_QUESTIONS
+	EXAMINATION_FILE_UPLOAD_QUESTIONS,
+	createExaminationQuestions
 } from './questions.ts';
 
 describe('examination file upload questions', () => {
@@ -101,7 +101,7 @@ describe('Examination website summary', () => {
 	const question = createExaminationQuestions(undefined).examinationWebsite;
 	const journey = { getCurrentQuestionUrl: () => '/examination-website' } as never;
 
-	it('renders the website answer as a clickable, escaped link', () => {
+	it('renders the website answer as an escaped link that opens in a new tab', () => {
 		const [row] = question.formatAnswerForSummary(
 			'examination',
 			journey,
@@ -110,7 +110,7 @@ describe('Examination website summary', () => {
 
 		assert.equal(
 			row.value,
-			'<a href="https://example.com/library?year=2026&amp;section=main" class="govuk-link">https://example.com/library?year=2026&amp;section=main</a>'
+			'<a href="https://example.com/library?year=2026&amp;section=main" class="govuk-link" rel="noreferrer noopener" target="_blank">https://example.com/library?year=2026&amp;section=main</a>'
 		);
 	});
 
@@ -118,7 +118,10 @@ describe('Examination website summary', () => {
 		const [wwwRow] = question.formatAnswerForSummary('examination', journey, 'www.example.com');
 		const [unsupportedRow] = question.formatAnswerForSummary('examination', journey, 'javascript:example.com');
 
-		assert.equal(wwwRow.value, '<a href="https://www.example.com" class="govuk-link">www.example.com</a>');
+		assert.equal(
+			wwwRow.value,
+			'<a href="https://www.example.com" class="govuk-link" rel="noreferrer noopener" target="_blank">www.example.com</a>'
+		);
 		assert.equal(unsupportedRow.value, 'javascript:example.com');
 	});
 });
