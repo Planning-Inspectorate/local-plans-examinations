@@ -22,8 +22,10 @@ describe('sendAuthCodeNotification', () => {
 
 		await assert.doesNotReject(() =>
 			sendAuthCodeNotification(service, 'test@example.com', {
-				authCode: 'ABCDEFGH',
-				expiryMinutes: '20'
+				['security_code']: 'ABCDEFGH',
+				['code_expiry']: '20',
+				['plan_ref']: 'planRef',
+				['contact_info']: ''
 			})
 		);
 
@@ -34,20 +36,20 @@ describe('sendAuthCodeNotification', () => {
 		const service = createMockService();
 
 		await sendAuthCodeNotification(service, 'user@example.com', {
-			authCode: 'XYZABCDE',
-			expiryMinutes: '15',
-			caseReference: 'PLAN-123456',
-			signInUrl: 'https://portal.example.com/login/enter-code'
+			['security_code']: 'ABCDEFGH',
+			['code_expiry']: '20',
+			['plan_ref']: 'PLAN-123456',
+			['contact_info']: ''
 		});
 
 		assert.strictEqual(service.notifyClient.sendAuthCode.mock.callCount(), 1);
 		const [email, personalisation, reference] = service.notifyClient.sendAuthCode.mock.calls[0].arguments;
 		assert.strictEqual(email, 'user@example.com');
 		assert.deepStrictEqual(personalisation, {
-			authCode: 'XYZABCDE',
-			expiryMinutes: '15',
-			caseReference: 'PLAN-123456',
-			signInUrl: 'https://portal.example.com/login/enter-code'
+			['security_code']: 'ABCDEFGH',
+			['code_expiry']: '20',
+			['plan_ref']: 'PLAN-123456',
+			['contact_info']: ''
 		});
 		assert.strictEqual(reference, 'portal-login:PLAN-123456');
 		assert.strictEqual(service.logger.info.mock.callCount(), 1);
@@ -59,10 +61,9 @@ describe('sendAuthCodeNotification', () => {
 		const service = createMockService();
 
 		await sendAuthCodeNotification(service, 'user@example.com', {
-			authCode: 'XYZABCDE',
-			expiryMinutes: '15',
-			caseReference: '',
-			signInUrl: 'https://portal.example.com/login/enter-code'
+			['security_code']: 'ABCDEFGH',
+			['code_expiry']: '20',
+			['contact_info']: ''
 		});
 
 		assert.strictEqual(service.notifyClient.sendAuthCode.mock.calls[0].arguments[2], undefined);
