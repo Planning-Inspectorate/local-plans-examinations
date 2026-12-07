@@ -3,19 +3,31 @@ import { COMMON_CONSTS } from '../../../classes/common-consts.ts';
 import type { Journey } from '@planning-inspectorate/dynamic-forms';
 import {
 	DOCUMENT_LABELS,
-	OPTIONAL_DOCUMENT_SETS,
-	REQUIRED_DOCUMENT_SETS
+	PROCEDURAL_DOCUMENTS_SET,
+	CONSULTATION_DOCUMENTS_SET,
+	PLAN_CONTENT_EVIDENCE_BACKGROUND_DOCUMENTS_SET
 } from '@pins/local-plans-database/src/seed/static-data/ids/document-set.ts';
 import type { Gateway3DocumentFile } from '../../case/overview-data-handlers/gateway-3-tab-handler.ts';
-import { isGateway3SubmissionReceived } from '#util/util.ts';
-
-const { RESUBMISSION_DOCUMENTS_LABEL } = COMMON_CONSTS;
+import { sortGateway3Submissions, isGateway3SubmissionReceived } from '#util/util.ts';
+import { formatDateToString } from '../../../util/date.ts';
 
 type JourneyAnswers = Journey['response']['answers'];
 type ExtendedAnswers = JourneyAnswers & {
 	optionalData?: Record<string, unknown>;
+	proceduralData?: Record<string, unknown>;
+	consultationData?: Record<string, unknown>;
+	planContentData?: Record<string, unknown>;
 	documentFiles?: Record<string, Gateway3DocumentFile[]>;
 	resubmissionDocumentFiles?: Record<number, Gateway3DocumentFile[]>;
+	gateway3ReportFileGuids?: Record<number, string[]>;
+	actualDate?: Date | null;
+	submissions?: {
+		id: string;
+		decision: string | null;
+		completionDate: Date | null;
+		submittedDate?: Date | null;
+		gateway3InfoId: string | null;
+	}[];
 	[key: string]: unknown;
 };
 
@@ -59,10 +71,11 @@ export default class CustomDocumentsQuestion extends Question {
 		if (submissionNumber > 1) return answers.resubmissionDocumentFiles?.[submissionNumber]?.length ?? 0;
 		// Count the compiled files, not the joined file names, so a name containing ", " is still one document
 		const documentFiles = answers?.documentFiles ?? {};
-		return [...Object.keys(REQUIRED_DOCUMENT_SETS), ...Object.keys(OPTIONAL_DOCUMENT_SETS)].reduce(
-			(total, field) => total + (documentFiles[field]?.length ?? 0),
-			0
-		);
+		return [
+			...Object.keys(PROCEDURAL_DOCUMENTS_SET),
+			...Object.keys(CONSULTATION_DOCUMENTS_SET),
+			...Object.keys(PLAN_CONTENT_EVIDENCE_BACKGROUND_DOCUMENTS_SET)
+		].reduce((total, field) => total + (documentFiles[field]?.length ?? 0), 0);
 	}
 
 	public setActionLink(submissionId: string, reference: string, answers: ExtendedAnswers) {
@@ -94,32 +107,41 @@ export default class CustomDocumentsQuestion extends Question {
 
 		const viewAnswers = {
 			...withNotAdded(answers),
-			...(answers.optionalData && { optionalData: withNotAdded(answers.optionalData) })
+			...(answers.optionalData && { optionalData: withNotAdded(answers.optionalData) }),
+			proceduralData: withNotAdded(answers.proceduralData ?? {}),
+			consultationData: withNotAdded(answers.consultationData ?? {}),
+			planContentData: withNotAdded(answers.planContentData ?? {})
 		};
 
 		const toRows = (fields: string[], data: Record<string, unknown> = {}) =>
 			Object.fromEntries(fields.map((field) => [DOCUMENT_LABELS[field], data[field]]));
 
-		const rowsMapRequiredData = toRows(['examinationWebsite', ...Object.keys(REQUIRED_DOCUMENT_SETS)], viewAnswers);
-		const optionDataMap = toRows(Object.keys(OPTIONAL_DOCUMENT_SETS), viewAnswers.optionalData);
+		const rowsMapProceduralData = toRows(Object.keys(PROCEDURAL_DOCUMENTS_SET), viewAnswers.proceduralData);
+		const rowsMapConsultationData = toRows(Object.keys(CONSULTATION_DOCUMENTS_SET), viewAnswers.consultationData);
+		const planContentFields = Object.keys(PLAN_CONTENT_EVIDENCE_BACKGROUND_DOCUMENTS_SET);
+		const rowsMapPlanContentData = toRows(
+			[...planContentFields.slice(0, 1), 'examinationWebsite', ...planContentFields.slice(1)],
+			viewAnswers.planContentData
+		);
 
 		const documentFiles: Record<string, Gateway3DocumentFile[]> = answers.documentFiles ?? {};
-		const downloadUrlFor = (file: Gateway3DocumentFile) =>
+		const downloadUrlFor = (file: Pick<Gateway3DocumentFile, 'guid'>) =>
 			`/case/${encodeURIComponent(options.params.reference)}/download-case-document/${encodeURIComponent(file.guid)}`;
 
 		const toFileRows = (fields: string[]) =>
 			Object.fromEntries(
 				fields.map((field) => [
 					DOCUMENT_LABELS[field],
-					(documentFiles[field] ?? []).map((file) => ({
+					(documentFiles[field] ?? []).map((file: Gateway3DocumentFile) => ({
 						fileName: file.fileName,
 						downloadUrl: downloadUrlFor(file)
 					}))
 				])
 			);
 
-		const requiredDocumentFiles = toFileRows(Object.keys(REQUIRED_DOCUMENT_SETS));
-		const optionalDocumentFiles = toFileRows(Object.keys(OPTIONAL_DOCUMENT_SETS));
+		const proceduralDocumentFiles = toFileRows(Object.keys(PROCEDURAL_DOCUMENTS_SET));
+		const consultationDocumentFiles = toFileRows(Object.keys(CONSULTATION_DOCUMENTS_SET));
+		const planContentDocumentFiles = toFileRows(Object.keys(PLAN_CONTENT_EVIDENCE_BACKGROUND_DOCUMENTS_SET));
 
 		// Prepend https:// when there is no scheme, matching the Examination website summary row
 		const examinationWebsite = isBlank(answers.examinationWebsite) ? '' : String(answers.examinationWebsite).trim();
@@ -131,27 +153,52 @@ export default class CustomDocumentsQuestion extends Question {
 				}
 			: undefined;
 
-		const resubmissionFiles =
-			Number(submissionId) > 1 ? (answers.resubmissionDocumentFiles?.[Number(submissionId)] ?? []) : null;
-		const resubmissionDocumentFiles = resubmissionFiles && {
-			[RESUBMISSION_DOCUMENTS_LABEL]: resubmissionFiles.map((file: any) => ({
-				fileName: file.fileName,
-				downloadUrl: downloadUrlFor(file)
-			}))
-		};
+		const submissionNumber = Number(submissionId);
+		const resubmissionFiles: Gateway3DocumentFile[] | null =
+			submissionNumber > 1 ? (answers.resubmissionDocumentFiles?.[submissionNumber] ?? []) : null;
+		const resubmissionDocumentFiles = resubmissionFiles?.map((file: any) => ({
+			fileName: file.fileName,
+			downloadUrl: downloadUrlFor(file)
+		}));
+
+		const previousSubmissionNumber = submissionNumber - 1;
+		const previousSubmission =
+			previousSubmissionNumber > 0
+				? sortGateway3Submissions(answers.submissions ?? [])[previousSubmissionNumber - 1]
+				: undefined;
+		const previousSubmittedDate =
+			previousSubmission?.submittedDate ?? (previousSubmissionNumber === 1 ? answers.actualDate : null);
+		const previousReportGuid = answers.gateway3ReportFileGuids?.[previousSubmissionNumber]?.[0];
+		const previousSubmissionLinks = previousSubmission
+			? {
+					number: previousSubmissionNumber,
+					reportUrl: previousReportGuid ? downloadUrlFor({ guid: previousReportGuid }) : null,
+					reportIssuedDate:
+						previousReportGuid && previousSubmission.completionDate
+							? formatDateToString(previousSubmission.completionDate)
+							: null,
+					documentsUrl: `/case/${encodeURIComponent(options.params.reference)}/${COMMON_CONSTS.GATEWAY_3_JOURNEY_ID}/gateway-3-submission-${previousSubmissionNumber}/gateway-3-review-documents-${previousSubmissionNumber}?readOnly=true`,
+					documentsSubmittedDate: previousSubmittedDate ? formatDateToString(previousSubmittedDate) : null
+				}
+			: undefined;
 
 		const issueDecisionUrl = `/case/${options.params.reference}/gateway-3/${options.params.section}/gateway-3-decision-${submissionId}`;
+		const originalUrl = options.customViewData?.originalUrl ?? '/';
+		const isReadOnly = new URL(originalUrl, 'http://manage.local').searchParams.get('readOnly') === 'true';
 
 		return {
 			...viewModel,
-			rowsMapRequiredData,
-			optionDataMap,
-			requiredDocumentFiles,
-			optionalDocumentFiles,
+			rowsMapProceduralData,
+			rowsMapConsultationData,
+			rowsMapPlanContentData,
+			proceduralDocumentFiles,
+			consultationDocumentFiles,
+			planContentDocumentFiles,
 			examinationWebsiteLink,
 			resubmissionDocumentFiles,
-			resubmissionDocumentData: { [RESUBMISSION_DOCUMENTS_LABEL]: '' },
-			resubmissionDocumentsLabel: RESUBMISSION_DOCUMENTS_LABEL,
+			isResubmission: submissionNumber > 1,
+			isReadOnly,
+			previousSubmission: previousSubmissionLinks,
 			issueDecisionUrl
 		};
 	}

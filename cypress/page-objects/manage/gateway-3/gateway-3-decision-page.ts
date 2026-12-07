@@ -2,9 +2,11 @@ import { BasePage } from '../../base-page.ts';
 
 export type GW3Decision = 'Proceed' | 'Resubmit';
 
+const decisionPath = /^\/case\/([^/]+)\/gateway-3-report\/gateway-3-submission-(\d+)\/gateway-3-decision-(\d+)$/;
+
 export class Gateway3DecisionPage extends BasePage {
 	constructor() {
-		super(/^\/case\/.+\/gateway-3-report\/gateway-3-submission-(\d+)\/gateway-3-decision-(\d+)$/);
+		super(decisionPath);
 	}
 
 	private decisionMap: Record<GW3Decision, number> = {
@@ -17,9 +19,15 @@ export class Gateway3DecisionPage extends BasePage {
 	}
 
 	verifyDecisionForm() {
-		this.verifyHeading('What is the outcome of your Gateway 3 decision');
-		this.decisionRadio('Proceed').parent().should('contain.text', 'Proceed to examination');
-		this.decisionRadio('Resubmit').parent().should('contain.text', 'Resubmission required');
+		this.verifyHeading('What is the assessment outcome?');
+		cy.location('pathname').then((pathname) => {
+			const [, reference, submissionNumber] = pathname.match(decisionPath)!;
+			this.verifyCaptionL(
+				`${decodeURIComponent(reference).replace('-', '/')} - Gateway 3, submission ${submissionNumber}`
+			);
+		});
+		this.decisionRadio('Proceed').parent().should('contain.text', 'Ready: proceed to examination');
+		this.decisionRadio('Resubmit').parent().should('contain.text', 'Not ready: resubmission required');
 		this.verifySaveAndContinueVisible();
 	}
 

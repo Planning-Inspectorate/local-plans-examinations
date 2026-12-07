@@ -27,6 +27,7 @@ import {
 	gateway3OptionalSubmissionDocumentLabels,
 	gateway3ProgrammeOfficerAnswer,
 	gateway3RequiredSubmissionDocuments,
+	gateway3ReviewDocumentsAnswer,
 	updatedGateway3ExpectedDateAnswer,
 	gateway3DocumentsAnswer
 } from '../../../../fixtures/manage/gateway-3.ts';
@@ -164,7 +165,10 @@ describe('Gateway 3 submission documents', () => {
 				gateway3RequiredSubmissionDocuments.forEach(({ label, fileName }) => {
 					gateway3ReviewDocumentsPage.verifyDocumentAdded(label, fileName);
 				});
-				gateway3ReviewDocumentsPage.verifyDocumentNotAdded(gateway3ExaminationWebsiteDocumentLabel);
+				gateway3ReviewDocumentsPage.verifyDocumentNotAdded(
+					gateway3ExaminationWebsiteDocumentLabel,
+					gateway3ReviewDocumentsAnswer.examinationWebsiteNotAddedDisplay
+				);
 				gateway3OptionalSubmissionDocumentLabels.forEach((documentLabel) => {
 					gateway3ReviewDocumentsPage.verifyDocumentNotAdded(documentLabel);
 				});
@@ -172,7 +176,7 @@ describe('Gateway 3 submission documents', () => {
 		}
 	);
 
-	it('links each submitted filename and View action to its download', { tags: ['regression'] }, () => {
+	it('links each submitted filename directly to its download', { tags: ['regression'] }, () => {
 		const documents = [...gateway3RequiredSubmissionDocuments, ...gateway3AdditionalSubmissionDocuments];
 		const fileNamesByLabel = new Map<string, string[]>();
 		documents.forEach(({ label, fileName }) => {
@@ -186,11 +190,11 @@ describe('Gateway 3 submission documents', () => {
 		fileNamesByLabel.forEach((fileNames, label) => {
 			gateway3ReviewDocumentsPage.verifyDocumentDownloadLinks(label, ...fileNames);
 		});
-		gateway3ReviewDocumentsPage.verifyNoDocumentViewLink(gateway3ExaminationWebsiteDocumentLabel);
+		gateway3ReviewDocumentsPage.verifyNoDocumentDownload(gateway3ExaminationWebsiteDocumentLabel);
 		gateway3OptionalSubmissionDocumentLabels
 			.filter((documentLabel) => !labelsWithFiles.includes(documentLabel))
 			.forEach((documentLabel) => {
-				gateway3ReviewDocumentsPage.verifyNoDocumentViewLink(documentLabel);
+				gateway3ReviewDocumentsPage.verifyNoDocumentDownload(documentLabel);
 			});
 	});
 
