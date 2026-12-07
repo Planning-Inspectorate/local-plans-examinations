@@ -8,6 +8,19 @@
 @use './components/pins-table';
 @use 'node_modules/@planning-inspectorate/core/dist/ui/header/pins-header';
 @use 'node_modules/@planning-inspectorate/core/dist/ui/footer/pins-footer';
+@use 'node_modules/@planning-inspectorate/core/dist/ui/brand/pins-colors' as pins;
+
+.pins-environment-banner {
+	min-height: 2em;
+	margin-top: 0;
+	font-family: Helvetica, Arial, sans-serif;
+	font-size: 1.2em;
+	font-weight: 800;
+	line-height: 2em;
+	color: govuk.govuk-colour('white');
+	text-align: center;
+	background-color: govuk.govuk-colour('black');
+}
 
 .govuk-summary-list--no-border .govuk-summary-list__key {
 	width: 50%;
@@ -19,8 +32,8 @@
 }
 
 .govuk-grid-column-two-thirds.pins-app-grid-column--80 {
-	width: 80%;
-	max-width: 80%;
+	width: 100%;
+	max-width: 100%;
 }
 
 .govuk-table[data-cy$='-table'] {
@@ -28,15 +41,19 @@
 	table-layout: fixed;
 	border-top: 1px solid govuk.$govuk-border-colour;
 
+	&[data-cy='examination-details-table'] {
+		border-top: 0;
+	}
+
 	td:first-child,
 	th:first-child {
-		width: 233px;
+		width: 40%;
 		font-weight: bold;
 		overflow-wrap: break-word;
 	}
 
-	td:last-child,
-	th:last-child {
+	td:nth-child(3),
+	th:nth-child(3) {
 		text-align: right;
 	}
 }
@@ -68,4 +85,50 @@
 
 .govuk-grid-column-two-thirds > h1.govuk-heading-l + p.govuk-body {
 	font-weight: 700;
+}
+
+footer.govuk-footer.pins-footer-border {
+	border-top: 4px solid pins.$pins-green-200;
+}
+
+.pins-guidance-card {
+	padding-top: govuk.govuk-spacing(4);
+	padding-bottom: govuk.govuk-spacing(8);
+	border-top: 1px solid govuk.$govuk-border-colour;
+
+	&__heading {
+		display: flex;
+		column-gap: govuk.govuk-spacing(2);
+		align-items: flex-start;
+		margin-bottom: govuk.govuk-spacing(1);
+	}
+
+	&__link {
+		min-width: 0;
+		text-decoration: none;
+	}
+
+	&__link-text {
+		text-decoration: underline;
+		text-decoration-thickness: max(1px, 0.0625rem);
+		text-underline-offset: 0.1578em;
+	}
+
+	&__link:hover &__link-text {
+		text-decoration-thickness: max(3px, 0.1875rem, 0.12em);
+	}
+
+	&__chevron {
+		flex-shrink: 0;
+		margin-left: auto;
+		font-size: 22px;
+		font-weight: 700;
+		line-height: 1.2;
+		color: govuk.$govuk-link-colour;
+		text-decoration: none;
+	}
+
+	&__description {
+		margin-bottom: 0;
+	}
 }

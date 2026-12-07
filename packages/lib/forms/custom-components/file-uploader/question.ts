@@ -1,4 +1,5 @@
 import { Question } from '@planning-inspectorate/dynamic-forms';
+import { type Journey } from '@planning-inspectorate/dynamic-forms';
 import escape from 'escape-html';
 import type {
 	FileUploaderCustomViewData,
@@ -8,6 +9,8 @@ import type {
 	UploadedFile
 } from './types.ts';
 import { MAX_NO_OF_FILES_TO_UPLOAD, TOTAL_FILE_UPLOAD_LIMIT, TOTAL_FILE_UPLOAD_LIMIT_LABEL } from './constants.ts';
+import { VIRUS_CHECK_STATUS_ID } from '@pins/local-plans-database/src/seed/static-data/ids/index.ts';
+import { virusScanStatusTag } from '@pins/local-plans-lib/forms/custom-components/file-uploader/virus-scan.ts';
 
 type CheckForValidationErrorsParams = Parameters<Question['checkForValidationErrors']>;
 type RequestWithFileUploaderCustomViewData = CheckForValidationErrorsParams[0] & {
@@ -29,12 +32,18 @@ export default class FileUploaderQuestion extends Question {
 		multiple = true,
 		text = {},
 		validationMessages = {},
+		actionButtonVisibleInSummary = true,
+		notStartedText = 'Not started',
 		...params
 	}: FileUploaderQuestionProps) {
 		super({
 			...params,
 			viewFolder: 'forms/custom-components/file-uploader'
 		});
+		this.notStartedText = notStartedText;
+		if (this.formatSummaryValue == undefined) {
+			this.formatSummaryValue = (context) => fileUploadBulletListFormat(context, this.notStartedText);
+		}
 
 		this.config = {
 			type: 'file-uploader',
@@ -47,7 +56,8 @@ export default class FileUploaderQuestion extends Question {
 			maxTotalUploadSizeLabel,
 			multiple,
 			text,
-			validationMessages
+			validationMessages,
+			actionButtonVisibleInSummary
 		};
 	}
 
@@ -61,11 +71,20 @@ export default class FileUploaderQuestion extends Question {
 
 		viewModel.question = {
 			...viewModel.question,
-			...this.config
+			...this.config,
+			editable: this.editable
 		};
 		viewModel.uploadedFiles = uploadedFiles;
 		viewModel.uploadedFilesEncoded = Buffer.from(JSON.stringify(uploadedFiles), 'utf-8').toString('base64');
 		viewModel.currentUrl = options.customViewData?.currentUrl;
+		if (viewModel.currentUrl) {
+			const url = new URL(viewModel.currentUrl, 'http://localhost');
+			viewModel.currentUrl = url.pathname;
+			viewModel.queryString = url.search;
+			if (viewModel.submitAction) {
+				viewModel.submitAction = `${url.pathname}/upload-documents/submit${url.search}`;
+			}
+		}
 		viewModel.errors = options.customViewData?.errors;
 		viewModel.errorSummary = options.customViewData?.errorSummary;
 
@@ -95,6 +114,7 @@ export default class FileUploaderQuestion extends Question {
 			manageListQuestion,
 			customViewData: {
 				currentUrl: request.originalUrl,
+				submitAction: request.app.locals.appName === 'manage' ? `${req.originalUrl}/upload-documents/submit` : '',
 				sessionKey: request.fileUploaderSessionKey ?? this.fieldName,
 				fileUploader: request.session?.fileUploader,
 				errors: hasBodyErrors
@@ -124,25 +144,102 @@ export default class FileUploaderQuestion extends Question {
 		return super.isAnswered(journeyResponse as never, fieldName);
 	}
 
-	formatAnswer(answer: unknown): string {
-		const files = Array.isArray(answer) ? (answer as UploadedFile[]) : [];
-		const value = formatUploadedFilesForSummary(files, this.notStartedText);
+	getAction(sectionSegment: string, journey: Journey, answer: unknown) {
+		if (this.actionLink) {
+			// show the override if its set
+			return {
+				href: this.actionLink.href,
+				text: this.actionLink.text,
+				visuallyHiddenText: this.question
+			};
+		}
+		if (!this.config.actionButtonVisibleInSummary) {
+			return;
+		}
+		// The editable condition from the parent method is removed - the question will always have a view action
+		const isAnswerProvided = answer !== null && answer !== undefined && answer !== '';
 
-		return value;
+		return {
+			href: journey.getCurrentQuestionUrl(sectionSegment, this.fieldName),
+			text: isAnswerProvided ? this.changeActionText : this.answerActionText,
+			visuallyHiddenText: this.question
+		};
 	}
 }
 
-function formatUploadedFilesForSummary(files: UploadedFile[], notStartedText: string): string {
+export function fileUploadBulletListFormat(context: any, emptyValue = 'Not started'): string {
+	const answer = context.answer;
+	const files = Array.isArray(answer) ? (answer as UploadedFile[]) : [];
 	if (files.length === 0) {
-		return notStartedText;
+		return emptyValue;
 	}
 
+	const isPortalRoute = context.journey?.baseUrl?.startsWith('/manage-local-plans');
+	const urlDownloadSegment = isPortalRoute ? 'download-document' : 'download-case-document';
+
+	const getDocumentId = (file: UploadedFile) => {
+		const meta = file.metadata as Record<string, unknown> | undefined;
+		return (typeof meta?.documentGuid === 'string' && meta.documentGuid) || file.id;
+	};
 	if (files.length === 1) {
-		return escape(files[0].fileName);
+		const downloadUrl = `/case/${encodeURIComponent(context.journey.caseReference)}/${urlDownloadSegment}/${encodeURIComponent(getDocumentId(files[0]))}`;
+		return fileUploadDownloadFormat(files[0], downloadUrl);
 	}
 
-	const listItems = files.map((file) => `<li>${escape(file.fileName)}</li>`).join('');
-	return `<ul class="govuk-list">${listItems}</ul>`;
+	const listItems = files
+		.map((file) => {
+			const downloadUrl = `/case/${encodeURIComponent(context.journey.caseReference)}/${urlDownloadSegment}/${encodeURIComponent(getDocumentId(file))}`;
+			const formattedAnswer = fileUploadDownloadFormat(file, downloadUrl);
+			return `<li>${formattedAnswer}</li>`;
+		})
+		.join('');
+
+	return `<ul class="govuk-list--bullet li">${listItems}</ul>`;
+}
+
+export function fileUploadCountFormat(context: any): string {
+	const answer = context.answer;
+	const files = Array.isArray(answer) ? (answer as UploadedFile[]) : [];
+	const pluralCharacter = files.length != 1 ? 's' : '';
+	return `<ul class="govuk-list">${files.length} document${pluralCharacter}</ul>`;
+}
+
+export function fileUploadDownloadFormat(file: UploadedFile, downloadUrl: string): string {
+	const virusBaseError =
+		'<p class="govuk-error-message"><span class="govuk-visually-hidden">Error:</span>FILE_NAME contains a virus. Remove the file and upload a different version.</p>';
+	const fileName = escape(file.fileName);
+	const virusCheckStatus = virusScanStatusTag(file.virusCheckStatus);
+	const href = virusCheckStatus ? '' : `href="${downloadUrl}"`;
+	const hasVirus = file.virusCheckStatus === VIRUS_CHECK_STATUS_ID.AFFECTED;
+	const virusError = hasVirus ? virusBaseError.replace('FILE_NAME', fileName) : '';
+	return `${virusError}<a class="govuk-link" ${href}>${fileName}</a>${virusCheckStatus ? ' ' + virusCheckStatus : ''}`;
+}
+
+/**
+ * Builds a view model for the virus scan status of uploaded files, including any errors to display in the summary.
+ * - `virusScanInProgress` is true when any file is still awaiting a scan result.
+ * - `errorSummary` merges any existing errors with a "contains a virus" message for
+ *   every affected file, so multiple infected files appear as a list in the summary.
+ */
+export function buildVirusScanViewData(
+	uploadedFiles: UploadedFile[],
+	existingErrorSummary?: Array<{ text: string; href: string }>
+): { virusScanInProgress: boolean; errorSummary?: Array<{ text: string; href: string }> } {
+	const virusScanInProgress = uploadedFiles.some((file) => file.virusCheckStatus === VIRUS_CHECK_STATUS_ID.NOT_SCANNED);
+
+	const virusErrorSummary = uploadedFiles
+		.filter((file) => file.virusCheckStatus === VIRUS_CHECK_STATUS_ID.AFFECTED)
+		.map((file) => ({
+			text: `${file.fileName} contains a virus. Remove the file and upload a different version.`,
+			href: `#uploaded-file-${file.id}`
+		}));
+
+	const combinedErrorSummary = [...(existingErrorSummary ?? []), ...virusErrorSummary];
+
+	return {
+		virusScanInProgress,
+		errorSummary: combinedErrorSummary.length > 0 ? combinedErrorSummary : undefined
+	};
 }
 
 function readUploadedFiles(value: unknown): UploadedFile[] {

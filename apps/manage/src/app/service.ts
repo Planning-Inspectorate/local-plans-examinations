@@ -33,6 +33,10 @@ export class ManageService extends Service {
 		return this.#config.auth.rateLimit;
 	}
 
+	override get otherSessionOptions() {
+		return { name: 'manage' };
+	}
+
 	get entraGroupIds(): Config['entra']['groupIds'] {
 		return this.#config.entra.groupIds;
 	}
@@ -43,5 +47,21 @@ export class ManageService extends Service {
 
 	get notifyCallbackEnabled(): boolean {
 		return this.#config.notifyCallbackEnabled;
+	}
+
+	get localPlansTeamEmail(): string {
+		return this.#config.govNotify.localPlansTeamEmail;
+	}
+
+	get environment(): string {
+		return this.#config.environment;
+	}
+
+	get clarityId(): string | undefined {
+		return this.#config.clarityId;
+	}
+
+	get googleAnalyticsId(): string | undefined {
+		return this.#config.googleAnalyticsId;
 	}
 }

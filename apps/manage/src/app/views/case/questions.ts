@@ -2,13 +2,17 @@ import {
 	COMPONENT_TYPES,
 	createQuestions,
 	RequiredValidator,
+	SameAnswerValidator,
 	questionClasses,
 	DateValidator,
-	type BaseQuestionProps
+	type BaseQuestionProps,
+	StringValidator
 } from '@planning-inspectorate/dynamic-forms';
 import { CUSTOM_COMPONENT_CLASSES, CUSTOM_COMPONENTS } from '../layouts/index.ts';
 import ManageListValidator from '../validators/manage-list-validator.ts';
 import MultiFieldInputValidator from '../validators/multi-field-input-validator.ts';
+import HearingExpectedDaysValidator from '../validators/hearing-expected-days-validator.ts';
+import TimeValidator from '../validators/time-validator.ts';
 import {
 	FileUploadRequiredValidator,
 	type FileUploaderQuestionProps,
@@ -20,6 +24,36 @@ import {
 	formatByteCountIntoHumanReadableMemoryUnit,
 	formatFileExtensionsIntoHumanReadableList
 } from '@pins/local-plans-lib/util/file.ts';
+import {
+	DSA_CHECKED_ID,
+	GATEWAY_3_DECISION_ID,
+	NUM_GW2_WORKSHOP_QUESTIONS,
+	NUM_GW3_SUBMISSIONS_QUESTIONS,
+	PLAN_BAND_ID,
+	PLAN_TYPE_ID
+} from '@pins/local-plans-database/src/seed/static-data/ids/index.ts';
+import {
+	loadCaseOfficerOptions,
+	loadInspectorOptions,
+	loadLpaOptions,
+	retrieveDefaultCaseOfficers
+} from '../../util/options-helper.ts';
+import type { ManageService } from '#service';
+import type { Request } from 'express';
+import { sortByDateColumn } from '#util/util.ts';
+import {
+	GATEWAY_SUBMISSION_FILE_UPLOAD_LIMIT_BYTES,
+	GATEWAY_2_WORKSHOP_DOCUMENTS_FILE_UPLOAD_LIMIT_BYTES,
+	SIGNED_SLA_FILE_UPLOAD_LIMIT_BYTES,
+	COMMON_CONSTS
+} from '../../classes/common-consts.ts';
+import { formatDateToString, parseDate } from '../../../app/util/date.ts';
+import {
+	DUPLICATE_EXAMINATION_INSPECTOR_ERROR,
+	EXAMINING_INSPECTOR_FIELDS
+} from '../../classes/case-field-mappings.ts';
+import { FRONT_OFFICE_GW2_QUESTIONS } from '@pins/local-plans-lib/app/questions.ts';
+import { fileUploadCountFormat } from '@pins/local-plans-lib/forms/custom-components/file-uploader/question.ts';
 
 type ManageQuestionConfig = BaseQuestionProps & Record<string, any>;
 
@@ -28,7 +62,7 @@ const allQuestionClasses = {
 	...CUSTOM_COMPONENT_CLASSES
 };
 
-const GATEWAY_2_REPORT_ALLOWED_EXTENSIONS = [
+const GATEWAY_SUBMISSION_ALLOWED_EXTENSIONS = [
 	'pdf',
 	'doc',
 	'docx',
@@ -47,8 +81,6 @@ const GATEWAY_2_REPORT_ALLOWED_EXTENSIONS = [
 	'tif',
 	'tiff'
 ];
-
-const GATEWAY_2_REPORT_FILE_UPLOAD_LIMIT_BYTES = 250 * 1000 * 1000; // 250MB
 
 const SIGNED_SLA_ALLOWED_EXTENSIONS = [
 	'pdf',
@@ -70,7 +102,667 @@ const SIGNED_SLA_ALLOWED_EXTENSIONS = [
 	'tiff'
 ];
 
-const SIGNED_SLA_FILE_UPLOAD_LIMIT_BYTES = 25 * 10000 * 1000; // 250MB
+const GATEWAY_2_WORKSHOP_DOCUMENTS_ALLOWED_EXTENSIONS = [
+	'pdf',
+	'doc',
+	'docx',
+	'ppt',
+	'pptx',
+	'xls',
+	'xlsx',
+	'msg',
+	'jpg',
+	'jpeg',
+	'mpeg',
+	'mp3',
+	'mp4',
+	'mov',
+	'png',
+	'tif',
+	'tiff'
+];
+
+const MIQ_DOCUMENTS_ALLOWED_EXTENSIONS = [
+	'pdf',
+	'doc',
+	'docx',
+	'ppt',
+	'pptx',
+	'xls',
+	'xlsx',
+	'msg',
+	'jpg',
+	'jpeg',
+	'png',
+	'tif',
+	'tiff'
+];
+
+const MIQ_DOCUMENTS_FILE_UPLOAD_LIMIT_BYTES = 250 * 1000 * 1000; // 250MB
+
+const gw2QuestionsWithContinue = Object.fromEntries(
+	//front office has save and return not continue
+	Object.entries(FRONT_OFFICE_GW2_QUESTIONS).map(([key, question]) => [
+		key,
+		{
+			...question,
+			text: {
+				...question.text,
+				continueButtonText: 'Continue'
+			}
+		}
+	])
+);
+
+// The base question config that are part of a gateway3 submission
+const gateway3BaseQuestions: Record<string, ManageQuestionConfig> = {
+	gateway3Documents: {
+		type: CUSTOM_COMPONENTS.FILE_UPLOADER,
+		title: 'Gateway 3 documents',
+		question: 'Upload Gateway 3 report',
+		fieldName: 'gateway3Documents',
+		url: 'gateway-3-document',
+		allowedFileExtensions: GATEWAY_SUBMISSION_ALLOWED_EXTENSIONS,
+		allowedMimeTypes: Object.keys(MIME_TYPE_MAP)
+			.filter((key) => GATEWAY_SUBMISSION_ALLOWED_EXTENSIONS.includes(key))
+			.map((key) => MIME_TYPE_MAP[key])
+			.flat(),
+		maxFileSizeBytes: GATEWAY_SUBMISSION_FILE_UPLOAD_LIMIT_BYTES,
+		maxFileSizeLabel: formatByteCountIntoHumanReadableMemoryUnit(GATEWAY_SUBMISSION_FILE_UPLOAD_LIMIT_BYTES),
+		maxFilesPerUpload: 999,
+		maxTotalUploadSizeBytes: TOTAL_FILE_UPLOAD_LIMIT,
+		maxTotalUploadSizeLabel: formatByteCountIntoHumanReadableMemoryUnit(TOTAL_FILE_UPLOAD_LIMIT),
+		multiple: true,
+		text: {
+			caption: 'Gateway 3 documents',
+			introduction: 'Upload a file',
+			fileRequirementsText: `The file must be a ${formatFileExtensionsIntoHumanReadableList(GATEWAY_SUBMISSION_ALLOWED_EXTENSIONS)} and be smaller than ${formatByteCountIntoHumanReadableMemoryUnit(GATEWAY_SUBMISSION_FILE_UPLOAD_LIMIT_BYTES)}`,
+			totalUploadSizeText: 'The total size of your uploaded files must be smaller than 1GB.',
+			chooseFilesButtonText: 'Choose files',
+			dropInstructionText: 'or drop files'
+		},
+		validators: [new FileUploadRequiredValidator('gateway3Documents', 'Please upload your Gateway 3 report')],
+		formatSummaryValue: fileUploadCountFormat
+	},
+	gateway3DocumentsCheck: {
+		type: CUSTOM_COMPONENTS.CUSTOM_DOCUMENTS_VIEW,
+		title: 'Documents',
+		question: 'Gateway 3 documents',
+		fieldName: 'gateway3DocumentSubmission',
+		url: 'gateway-3-review-documents'
+	},
+	gateway3Decision: {
+		type: COMPONENT_TYPES.RADIO,
+		options: [
+			{ value: GATEWAY_3_DECISION_ID.PROCEED_TO_EXAMINATION, text: 'Proceed to examination' },
+			{ value: GATEWAY_3_DECISION_ID.RESUBMISSION_REQUIRED, text: 'Resubmission required' }
+		],
+		question: 'What is the outcome of your Gateway 3 decision',
+		fieldName: 'decision', //'decision',
+		url: 'gateway-3-decision',
+		title: 'Gateway 3 decision',
+		validators: [new RequiredValidator('Select a decision')]
+	},
+	gateway3CompletionDate: {
+		type: COMPONENT_TYPES.DATE,
+		question: 'What is the Gateway 3 completion date?',
+		fieldName: 'completionDate', //'completionDate',
+		url: 'gateway-3-completion-date',
+		title: 'Gateway 3 completion date',
+		validators: [new DateValidator(' a valid date')],
+		inputAttributes: { 'data-cy': 'gateway-3-completion-date' }
+	}
+};
+// Repeat the base gw3 questions multiple times, to allow multiple gw3 submissions to be made
+const gateway3Questions: Record<string, ManageQuestionConfig> = {};
+for (let i = 1; i < NUM_GW3_SUBMISSIONS_QUESTIONS; i++) {
+	for (const key in gateway3BaseQuestions) {
+		const questionConfigCopy = { ...gateway3BaseQuestions[key] };
+		questionConfigCopy.url = `${questionConfigCopy.url}-${i}`;
+		questionConfigCopy.fieldName = `${questionConfigCopy.fieldName}-${i}`;
+		if (questionConfigCopy.type == CUSTOM_COMPONENTS.FILE_UPLOADER) {
+			questionConfigCopy.validators = [
+				new FileUploadRequiredValidator(questionConfigCopy.fieldName, 'Please upload your Gateway 3 report')
+			];
+		}
+		gateway3Questions[`${key}-${i}`] = questionConfigCopy;
+	}
+}
+
+const gateway2WorkshopBaseQuestions: Record<string, ManageQuestionConfig> = {
+	gateway2WorkshopDateAndTime: {
+		type: CUSTOM_COMPONENTS.CUSTOM_MULTI_FIELD_INPUT,
+		inputFields: [
+			{
+				type: COMPONENT_TYPES.DATE,
+				fieldName: 'workshopDate',
+				label: 'Date',
+				caption: 'For example, 21 7 2024',
+				title: 'Gateway 2 workshop date',
+				attributes: { 'data-cy': 'gateway-2-workshop-date' }
+			},
+			{
+				type: 'time',
+				fieldName: 'workshopTime',
+				label: 'Start time',
+				caption: 'For example, 14 30',
+				title: 'Gateway 2 workshop time',
+				attributes: { 'data-cy': 'gateway-2-workshop-time' }
+			},
+			{
+				type: 'time',
+				fieldName: 'workshopEndTime',
+				label: 'End time (optional)',
+				title: 'Gateway 2 workshop end time',
+				attributes: { 'data-cy': 'gateway-2-workshop-end-time' }
+			}
+		],
+		question: 'Gateway 2 workshop date and time',
+		fieldName: 'gateway2WorkshopDateAndTime',
+		url: 'gateway-2-workshop-date-and-time',
+		title: 'Gateway 2 workshop date and time'
+	},
+	gateway2WorkshopExpectedDays: {
+		type: COMPONENT_TYPES.RADIO,
+		question: 'Do you know the expected number of days to carry out the workshop?',
+		fieldName: 'workshopExpectedDaysKnown',
+		url: 'gateway-2-workshop-expected-days',
+		title: 'Gateway 2 expected number of days',
+		options: [
+			{
+				value: 'yes',
+				text: 'Yes',
+				conditional: {
+					question: 'Number of days',
+					type: 'number',
+					fieldName: 'workshopExpectedDays'
+				}
+			},
+			{
+				value: 'no',
+				text: 'No'
+			}
+		],
+		validators: [new RequiredValidator('Select an option')]
+	},
+	gateway2WorkshopLocationType: {
+		type: COMPONENT_TYPES.RADIO,
+		question: 'Is the workshop in-person, hybrid or remote?',
+		fieldName: 'workshopLocationType',
+		url: 'gateway-2-location-type',
+		title: 'Gateway 2 location type',
+		options: [
+			{ value: 'in-person', text: 'In-person' },
+			{ value: 'hybrid', text: 'Hybrid' },
+			{ value: 'remote', text: 'Remote' }
+		],
+		validators: [new RequiredValidator('Select an option')]
+	},
+	gateway2WorkshopLocationKnown: {
+		type: COMPONENT_TYPES.RADIO,
+		question: 'Do you know the address of where the workshop will take place?',
+		fieldName: 'workshopLocationKnown',
+		url: 'gateway-2-workshop-location-known',
+		title: 'Gateway 2 location known',
+		options: [
+			{ value: 'yes', text: 'Yes' },
+			{ value: 'no', text: 'No' }
+		],
+		validators: [new RequiredValidator('Select an option')]
+	},
+	gateway2WorkshopVenueAddress: {
+		type: CUSTOM_COMPONENTS.CUSTOM_MULTI_FIELD_INPUT,
+		inputFields: [
+			{
+				type: COMPONENT_TYPES.SINGLE_LINE_INPUT,
+				fieldName: 'workshopVenueName',
+				label: 'Venue name',
+				title: 'Gateway 2 workshop venue name',
+				attributes: { 'data-cy': 'gateway-2-workshop-venue-name' }
+			},
+			{
+				type: COMPONENT_TYPES.SINGLE_LINE_INPUT,
+				fieldName: 'workshopAddressLine',
+				label: 'Address line 1',
+				title: 'Gateway 2 workshop address line 1',
+				attributes: { 'data-cy': 'gateway-2-workshop-address-line-1' }
+			},
+			{
+				type: COMPONENT_TYPES.SINGLE_LINE_INPUT,
+				fieldName: 'workshopAddressLine2',
+				label: 'Address line 2 (optional)',
+				title: 'Gateway 2 workshop address line 2',
+				attributes: { 'data-cy': 'gateway-2-workshop-address-line-2' }
+			},
+			{
+				type: COMPONENT_TYPES.SINGLE_LINE_INPUT,
+				fieldName: 'workshopTownOrCity',
+				label: 'Town or city',
+				title: 'Gateway 2 workshop town or city',
+				attributes: { 'data-cy': 'gateway-2-workshop-town-or-city' }
+			},
+			{
+				type: COMPONENT_TYPES.SINGLE_LINE_INPUT,
+				fieldName: 'workshopPostcode',
+				label: 'Postcode',
+				title: 'Gateway 2 workshop postcode',
+				attributes: { 'data-cy': 'gateway-2-workshop-postcode' }
+			}
+		],
+		question: 'Workshop venue address',
+		fieldName: 'gateway2WorkshopVenueAddress',
+		url: 'gateway-2-workshop-venue-address',
+		title: 'Gateway 2 workshop venue address'
+	},
+	gateway2RemoteMeetingLinkKnown: {
+		type: COMPONENT_TYPES.RADIO,
+		question: 'Do you have a remote meeting link?',
+		fieldName: 'remoteMeetingLinkKnown',
+		url: 'gateway-2-remote-meeting-link-known',
+		title: 'Gateway 2 remote meeting link known',
+		options: [
+			{ value: 'yes', text: 'Yes' },
+			{ value: 'no', text: 'No' }
+		],
+		validators: [new RequiredValidator('Select an option')]
+	},
+	gateway2RemoteMeetingLink: {
+		type: COMPONENT_TYPES.SINGLE_LINE_INPUT,
+		question: 'What is the remote meeting link?',
+		fieldName: 'remoteMeetingLink',
+		url: 'gateway-2-remote-meeting-link',
+		title: 'Remote meeting link',
+		validators: [new RequiredValidator('Input a remote meeting link')]
+	}
+};
+export const gatway2WorkshopBaseUrls = Object.values(gateway2WorkshopBaseQuestions)
+	.map((value) => value.url)
+	.filter((value) => value != undefined);
+
+// Repeat the base gw2 questions multiple times, to allow multiple gw2 workshops to be made
+const gateway2WorkshopQuestions: Record<string, ManageQuestionConfig> = {};
+for (let workshopId = 1; workshopId < NUM_GW2_WORKSHOP_QUESTIONS; workshopId++) {
+	for (const key in gateway2WorkshopBaseQuestions) {
+		const questionConfigCopy = { ...gateway2WorkshopBaseQuestions[key] };
+		questionConfigCopy.url = `${questionConfigCopy.url}-${workshopId}`;
+		questionConfigCopy.fieldName = `${questionConfigCopy.fieldName}-${workshopId}`;
+		gateway2WorkshopQuestions[`${key}-${workshopId}`] = questionConfigCopy;
+		if (questionConfigCopy.type == CUSTOM_COMPONENTS.CUSTOM_MULTI_FIELD_INPUT) {
+			const inputFields = structuredClone(questionConfigCopy.inputFields);
+			if (inputFields) {
+				for (let inputFieldIndex = 0; inputFieldIndex < inputFields.length; inputFieldIndex++) {
+					inputFields[inputFieldIndex].url = `${inputFields[inputFieldIndex].url}-${workshopId}`;
+					inputFields[inputFieldIndex].fieldName = `${inputFields[inputFieldIndex].fieldName}-${workshopId}`;
+				}
+				questionConfigCopy.inputFields = inputFields;
+			}
+			if (questionConfigCopy.fieldName.startsWith('gateway2WorkshopDateAndTime')) {
+				questionConfigCopy.validators = [
+					new MultiFieldInputValidator({
+						fields: [
+							{
+								fieldName: `workshopDate-${workshopId}`,
+								validators: [new DateValidator('Input a valid date')]
+							},
+							{
+								fieldName: `workshopTime-${workshopId}_hour`,
+								validators: [new RequiredValidator(' a valid time')]
+							},
+							{
+								fieldName: `workshopTime-${workshopId}_minute`,
+								validators: [new RequiredValidator(' a valid time')]
+							}
+						]
+					})
+				];
+			}
+			if (questionConfigCopy.fieldName.startsWith('gateway2WorkshopVenueAddress')) {
+				questionConfigCopy.validators = [
+					new MultiFieldInputValidator({
+						fields: [
+							{
+								fieldName: `workshopVenueName-${workshopId}`,
+								validators: [new RequiredValidator('Input a workshop venue name')]
+							},
+							{
+								fieldName: `workshopAddressLine-${workshopId}`,
+								validators: [new RequiredValidator('Input a workshop address')]
+							},
+							{
+								fieldName: `workshopTownOrCity-${workshopId}`,
+								validators: [new RequiredValidator('Input the town or city')]
+							},
+							{
+								fieldName: `workshopPostcode-${workshopId}`,
+								validators: [new RequiredValidator('Input the postcode')]
+							}
+						]
+					})
+				];
+			}
+		}
+	}
+}
+// Examination pause
+const examinationPauseBaseQuestions: Record<string, ManageQuestionConfig> = {
+	examinationPauseStartDate: {
+		type: COMPONENT_TYPES.DATE,
+		question: 'When is the examination paused from?',
+		fieldName: 'planPauseDate', // In the ExaminationPause model
+		url: 'examination-pause-start-date',
+		title: 'Examination pause date',
+		validators: [
+			new DateValidator('Input an exam pause start date', undefined, {
+				emptyErrorMessage: 'Please enter an input for the pause start date'
+			})
+		],
+		inputAttributes: { 'data-cy': 'examination-pause-start-date' }
+	},
+	examinationPauseDetail: {
+		type: COMPONENT_TYPES.TEXT_ENTRY,
+		question: 'Pause details',
+		fieldName: 'planPauseStartDetails', // In the ExaminationPause model
+		label: 'Add any details about the pause',
+		url: 'examination-pause-details',
+		title: 'Pause details',
+		validators: [
+			new StringValidator({
+				minLength: {
+					minLength: 1,
+					minLengthMessage: 'Please add any details about the pause'
+				},
+				maxLength: {
+					maxLength: 1000,
+					maxLengthMessage: 'Please ensure the pause details contains up to 1000 characters'
+				}
+			})
+		],
+		inputAttributes: { 'data-cy': 'examination-pause-details' }
+	},
+	examinationPauseEndDate: {
+		type: COMPONENT_TYPES.DATE,
+		question: 'What is the examination restart date?',
+		fieldName: 'planPauseEndDate', // In the ExaminationPause model
+		url: 'examination-pause-end-date',
+		title: 'Examination restart date',
+		validators: [
+			new DateValidator('Input an exam pause restart date', undefined, {
+				emptyErrorMessage: 'Please enter an input for the restart date'
+			})
+		],
+		inputAttributes: { 'data-cy': 'examination-pause-end-date' }
+	},
+	examinationRestartDetail: {
+		type: COMPONENT_TYPES.TEXT_ENTRY,
+		question: 'Restart details',
+		fieldName: 'planPauseEndDetails', // In the ExaminationPause model
+		label: 'Add any details about the restart',
+		url: 'examination-pause-restart-details',
+		title: 'Restart details',
+		validators: [
+			new StringValidator({
+				minLength: {
+					minLength: 1,
+					minLengthMessage: 'Please add any details about the restart'
+				},
+				maxLength: {
+					maxLength: 1000,
+					maxLengthMessage: 'Please ensure the pause restart details contains up to 1000 characters'
+				}
+			})
+		],
+		inputAttributes: { 'data-cy': 'examination-pause-restart-details' }
+	}
+};
+export const examinationPauseBaseUrls = Object.values(examinationPauseBaseQuestions)
+	.map((value) => value.url)
+	.filter((value) => value != undefined);
+
+// Repeat the base exam pause questions multiple times, to allow multiple pauses to be created
+const examinationPauseQuestions: Record<string, ManageQuestionConfig> = {};
+for (let pauseId = 1; pauseId < COMMON_CONSTS.NUM_EXAM_PAUSE_QUESTIONS; pauseId++) {
+	for (const key in examinationPauseBaseQuestions) {
+		const questionConfigCopy = { ...examinationPauseBaseQuestions[key] };
+		questionConfigCopy.url = `${questionConfigCopy.url}-${pauseId}`;
+		questionConfigCopy.fieldName = `${questionConfigCopy.fieldName}-${pauseId}`;
+		examinationPauseQuestions[`${key}-${pauseId}`] = questionConfigCopy;
+	}
+}
+
+const examinationHearingBaseQuestions: Record<string, ManageQuestionConfig> = {
+	examinationHearingDateAndTime: {
+		type: CUSTOM_COMPONENTS.CUSTOM_MULTI_FIELD_INPUT,
+		inputFields: [
+			{
+				type: COMPONENT_TYPES.DATE,
+				fieldName: 'hearingDate',
+				label: 'Date',
+				caption: 'For example, 21 7 2024',
+				title: 'Examination hearing date',
+				attributes: { 'data-cy': 'examination-hearing-date' }
+			},
+			{
+				type: 'time',
+				fieldName: 'hearingTime',
+				label: 'Time',
+				caption: 'For example, 14 30',
+				title: 'Examination hearing time',
+				attributes: { 'data-cy': 'examination-hearing-time' }
+			}
+		],
+		question: 'Hearing date and time',
+		fieldName: 'examinationHearingDateAndTime',
+		url: 'examination-hearing-date-and-time',
+		title: 'Examination hearing date and time'
+	},
+	examinationHearingExpectedDays: {
+		type: COMPONENT_TYPES.RADIO,
+		question: 'Do you know the expected number of days to carry out the hearing?',
+		fieldName: 'hearingExpectedDaysKnown',
+		url: 'examination-hearing-expected-days',
+		title: 'Do you know the expected number of days?',
+		options: [
+			{
+				value: 'yes',
+				text: 'Yes',
+				conditional: {
+					label: 'Number of days',
+					type: 'bold-number',
+					suffix: 'Days',
+					fieldName: 'hearingExpectedDays'
+				}
+			},
+			{
+				value: 'no',
+				text: 'No'
+			}
+		],
+		validators: [new HearingExpectedDaysValidator('Select an option')]
+	},
+	examinationHearingLocationType: {
+		type: COMPONENT_TYPES.RADIO,
+		question: 'Is the hearing in-person, hybrid or remote?',
+		fieldName: 'hearingLocationType',
+		url: 'examination-hearing-location-type',
+		title: 'Is the hearing in-person, hybrid or remote?',
+		options: [
+			{ value: 'in-person', text: 'In-person' },
+			{ value: 'hybrid', text: 'Hybrid' },
+			{ value: 'remote', text: 'Remote' }
+		],
+		validators: [new RequiredValidator('Select an option')]
+	},
+	examinationHearingLocationKnown: {
+		type: COMPONENT_TYPES.RADIO,
+		question: 'Does the hearing have a venue address?',
+		fieldName: 'hearingLocationKnown',
+		url: 'examination-hearing-location-known',
+		title: 'Do you know the venue address?',
+		options: [
+			{ value: 'yes', text: 'Yes' },
+			{ value: 'no', text: 'No' }
+		],
+		validators: [new RequiredValidator('Select an option')]
+	},
+	examinationHearingVenueAddress: {
+		type: CUSTOM_COMPONENTS.CUSTOM_MULTI_FIELD_INPUT,
+		inputFields: [
+			{
+				type: COMPONENT_TYPES.SINGLE_LINE_INPUT,
+				fieldName: 'hearingVenueName',
+				label: 'Venue name',
+				title: 'Examination hearing venue name',
+				attributes: { 'data-cy': 'examination-hearing-venue-name' }
+			},
+			{
+				type: COMPONENT_TYPES.SINGLE_LINE_INPUT,
+				fieldName: 'hearingAddressLine',
+				label: 'Address line 1',
+				title: 'Examination hearing address line 1',
+				attributes: { 'data-cy': 'examination-hearing-address-line-1' }
+			},
+			{
+				type: COMPONENT_TYPES.SINGLE_LINE_INPUT,
+				fieldName: 'hearingAddressLine2',
+				label: 'Address line 2 (optional)',
+				title: 'Examination hearing address line 2',
+				attributes: { 'data-cy': 'examination-hearing-address-line-2' }
+			},
+			{
+				type: COMPONENT_TYPES.SINGLE_LINE_INPUT,
+				fieldName: 'hearingTownOrCity',
+				label: 'Town or city',
+				title: 'Examination hearing town or city',
+				attributes: { 'data-cy': 'examination-hearing-town-or-city' }
+			},
+			{
+				type: COMPONENT_TYPES.SINGLE_LINE_INPUT,
+				fieldName: 'hearingPostcode',
+				label: 'Postcode',
+				title: 'Examination hearing postcode',
+				attributes: { 'data-cy': 'examination-hearing-postcode' }
+			}
+		],
+		question: 'Hearing venue address',
+		fieldName: 'hearingVenueAddress',
+		url: 'examination-hearing-venue-address',
+		title: 'Venue address'
+	},
+	examinationHearingRemoteMeetingLinkKnown: {
+		type: COMPONENT_TYPES.RADIO,
+		question: 'Do you have a remote meeting link?',
+		fieldName: 'hearingRemoteMeetingLinkKnown',
+		url: 'examination-hearing-remote-meeting-link-known',
+		title: 'Do you have a remote meeting link?',
+		options: [
+			{ value: 'yes', text: 'Yes' },
+			{ value: 'no', text: 'No' }
+		],
+		validators: [new RequiredValidator('Select an option')]
+	},
+	examinationHearingRemoteMeetingLink: {
+		type: COMPONENT_TYPES.SINGLE_LINE_INPUT,
+		question: 'What is the remote meeting link?',
+		fieldName: 'hearingRemoteMeetingLink',
+		url: 'examination-hearing-remote-meeting-link',
+		title: 'Remote meeting link',
+		validators: [new RequiredValidator('Input a remote meeting link')]
+	},
+	examinationHearingDuration: {
+		type: 'number',
+		question: 'How many days did the hearing actually take?',
+		fieldName: 'hearingDuration',
+		url: 'examination-hearing-duration',
+		title: 'Examination hearing duration',
+		validators: [new RequiredValidator('Input hearing duration')]
+	},
+	examinationHearingEndDate: {
+		type: COMPONENT_TYPES.DATE,
+		question: 'What is the hearing end date?',
+		fieldName: 'hearingEndDate',
+		url: 'examination-hearing-end-date',
+		title: 'Examination hearing end date',
+		validators: [new DateValidator(' a valid date')],
+		inputAttributes: { 'data-cy': 'examination-hearing-end-date' }
+	}
+};
+
+export const examinationHearingBaseUrls = Object.values(examinationHearingBaseQuestions)
+	.map((value) => value.url)
+	.filter((value) => value != undefined);
+
+// Repeat the base gw2 questions multiple times, to allow multiple gw2 workshop documents to be made
+const examinationHearingQuestions: Record<string, ManageQuestionConfig> = {};
+for (let hearingId = 1; hearingId < NUM_GW2_WORKSHOP_QUESTIONS; hearingId++) {
+	for (const key in examinationHearingBaseQuestions) {
+		const questionConfigCopy = { ...examinationHearingBaseQuestions[key] };
+		questionConfigCopy.url = `${questionConfigCopy.url}-${hearingId}`;
+		questionConfigCopy.fieldName = `${questionConfigCopy.fieldName}-${hearingId}`;
+		examinationHearingQuestions[`${key}-${hearingId}`] = questionConfigCopy;
+		if (questionConfigCopy.type == CUSTOM_COMPONENTS.CUSTOM_MULTI_FIELD_INPUT) {
+			const inputFields = structuredClone(questionConfigCopy.inputFields);
+			if (inputFields) {
+				for (let inputFieldIndex = 0; inputFieldIndex < inputFields.length; inputFieldIndex++) {
+					inputFields[inputFieldIndex].url = `${inputFields[inputFieldIndex].url}-${hearingId}`;
+					inputFields[inputFieldIndex].fieldName = `${inputFields[inputFieldIndex].fieldName}-${hearingId}`;
+				}
+				questionConfigCopy.inputFields = inputFields;
+			}
+			if (questionConfigCopy.fieldName.startsWith('examinationHearingDateAndTime')) {
+				questionConfigCopy.validators = [
+					new MultiFieldInputValidator({
+						fields: [
+							{
+								fieldName: `hearingDate-${hearingId}`,
+								validators: [new DateValidator('Input a valid date')]
+							},
+							{
+								fieldName: `hearingTime-${hearingId}`,
+								validators: [new TimeValidator()]
+							}
+						]
+					})
+				];
+			}
+			if (questionConfigCopy.fieldName.startsWith('examinationHearingVenueAddress')) {
+				questionConfigCopy.validators = [
+					new MultiFieldInputValidator({
+						fields: [
+							{
+								fieldName: `hearingVenueName-${hearingId}`,
+								validators: [new RequiredValidator('Input a hearing venue name')]
+							},
+							{
+								fieldName: `hearingAddressLine-${hearingId}`,
+								validators: [new RequiredValidator('Input a hearing address')]
+							},
+							{
+								fieldName: `hearingTownOrCity-${hearingId}`,
+								validators: [new RequiredValidator('Input the town or city')]
+							},
+							{
+								fieldName: `hearingPostcode-${hearingId}`,
+								validators: [new RequiredValidator('Input the postcode')]
+							}
+						]
+					})
+				];
+			}
+		}
+	}
+}
+
+/**
+ * Stops an examining inspector being assigned to more than one slot. Runs as a field validator so the error is
+ * attached to the inspector's select (shown inline and linked from the error summary), rather than being thrown
+ * from the save controller, which can only populate the error summary.
+ */
+function uniqueExaminingInspectorValidator(fieldName: (typeof EXAMINING_INSPECTOR_FIELDS)[number]) {
+	return new SameAnswerValidator(
+		EXAMINING_INSPECTOR_FIELDS.filter((otherField) => otherField !== fieldName),
+		DUPLICATE_EXAMINATION_INSPECTOR_ERROR
+	);
+}
 
 const caseQuestions: Record<string, ManageQuestionConfig> = {
 	//overview
@@ -79,32 +771,42 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		question: 'What is the plan title?',
 		fieldName: 'planTitle',
 		url: 'plan-title',
-		title: 'Plan title',
-		validators: [new RequiredValidator('Input a plan title')]
+		title: 'Title',
+		validators: [new RequiredValidator('Enter a plan title')]
+	},
+	deleteCaseWhy: {
+		type: COMPONENT_TYPES.SINGLE_LINE_INPUT,
+		question: 'Why are you deleting this case?',
+		fieldName: 'deleteCaseWhy',
+		inputAttributes: { 'data-cy': 'delete-case-reason' },
+		url: COMMON_CONSTS.DELETE_CASE_REASON,
+		title: 'Reason for deletion',
+		viewData: { continueButtonText: 'Continue' },
+		validators: [new RequiredValidator('Enter a reason for deleting this case')]
 	},
 	planBand: {
 		type: COMPONENT_TYPES.RADIO,
 		options: [
-			{ value: '1', text: '1' },
-			{ value: '2', text: '2' },
-			{ value: '3', text: '3' }
+			{ value: PLAN_BAND_ID.BAND_1, text: '1' },
+			{ value: PLAN_BAND_ID.BAND_2, text: '2' },
+			{ value: PLAN_BAND_ID.BAND_3, text: '3' }
 		],
 		question: 'What is the plan band?',
 		fieldName: 'planBand',
 		url: 'plan-band',
-		title: 'Plan band',
+		title: 'Band',
 		validators: [new RequiredValidator('Select a plan band')]
 	},
 	planType: {
 		type: COMPONENT_TYPES.RADIO,
 		options: [
-			{ value: 'local-plan', text: 'Local Plan' },
-			{ value: 'other', text: 'Other' }
+			{ value: PLAN_TYPE_ID.LOCAL_PLAN, text: 'Local plan' },
+			{ value: PLAN_TYPE_ID.OTHER, text: 'Other' }
 		],
 		question: 'What is the plan type?',
 		fieldName: 'planType',
 		url: 'plan-type',
-		title: 'Plan type',
+		title: 'Type',
 		validators: [new RequiredValidator('Select a plan type')]
 	},
 	lpa: {
@@ -116,17 +818,20 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 			{ value: 'lpa-3', text: 'Local Planning Authority 3' },
 			{ value: 'lpa-4', text: 'Local Planning Authority 4' }
 		],
-		question: 'Select the Local Planning Authority for this plan',
+		question: 'Select a planning authority',
 		fieldName: 'lpa',
 		url: 'select-lpa',
 		title: 'Local Planning Authority',
-		validators: [new RequiredValidator('Select a Local Planning Authority')],
+		validators: [new RequiredValidator('You need to select a planning authority')],
 		disableAccessibleAutocomplete: true
 	},
 	checkLpas: {
 		type: CUSTOM_COMPONENTS.CUSTOM_MANAGE_LIST,
-		title: 'Local Planning Authority',
+		title: 'Planning authorities',
 		titleSingular: 'Local Planning Authority',
+		singularLowerCase: 'planning authority',
+		multipleLowerCase: 'planning authorities',
+		emptyListText: 'No planning authorities added',
 		showManageListQuestions: true,
 		fieldName: 'checkLpas',
 		url: 'check-lpas',
@@ -135,18 +840,13 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		validators: [
 			new ManageListValidator({
 				minimumAnswers: 1,
-				errorMessages: { minimumAnswers: 'You must add at least one Local Planning Authority' }
+				errorMessages: { minimumAnswers: 'You need to add a planning authority' }
 			})
 		]
 	},
 	caseOfficer: {
 		type: COMPONENT_TYPES.SELECT,
-		options: [
-			{ value: '', text: '' },
-			{ value: 'officer-1', text: 'Case Officer 1' },
-			{ value: 'officer-2', text: 'Case Officer 2' },
-			{ value: 'officer-3', text: 'Case Officer 3' }
-		],
+		options: retrieveDefaultCaseOfficers(),
 		question: 'Who is the case officer?',
 		fieldName: 'caseOfficer',
 		url: 'case-officer',
@@ -161,30 +861,35 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 				type: COMPONENT_TYPES.SINGLE_LINE_INPUT,
 				fieldName: 'firstName',
 				label: 'First name',
+				title: 'First name',
 				attributes: { 'data-cy': 'contact-first-name' }
 			},
 			{
 				type: COMPONENT_TYPES.SINGLE_LINE_INPUT,
 				fieldName: 'lastName',
 				label: 'Last name',
+				title: 'Last name',
 				attributes: { 'data-cy': 'contact-last-name' }
 			},
 			{
 				type: COMPONENT_TYPES.SINGLE_LINE_INPUT,
 				fieldName: 'email',
 				label: 'Email address',
+				title: 'Email address',
 				attributes: { 'data-cy': 'contact-email' }
 			},
 			{
 				type: COMPONENT_TYPES.SINGLE_LINE_INPUT,
 				fieldName: 'phone',
 				label: 'Phone number (optional)',
+				title: 'Phone number',
 				attributes: { 'data-cy': 'contact-phone' }
 			},
 			{
 				type: COMPONENT_TYPES.RADIO,
 				fieldName: 'lpaContact',
 				legend: 'Select the organisation for this contact',
+				title: 'Planning authority',
 				options: []
 			}
 		],
@@ -193,15 +898,19 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 				fields: [
 					{
 						fieldName: 'firstName',
-						validators: [new RequiredValidator('Input a first name')]
+						validators: [new RequiredValidator('Enter a first name')]
 					},
 					{
 						fieldName: 'lastName',
-						validators: [new RequiredValidator('Input a last name')]
+						validators: [new RequiredValidator('Enter a last name')]
 					},
 					{
 						fieldName: 'email',
-						validators: [new RequiredValidator('Input an email address')]
+						validators: [new RequiredValidator('Enter an email address')]
+					},
+					{
+						fieldName: 'lpaContact',
+						validators: [new RequiredValidator('Select a planning authority')]
 					}
 				]
 			})
@@ -215,6 +924,9 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		type: CUSTOM_COMPONENTS.CUSTOM_MANAGE_LIST,
 		title: 'Contact details',
 		titleSingular: 'Contact',
+		singularLowerCase: 'contact',
+		multipleLowerCase: 'contacts',
+		emptyListText: 'No contacts added',
 		showManageListQuestions: true,
 		fieldName: 'contactDetails',
 		url: 'check-contact-details',
@@ -223,7 +935,7 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		validators: [
 			new ManageListValidator({
 				minimumAnswers: 1,
-				errorMessages: { minimumAnswers: 'You must add at least one contact' }
+				errorMessages: { minimumAnswers: 'You need to add a contact' }
 			})
 		]
 	},
@@ -231,6 +943,7 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		type: COMPONENT_TYPES.SINGLE_LINE_INPUT,
 		question: 'What is the address of the examination website?',
 		fieldName: 'examinationWebsite',
+		inputAttributes: { 'data-cy': 'examination-website' },
 		url: 'examination-website',
 		title: 'Examination website',
 		validators: [new RequiredValidator('Input an examination website')]
@@ -280,7 +993,10 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		fieldName: 'examiningInspector1',
 		url: 'examining-inspector-1',
 		title: 'Examining Inspector 1',
-		validators: [new RequiredValidator('Input Examining Inspector 1')]
+		validators: [
+			new RequiredValidator('Input Examining Inspector 1'),
+			uniqueExaminingInspectorValidator('examiningInspector1')
+		]
 	},
 	examiningInspector2: {
 		type: COMPONENT_TYPES.SELECT,
@@ -295,7 +1011,10 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		fieldName: 'examiningInspector2',
 		url: 'examining-inspector-2',
 		title: 'Examining Inspector 2',
-		validators: [new RequiredValidator('Input Examining Inspector 2')]
+		validators: [
+			new RequiredValidator('Input Examining Inspector 2'),
+			uniqueExaminingInspectorValidator('examiningInspector2')
+		]
 	},
 	examiningInspector3: {
 		type: COMPONENT_TYPES.SELECT,
@@ -310,7 +1029,10 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		fieldName: 'examiningInspector3',
 		url: 'examining-inspector-3',
 		title: 'Examining Inspector 3',
-		validators: [new RequiredValidator('Input Examining Inspector 3')]
+		validators: [
+			new RequiredValidator('Input Examining Inspector 3'),
+			uniqueExaminingInspectorValidator('examiningInspector3')
+		]
 	},
 	qaInspector1: {
 		type: COMPONENT_TYPES.SELECT,
@@ -360,6 +1082,7 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		validators: [new RequiredValidator('Input QA Inspector 3')],
 		inputAttributes: { 'data-cy': 'inspector-qa-3' }
 	},
+
 	//gateway 1
 	noticeOfIntentionPublishDate: {
 		type: COMPONENT_TYPES.DATE,
@@ -375,7 +1098,7 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		question: 'What is the expected Gateway 1 date?',
 		fieldName: 'expectedGateway1Date',
 		url: 'expected-gateway-1-date',
-		title: 'Gateway 1 expected date',
+		title: 'Expected',
 		validators: [new DateValidator(' a valid date')],
 		inputAttributes: { 'data-cy': 'expected-gateway-1-date' }
 	},
@@ -384,7 +1107,7 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		question: 'When was Gateway 1 completed?',
 		fieldName: 'completedGateway1Date',
 		url: 'completed-gateway-1-date',
-		title: 'Gateway 1 actual date',
+		title: 'Submission received',
 		validators: [new DateValidator(' a valid date')],
 		inputAttributes: { 'data-cy': 'completed-gateway-1-date' }
 	},
@@ -442,8 +1165,8 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		url: 'dsa-checked',
 		title: 'Data Sharing Agreement (DSA) check',
 		options: [
-			{ value: 'yes', text: 'Yes' },
-			{ value: 'no', text: 'No' }
+			{ value: DSA_CHECKED_ID.YES, text: 'Yes' },
+			{ value: DSA_CHECKED_ID.NO, text: 'No' }
 		],
 		validators: [new RequiredValidator('Select an option')]
 	},
@@ -493,7 +1216,70 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		question: 'Programme Officer details',
 		fieldName: 'programmeOfficerDetails',
 		url: 'programme-officer',
-		title: 'Programme Officer details'
+		title: 'Programme officer'
+	},
+	examinationDocumentsCheck: {
+		type: CUSTOM_COMPONENTS.CUSTOM_EXAMINATION_DOCUMENTS_VIEW,
+		title: 'Examination documents',
+		question: 'Examination documents',
+		fieldName: 'examinationDocuments',
+		url: 'examination-documents'
+	},
+	programmeOfficerDetailsExam: {
+		type: CUSTOM_COMPONENTS.CUSTOM_MULTI_FIELD_INPUT,
+		inputFields: [
+			{
+				type: COMPONENT_TYPES.SINGLE_LINE_INPUT,
+				fieldName: 'programmeOfficerFirstName',
+				label: 'First name',
+				title: 'Programme Officer first name',
+				attributes: { 'data-cy': 'programme-officer-first-name' }
+			},
+			{
+				type: COMPONENT_TYPES.SINGLE_LINE_INPUT,
+				fieldName: 'programmeOfficerLastName',
+				label: 'Last name',
+				title: 'Programme Officer last name',
+				attributes: { 'data-cy': 'programme-officer-last-name' }
+			},
+			{
+				type: COMPONENT_TYPES.SINGLE_LINE_INPUT,
+				fieldName: 'programmeOfficerEmail',
+				label: 'Email address',
+				title: 'Programme Officer email address',
+				attributes: { 'data-cy': 'programme-officer-email' }
+			},
+			{
+				type: COMPONENT_TYPES.SINGLE_LINE_INPUT,
+				fieldName: 'programmeOfficerPhone',
+				label: 'Phone number (optional)',
+				title: 'Programme officer phone number',
+				excludeFromSummary: true,
+				attributes: { 'data-cy': 'programme-officer-phone' }
+			}
+		],
+		validators: [
+			new MultiFieldInputValidator({
+				fields: [
+					{
+						fieldName: 'programmeOfficerFirstName',
+						validators: [new RequiredValidator('Input a first name')]
+					},
+					{
+						fieldName: 'programmeOfficerLastName',
+						validators: [new RequiredValidator('Input a last name')]
+					},
+					{
+						fieldName: 'programmeOfficerEmail',
+						validators: [new RequiredValidator('Input an email address')]
+					}
+				]
+			})
+		],
+		question: 'Programme officer details',
+		fieldName: 'programmeOfficerDetails',
+		url: 'programme-officer',
+		title: 'Programme officer'
 	},
 	//gateway 2
 	gateway2ExpectedDate: {
@@ -501,7 +1287,7 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		question: 'What is the expected Gateway 2 date?',
 		fieldName: 'expectedDate',
 		url: 'gateway-2-expected-date',
-		title: 'Gateway 2 expected date',
+		title: 'Expected',
 		validators: [new DateValidator(' a valid date')],
 		inputAttributes: { 'data-cy': 'gateway-2-expected-date' }
 	},
@@ -510,18 +1296,15 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		question: 'When was Gateway 2 completed?',
 		fieldName: 'actualDate',
 		url: 'gateway-2-actual-date',
-		title: 'Gateway 2 actual date',
+		title: 'Submission received',
 		validators: [new DateValidator(' a valid date')],
 		inputAttributes: { 'data-cy': 'gateway-2-actual-date' }
 	},
-	gateway2ValidDate: {
-		type: COMPONENT_TYPES.DATE,
-		question: 'What is the Gateway 2 valid date?',
-		fieldName: 'validDate',
-		url: 'gateway-2-valid-date',
-		title: 'Gateway 2 valid date',
-		validators: [new DateValidator(' a valid date')],
-		inputAttributes: { 'data-cy': 'gateway-2-valid-date' }
+	gateway2Documents: {
+		type: CUSTOM_COMPONENTS.CUSTOM_FILE_REVIEWER,
+		title: 'Submission documents',
+		question: 'Submitted GW2 documents',
+		fieldName: 'gateway2Documents'
 	},
 	gateway2AssessorsName: {
 		type: COMPONENT_TYPES.SELECT,
@@ -535,7 +1318,8 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		],
 		fieldName: 'assessorName',
 		url: 'assessor-gateway-2',
-		title: 'Gateway 2 assessor name',
+		title: 'Assessor',
+		viewData: { continueButtonText: 'Continue' },
 		validators: [new RequiredValidator('Select a name')],
 		inputAttributes: { 'data-cy': 'gateway-2-assessor' }
 	},
@@ -544,27 +1328,50 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		question: 'When was the Gateway 2 assessor appointed?',
 		fieldName: 'assessorAppointmentDate',
 		url: 'gateway-2-assessor-appointed',
-		title: 'Assessor date of appointment',
-		validators: [new DateValidator(' a valid date')],
+		title: 'Appointed',
+		validators: [new DateValidator(' Input a valid date')],
 		inputAttributes: { 'data-cy': 'gateway-2-assessor-appointed' }
 	},
-	workshopDate: {
-		type: COMPONENT_TYPES.DATE,
-		question: 'When is the Gateway 2 workshop?',
-		fieldName: 'workshopDate',
-		url: 'gateway-2-workshop-date',
-		title: 'Workshop date',
-		validators: [new DateValidator(' a valid date')],
-		inputAttributes: { 'data-cy': 'gateway-2-workshop-date' }
+	gateway2WorkshopDocuments: {
+		type: CUSTOM_COMPONENTS.FILE_UPLOADER,
+		title: 'Workshop documents',
+		question: 'Upload workshop documents',
+		fieldName: 'gateway2WorkshopDocuments',
+		url: 'gateway-2-workshop-documents',
+		notStartedText: 'Not provided',
+		allowedFileExtensions: GATEWAY_2_WORKSHOP_DOCUMENTS_ALLOWED_EXTENSIONS,
+		allowedMimeTypes: Object.keys(MIME_TYPE_MAP)
+			.filter((key) => GATEWAY_2_WORKSHOP_DOCUMENTS_ALLOWED_EXTENSIONS.includes(key))
+			.map((key) => MIME_TYPE_MAP[key])
+			.flat(),
+		maxFileSizeBytes: GATEWAY_2_WORKSHOP_DOCUMENTS_FILE_UPLOAD_LIMIT_BYTES,
+		maxFileSizeLabel: formatByteCountIntoHumanReadableMemoryUnit(GATEWAY_2_WORKSHOP_DOCUMENTS_FILE_UPLOAD_LIMIT_BYTES),
+		maxFilesPerUpload: MAX_NO_OF_FILES_TO_UPLOAD,
+		maxTotalUploadSizeBytes: TOTAL_FILE_UPLOAD_LIMIT,
+		maxTotalUploadSizeLabel: formatByteCountIntoHumanReadableMemoryUnit(TOTAL_FILE_UPLOAD_LIMIT),
+		multiple: true,
+		text: {
+			caption: undefined, //written to in journey.ts
+			introduction: 'Upload a file',
+			fileRequirementsText: `Each file must be a ${formatFileExtensionsIntoHumanReadableList(GATEWAY_2_WORKSHOP_DOCUMENTS_ALLOWED_EXTENSIONS)} and smaller than ${formatByteCountIntoHumanReadableMemoryUnit(GATEWAY_2_WORKSHOP_DOCUMENTS_FILE_UPLOAD_LIMIT_BYTES)}.<br><br>The total size of your uploaded files must be smaller than 1GB.`,
+			chooseFilesButtonText: 'Choose files',
+			dropInstructionText: 'or drop files',
+			continueButtonText: 'Continue'
+		},
+		validators: [
+			new FileUploadRequiredValidator(
+				'gateway2WorkshopDocuments',
+				'Upload at least one tbd workshop document before continuing'
+			)
+		]
 	},
-	workshopVenue: {
-		type: COMPONENT_TYPES.SINGLE_LINE_INPUT,
-		question: 'What is the venue for the Gateway 2 workshop?',
-		fieldName: 'workshopVenue',
-		url: 'gateway-2-workshop-venue',
-		title: 'Workshop venue',
-		validators: [new RequiredValidator('Enter a venue name')],
-		inputAttributes: { 'data-cy': 'gateway-2-workshop-venue' }
+	...gateway2WorkshopQuestions,
+	gateway2WorkshopDates: {
+		type: CUSTOM_COMPONENTS.CUSTOM_WORKSHOP_DATES,
+		title: 'Workshop dates',
+		question: 'Workshop dates',
+		fieldName: 'workshops',
+		url: 'gateway-2-workshop-dates'
 	},
 	reportIssuedDate: {
 		type: COMPONENT_TYPES.DATE,
@@ -590,13 +1397,13 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		question: 'Upload Gateway 2 report',
 		fieldName: 'gateway2Report',
 		url: 'gateway-2-report',
-		allowedFileExtensions: GATEWAY_2_REPORT_ALLOWED_EXTENSIONS,
+		allowedFileExtensions: GATEWAY_SUBMISSION_ALLOWED_EXTENSIONS,
 		allowedMimeTypes: Object.keys(MIME_TYPE_MAP)
-			.filter((key) => GATEWAY_2_REPORT_ALLOWED_EXTENSIONS.includes(key))
+			.filter((key) => GATEWAY_SUBMISSION_ALLOWED_EXTENSIONS.includes(key))
 			.map((key) => MIME_TYPE_MAP[key])
 			.flat(),
-		maxFileSizeBytes: GATEWAY_2_REPORT_FILE_UPLOAD_LIMIT_BYTES,
-		maxFileSizeLabel: formatByteCountIntoHumanReadableMemoryUnit(GATEWAY_2_REPORT_FILE_UPLOAD_LIMIT_BYTES),
+		maxFileSizeBytes: GATEWAY_SUBMISSION_FILE_UPLOAD_LIMIT_BYTES,
+		maxFileSizeLabel: formatByteCountIntoHumanReadableMemoryUnit(GATEWAY_SUBMISSION_FILE_UPLOAD_LIMIT_BYTES),
 		maxFilesPerUpload: 1,
 		maxTotalUploadSizeBytes: TOTAL_FILE_UPLOAD_LIMIT,
 		maxTotalUploadSizeLabel: formatByteCountIntoHumanReadableMemoryUnit(TOTAL_FILE_UPLOAD_LIMIT),
@@ -604,7 +1411,7 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		text: {
 			caption: 'Issue report',
 			introduction: 'Upload a file',
-			fileRequirementsText: `Each file must be a ${formatFileExtensionsIntoHumanReadableList(GATEWAY_2_REPORT_ALLOWED_EXTENSIONS)} and smaller than 250MB.`,
+			fileRequirementsText: `Each file must be a ${formatFileExtensionsIntoHumanReadableList(GATEWAY_SUBMISSION_ALLOWED_EXTENSIONS)} and smaller than 250MB.`,
 			totalUploadSizeText: 'The total size of your uploaded files must be smaller than 1GB.',
 			chooseFilesButtonText: 'Choose files',
 			dropInstructionText: 'or drop files',
@@ -624,7 +1431,7 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		question: 'What is the expected Gateway 3 date?',
 		fieldName: 'expectedDate',
 		url: 'gateway-3-expected-date',
-		title: 'Gateway 3 expected date',
+		title: 'Expected',
 		validators: [new DateValidator(' a valid date')],
 		inputAttributes: { 'data-cy': 'gateway-3-expected-date' }
 	},
@@ -633,7 +1440,7 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		question: 'When was Gateway 3 completed?',
 		fieldName: 'actualDate',
 		url: 'gateway-3-actual-date',
-		title: 'Gateway 3 actual date',
+		title: 'Submission received',
 		validators: [new DateValidator(' a valid date')],
 		inputAttributes: { 'data-cy': 'gateway-3-actual-date' }
 	},
@@ -649,7 +1456,8 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		],
 		fieldName: 'assessorName',
 		url: 'gateway-3-assessor-name',
-		title: 'Gateway 3 assessor name',
+		title: 'Assessor',
+		viewData: { continueButtonText: 'Continue' },
 		validators: [new RequiredValidator('Select a name')],
 		inputAttributes: { 'data-cy': 'gateway-3-assessor' }
 	},
@@ -658,18 +1466,9 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		question: 'When was the Gateway 3 assessor appointed?',
 		fieldName: 'assessorAppointmentDate',
 		url: 'gateway-3-assessor-date-of-appointment',
-		title: 'Gateway 3 assessor date of appointment',
+		title: 'Appointed',
 		validators: [new DateValidator(' a valid date')],
 		inputAttributes: { 'data-cy': 'gateway-3-assessor-date-of-appointment' }
-	},
-	gateway3CompletionDate: {
-		type: COMPONENT_TYPES.DATE,
-		question: 'What is the Gateway 3 completion date?',
-		fieldName: 'completionDate',
-		url: 'gateway-3-completion-date',
-		title: 'Gateway 3 completion date',
-		validators: [new DateValidator(' a valid date')],
-		inputAttributes: { 'data-cy': 'gateway-3-completion-date' }
 	},
 	// Examination
 	expectedSubmissionForExaminationDate: {
@@ -677,7 +1476,7 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		question: 'When is the expected examination date?',
 		fieldName: 'expectedSubmissionForExaminationDate',
 		url: 'examination-expected-submission-date',
-		title: 'Expected submission date',
+		title: 'Expected',
 		validators: [new DateValidator(' a valid date')],
 		inputAttributes: { 'data-cy': 'examination-expected-submission-date' }
 	},
@@ -686,7 +1485,7 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		question: 'When is the actual examination date?',
 		fieldName: 'submissionForExaminationDate',
 		url: 'examination-actual-submission-date',
-		title: 'Actual submission date',
+		title: 'Submission received',
 		validators: [new DateValidator(' a valid date')],
 		inputAttributes: { 'data-cy': 'examination-actual-submission-date' }
 	},
@@ -699,6 +1498,7 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		validators: [new DateValidator(' a valid date')],
 		inputAttributes: { 'data-cy': 'examination-examining-inspector-appointment-date' }
 	},
+	...examinationHearingQuestions,
 	letterSentToMHCLGDate: {
 		type: COMPONENT_TYPES.DATE,
 		question: 'When was the 48-hour protocol letter sent to MHCLG?',
@@ -719,10 +1519,10 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 	},
 	qaDate: {
 		type: COMPONENT_TYPES.DATE,
-		question: 'What is the date of QA?',
+		question: 'When was the report sent to the QA inspector?',
 		fieldName: 'QADate',
 		url: 'qa-date',
-		title: 'QA date',
+		title: 'Report sent to QA inspector',
 		validators: [new DateValidator(' a valid date')],
 		inputAttributes: { 'data-cy': 'qa-date' }
 	},
@@ -789,24 +1589,6 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		validators: [new DateValidator(' a valid date')],
 		inputAttributes: { 'data-cy': 'final-report-issue-date' }
 	},
-	planPauseStartDate: {
-		type: COMPONENT_TYPES.DATE,
-		question: 'When did the plan pause start?',
-		fieldName: 'planPauseStartDate',
-		url: 'plan-pause-start-date',
-		title: 'Plan pause date',
-		validators: [new DateValidator(' a valid date')],
-		inputAttributes: { 'data-cy': 'plan-pause-start-date' }
-	},
-	planPauseEndDate: {
-		type: COMPONENT_TYPES.DATE,
-		question: 'When did the plan pause end?',
-		fieldName: 'planPauseEndDate',
-		url: 'plan-pause-end-date',
-		title: 'Plan pause end date',
-		validators: [new DateValidator(' a valid date')],
-		inputAttributes: { 'data-cy': 'plan-pause-end-date' }
-	},
 	withdrawnDate: {
 		type: COMPONENT_TYPES.DATE,
 		question: 'When was the plan withdrawn?',
@@ -817,32 +1599,25 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		inputAttributes: { 'data-cy': 'withdrawn-date-date' }
 	},
 	isSound: {
-		type: COMPONENT_TYPES.BOOLEAN,
+		type: COMPONENT_TYPES.RADIO,
 		options: [
-			{
-				text: 'Sound',
-				value: 'yes',
-				attributes: { 'data-cy': 'answer-yes' }
-			},
-			{
-				text: 'Unsound',
-				value: 'no',
-				attributes: { 'data-cy': 'answer-no' }
-			}
+			{ text: 'Sound', value: 'sound' },
+			{ text: 'Sound with modifications', value: 'sound-with-modifications' },
+			{ text: 'Unsound', value: 'unsound' }
 		],
-		question: 'Was the plan found to be sound or unsound?',
+		question: 'Plan outcome',
 		fieldName: 'isSound',
-		url: 'is-sound',
-		title: 'Sound / unsound',
-		validators: [new RequiredValidator('Please select an option')],
-		inputAttributes: { 'data-cy': 'is-sound' }
+		url: 'plan-outcome',
+		title: 'Outcome',
+		validators: [new RequiredValidator('Select a plan outcome')],
+		inputAttributes: { 'data-cy': 'plan-outcome' }
 	},
 	soundUnsoundDate: {
 		type: COMPONENT_TYPES.DATE,
 		question: 'When was the plan confirmed as sound or unsound?',
 		fieldName: 'soundUnsoundDate',
 		url: 'sound-unsound-date',
-		title: 'Sound / unsound date',
+		title: 'Report issued',
 		validators: [new DateValidator(' a valid date')],
 		inputAttributes: { 'data-cy': 'sound-unsound-date' }
 	},
@@ -863,12 +1638,139 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		title: 'Approved for CIL date',
 		validators: [new DateValidator(' a valid date')],
 		inputAttributes: { 'data-cy': 'approved-for-cil-date' }
-	}
+	},
+	caseNotes: {
+		type: CUSTOM_COMPONENTS.CUSTOM_NOTE_INPUT,
+		question: 'Case notes',
+		fieldName: 'notes',
+		title: 'Case notes',
+		titleSingular: 'Case note',
+		url: 'case-notes',
+		showManageListQuestions: true,
+		showAnswersInSummary: true,
+		validators: [
+			new StringValidator({
+				minLength: {
+					minLength: 1,
+					minLengthMessage: 'Please ensure your note contains text'
+				},
+				maxLength: {
+					maxLength: 500,
+					maxLengthMessage: 'Please ensure your note contains up to 500 characters'
+				}
+			})
+		]
+	},
+	examinationReport: {
+		type: CUSTOM_COMPONENTS.FILE_UPLOADER,
+		title: 'Examination report',
+		question: 'Upload final report and supporting documents',
+		fieldName: 'examinationReport',
+		url: 'examination-report',
+		formatSummaryValue: ({ answer }: { answer: unknown }) => {
+			const count = Array.isArray(answer) ? answer.length : 0;
+			return count === 0 ? 'Not provided' : `${count} document${count === 1 ? '' : 's'} added`;
+		},
+		allowedFileExtensions: GATEWAY_SUBMISSION_ALLOWED_EXTENSIONS,
+		allowedMimeTypes: Object.keys(MIME_TYPE_MAP)
+			.filter((key) => GATEWAY_SUBMISSION_ALLOWED_EXTENSIONS.includes(key))
+			.map((key) => MIME_TYPE_MAP[key])
+			.flat(),
+		maxFileSizeBytes: GATEWAY_SUBMISSION_FILE_UPLOAD_LIMIT_BYTES,
+		maxFileSizeLabel: formatByteCountIntoHumanReadableMemoryUnit(GATEWAY_SUBMISSION_FILE_UPLOAD_LIMIT_BYTES),
+		maxFilesPerUpload: 10,
+		maxTotalUploadSizeBytes: TOTAL_FILE_UPLOAD_LIMIT,
+		maxTotalUploadSizeLabel: formatByteCountIntoHumanReadableMemoryUnit(TOTAL_FILE_UPLOAD_LIMIT),
+		multiple: true,
+		text: {
+			caption: 'Examination outcome',
+			introduction: 'You should add the final report and main modifications as separate documents.',
+			fileRequirementsText: `Each file must be a ${formatFileExtensionsIntoHumanReadableList(GATEWAY_SUBMISSION_ALLOWED_EXTENSIONS)} and smaller than 250MB.`,
+			totalUploadSizeText: 'The total size of your uploaded files must be smaller than 1GB.',
+			chooseFilesButtonText: 'Choose files',
+			dropInstructionText: 'or drop files',
+			continueButtonText: 'Continue'
+		},
+		validationMessages: {
+			noFile: 'Please upload the examination report',
+			incompatibleFileType: 'Please upload a compatible file type',
+			fileTooLarge: 'File too large',
+			totalFileSizeTooLarge: 'Total file size is too large'
+		},
+		validators: [new FileUploadRequiredValidator('examinationReport', 'Please upload the examination report')]
+	},
+	examinationReportManage: {
+		type: CUSTOM_COMPONENTS.CUSTOM_FILE_MANAGER,
+		title: 'Manage report and main modifications',
+		question: 'Examination report',
+		fieldName: 'examinationReport',
+		url: 'examination-report-manage',
+		viewData: { uploadQuestionUrl: 'examination-report' }
+	},
+	hearingDates: {
+		type: CUSTOM_COMPONENTS.CUSTOM_HEARING_DATES,
+		title: 'Hearing dates',
+		question: 'Hearing dates',
+		fieldName: 'hearings',
+		url: 'examination-hearing-dates'
+	},
+	miqs: {
+		type: CUSTOM_COMPONENTS.FILE_UPLOADER,
+		title: 'MIQs',
+		question: 'Upload MIQ documents',
+		fieldName: 'miqs',
+		url: 'miqs',
+		allowedFileExtensions: MIQ_DOCUMENTS_ALLOWED_EXTENSIONS,
+		allowedMimeTypes: Object.keys(MIME_TYPE_MAP)
+			.filter((key) => MIQ_DOCUMENTS_ALLOWED_EXTENSIONS.includes(key))
+			.map((key) => MIME_TYPE_MAP[key])
+			.flat(),
+		maxFileSizeBytes: MIQ_DOCUMENTS_FILE_UPLOAD_LIMIT_BYTES,
+		maxFileSizeLabel: formatByteCountIntoHumanReadableMemoryUnit(MIQ_DOCUMENTS_FILE_UPLOAD_LIMIT_BYTES),
+		maxFilesPerUpload: MAX_NO_OF_FILES_TO_UPLOAD,
+		maxTotalUploadSizeBytes: TOTAL_FILE_UPLOAD_LIMIT,
+		maxTotalUploadSizeLabel: formatByteCountIntoHumanReadableMemoryUnit(TOTAL_FILE_UPLOAD_LIMIT),
+		multiple: true,
+		text: {
+			caption: 'MIQs',
+			introduction: 'Upload files',
+			fileRequirementsText: `Each file must be a ${formatFileExtensionsIntoHumanReadableList(MIQ_DOCUMENTS_ALLOWED_EXTENSIONS)} and smaller than ${formatByteCountIntoHumanReadableMemoryUnit(MIQ_DOCUMENTS_FILE_UPLOAD_LIMIT_BYTES)}.`,
+			chooseFilesButtonText: 'Choose files',
+			dropInstructionText: 'or drop files',
+			continueButtonText: 'Continue',
+			totalUploadSizeText: 'The total size of your uploaded files must be smaller than 1GB.'
+		},
+		validators: [new FileUploadRequiredValidator('miqs', 'Choose a file to upload')]
+	},
+	...examinationPauseQuestions,
+	...gateway3Questions,
+	...gw2QuestionsWithContinue
 };
 
-export const fileUploadQuestionProperties = Object.values(caseQuestions).filter(
-	(v) => v.type === CUSTOM_COMPONENTS.FILE_UPLOADER
-) as FileUploaderQuestionProps[];
+// Some questions require copies in order to be used in different conditions.
+// e.g. isSoundNavigation and isSoundOutcome are used in different areas but are the same field/question.
+for (const key of ['isSound', 'soundUnsoundDate', 'adoptionDate', 'approvedForCILDate']) {
+	caseQuestions[`${key}Outcome`] = { ...caseQuestions[key] };
+}
+caseQuestions.isSoundNavigation = { ...caseQuestions.isSound };
+
+caseQuestions.timetableGateway3ExpectedDate = {
+	...caseQuestions.gateway3ExpectedDate,
+	fieldName: 'gateway3ExpectedDate'
+};
+caseQuestions.timetableGateway3ActualDate = {
+	...caseQuestions.gateway3ActualDate,
+	fieldName: 'gateway3ActualDate'
+};
+caseQuestions.timetableGateway3CompletionDate = {
+	...gateway3BaseQuestions.gateway3CompletionDate,
+	fieldName: 'gateway3CompletionDate',
+	url: 'timetable-gateway-3-completion-date'
+};
+
+export const fileUploadQuestionProperties = Object.fromEntries(
+	Object.entries(caseQuestions).filter(([, v]) => v.type === CUSTOM_COMPONENTS.FILE_UPLOADER)
+) as Record<string, FileUploaderQuestionProps>;
 
 export const questions = createQuestions(
 	caseQuestions,
@@ -876,6 +1778,35 @@ export const questions = createQuestions(
 	{},
 	{ continueButtonText: 'Save and continue' }
 );
+// Some questions require different submit button text
+for (const prefix of ['examinationPauseDetail', 'examinationRestartDetail']) {
+	const questionsStartingWithPrefix = Object.fromEntries(
+		Object.entries(questions).filter(([k]) => k.startsWith(prefix))
+	);
+	for (const question of Object.values(questionsStartingWithPrefix)) {
+		question.continueButtonText = 'Submit';
+	}
+}
+
+Object.keys(examinationHearingQuestions).forEach((key) => {
+	questions[key].continueButtonText = 'Continue';
+});
+
+Object.keys(gateway2WorkshopQuestions).forEach((key) => {
+	questions[key].continueButtonText = 'Continue';
+});
+
+// The plan outcome / is sound question appears before the file upload so it's row must be hidden.
+questions.isSoundNavigation.taskList = false;
+questions.examinationReportManage.taskList = false;
+
+// Only editable once a submission has proceeded to examination (i.e. a date is present)
+const timetableGateway3CompletionDate = questions.timetableGateway3CompletionDate;
+const defaultGetAction = timetableGateway3CompletionDate.getAction;
+timetableGateway3CompletionDate.getAction = function (sectionSegment: string, journey: any, answer: unknown) {
+	if (!answer) return undefined;
+	return defaultGetAction.call(this, sectionSegment, journey, answer);
+};
 
 questions.examinationWebsite.formatAnswerForSummary = function (sectionSegment: string, journey: any, answer: string) {
 	// Prepend https:// to the answer if it doesn't already start with http:// or https://
@@ -886,3 +1817,202 @@ questions.examinationWebsite.formatAnswerForSummary = function (sectionSegment: 
 		: this.notStartedText;
 	return [{ key: this.title, value, action: this.getAction(sectionSegment, journey, answer) }];
 };
+
+export async function updateQuestionsWithOptions(service: ManageService, req: Request, questions: Record<string, any>) {
+	await loadCaseOfficerOptions(service, req, questions);
+	await loadInspectorOptions(service, req, questions);
+	questions.lpa.options = await loadLpaOptions(service, true);
+}
+
+export async function getQuestions(
+	service: ManageService,
+	req: Request
+): Promise<Record<string, ManageQuestionConfig>> {
+	await updateQuestionsWithOptions(service, req, questions);
+
+	const rawReference = req.params?.reference;
+	const reference = Array.isArray(rawReference) ? rawReference[0] : rawReference;
+
+	let lpaCount = 0;
+
+	if (reference) {
+		const currentCase = await service.db.case.findUnique({
+			where: { reference },
+			select: { _count: { select: { lpas: true } } }
+		});
+
+		lpaCount = currentCase ? currentCase._count.lpas : 0;
+	}
+
+	questions.checkLpas.title = lpaCount > 1 ? 'Planning authorities' : 'Planning authority';
+
+	return questions;
+}
+
+Object.entries(questions)
+	.filter(([key]) => key.startsWith('gateway2WorkshopDateAndTime'))
+	.map(([, value]) => value)
+	.forEach((question) => {
+		question.formatAnswerForSummary = function (sectionSegment: string, journey: any) {
+			const workshopId = Number(String(question.url).split('-').at(-1));
+			const answersFull = journey.response.answers;
+			const workshopDetails = sortByDateColumn(answersFull.workshops, 'createdDate')[workshopId - 1];
+			let workshopDateValue = workshopDetails.workshopDate;
+			if (typeof workshopDetails.workshopDate == 'string') {
+				workshopDateValue = parseDate(workshopDateValue);
+			}
+			const workshopDate = {
+				key: 'Workshop date',
+				value:
+					workshopDateValue && typeof workshopDateValue != 'string'
+						? formatDateToString(workshopDateValue)
+						: workshopDetails.workshopDate,
+				action: this.getAction(sectionSegment, journey, workshopDateValue)
+			};
+
+			const workshopStartTime = {
+				key: 'Workshop start time',
+				value: workshopDetails.workshopTime,
+				action: this.getAction(sectionSegment, journey, workshopDetails.workshopTime)
+			};
+
+			if (workshopDetails.workshopEndTime != null) {
+				const workshopEndTime = {
+					key: 'Workshop end time',
+					value: workshopDetails.workshopEndTime,
+					action: this.getAction(sectionSegment, journey, workshopDetails.workshopEndTime)
+				};
+				return [workshopDate, workshopStartTime, workshopEndTime];
+			} else {
+				return [workshopDate, workshopStartTime];
+			}
+		};
+	});
+
+Object.entries(questions)
+	.filter(([key]) => key.startsWith('gateway2WorkshopExpectedDays'))
+	.map(([, value]) => value)
+	.forEach((question) => {
+		question.formatAnswerForSummary = function (sectionSegment: string, journey: any, answer: string) {
+			const workshopId = Number(String(question.url).split('-').at(-1));
+			const answersFull = journey.response.answers;
+			const workshopDetails = sortByDateColumn(answersFull.workshops, 'createdDate')[workshopId - 1];
+			const expectedDaysKnown = {
+				key: 'Do you know the estimated number of days?',
+				value: workshopDetails.workshopExpectedDaysKnown,
+				action: this.getAction(sectionSegment, journey, answer)
+			};
+
+			if (workshopDetails.workshopExpectedDaysKnown != 'no') {
+				const expectedDays = {
+					key: 'Estimated number of days',
+					value: workshopDetails.workshopExpectedDays,
+					action: this.getAction(sectionSegment, journey, answer)
+				};
+
+				return [expectedDaysKnown, expectedDays];
+			} else {
+				return [expectedDaysKnown];
+			}
+		};
+	});
+
+Object.entries(questions)
+	.filter(([key]) => key.startsWith('gateway2WorkshopLocationType'))
+	.map(([, value]) => value)
+	.forEach((question) => {
+		question.formatAnswerForSummary = function (sectionSegment: string, journey: any, answer: string) {
+			const workshopId = Number(String(question.url).split('-').at(-1));
+			const answersFull = journey.response.answers;
+			const workshopDetails = sortByDateColumn(answersFull.workshops, 'createdDate')[workshopId - 1];
+			const locationType = {
+				key: 'Gateway 2 location type',
+				value: workshopDetails.workshopLocationType,
+				action: this.getAction(sectionSegment, journey, answer)
+			};
+
+			return [locationType];
+		};
+	});
+
+Object.entries(questions)
+	.filter(([key]) => key.startsWith('examinationHearingDateAndTime'))
+	.map(([, value]) => value)
+	.forEach((question) => {
+		question.formatAnswerForSummary = function (sectionSegment: string, journey: any) {
+			const hearingId = Number(String(question.url).split('-').at(-1));
+			const answersFull = journey.response.answers;
+			const hearingDetails = sortByDateColumn(answersFull.hearings, 'createdDate')[hearingId - 1];
+
+			let hearingDateValue = hearingDetails.hearingDate;
+			if (typeof hearingDetails.hearingDate == 'string') {
+				hearingDateValue = parseDate(hearingDateValue);
+			}
+			const hearingDate = {
+				key: 'Hearing date',
+				value:
+					hearingDateValue && typeof hearingDateValue != 'string'
+						? formatDateToString(hearingDateValue)
+						: hearingDetails.hearingDate,
+				action: this.getAction(sectionSegment, journey, hearingDateValue)
+			};
+
+			const hearingStartTime = {
+				key: 'Hearing time',
+				value: hearingDetails.hearingTime,
+				action: this.getAction(sectionSegment, journey, hearingDetails.hearingTime)
+			};
+
+			return [hearingDate, hearingStartTime];
+		};
+	});
+
+Object.entries(questions)
+	.filter(([key]) => key.startsWith('examinationHearingExpectedDays'))
+	.map(([, value]) => value)
+	.forEach((question) => {
+		question.formatAnswerForSummary = function (sectionSegment: string, journey: any, answer: string) {
+			const hearingId = Number(String(question.url).split('-').at(-1));
+			const answersFull = journey.response.answers;
+			const hearingDetails = sortByDateColumn(answersFull.hearings, 'createdDate')[hearingId - 1];
+			const expectedDaysKnown = {
+				key: this.title,
+				value:
+					this.options.find((option: { value: string }) => option.value === hearingDetails.hearingExpectedDaysKnown)
+						?.text ?? hearingDetails.hearingExpectedDaysKnown,
+				action: this.getAction(sectionSegment, journey, answer)
+			};
+
+			if (hearingDetails.hearingExpectedDaysKnown != 'no') {
+				const expectedDays = {
+					key: 'Estimated number of days',
+					value: hearingDetails.hearingExpectedDays,
+					action: this.getAction(sectionSegment, journey, answer)
+				};
+
+				return [expectedDaysKnown, expectedDays];
+			} else {
+				return [expectedDaysKnown];
+			}
+		};
+	});
+
+Object.entries(questions)
+	.filter(([key]) => key.startsWith('examinationHearingLocationType'))
+	.map(([, value]) => value)
+	.forEach((question) => {
+		question.formatAnswerForSummary = function (sectionSegment: string, journey: any, answer: string) {
+			const hearingId = Number(String(question.url).split('-').at(-1));
+			const answersFull = journey.response.answers;
+			const hearingDetails = sortByDateColumn(answersFull.hearings, 'createdDate')[hearingId - 1];
+			const locationType = {
+				key: this.title,
+				value:
+					this.options.find((option: { value: string }) => option.value === hearingDetails.hearingLocationType)?.text ??
+					hearingDetails.hearingLocationType,
+				action: this.getAction(sectionSegment, journey, answer)
+			};
+
+			return [locationType];
+		};
+	});

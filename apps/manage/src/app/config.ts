@@ -37,9 +37,30 @@ export interface Config extends ConfigWithBlob {
 		webHookToken: string;
 		templateIds: {
 			authCode?: string;
+			gw2Submission?: string;
+			createCase?: string;
+			gw2AssessorUpdatedAssessor?: string;
+			gw2AssessorUpdatedLpa?: string;
+			gw2WorkshopInspector?: string;
+			gw2WorkshopLpa?: string;
+			gw2WorkshopAgenda?: string;
+			gw2ReportUploaded?: string;
+			gw3AssessorUpdatedAssessor?: string;
+			gw3AssessorUpdatedLpa?: string;
+			gw3Pass?: string;
+			gw3ResubmissionRequired?: string;
+			appointedInspector?: string;
+			appointedInspectorLpa?: string;
+			examinationOutcomeSound?: string;
+			examinationOutcomeUnsound?: string;
 		};
+		localPlansTeamEmail: string;
 	};
+	appName: 'manage';
 	notifyCallbackEnabled: boolean;
+	clarityId?: string;
+	environment: string;
+	googleAnalyticsId?: string;
 }
 
 export type ENVIRONMENT_NAMES = Readonly<{ PROD: string; DEV: string; TEST: string; TRAINING: string }>;
@@ -54,8 +75,93 @@ export const ENVIRONMENT_NAME: ENVIRONMENT_NAMES = Object.freeze({
 	PROD: 'prod'
 });
 
+export function getAuthRateLimitMax(env = process.env): number {
+	const defaultMax = env.NODE_ENV === 'production' ? 600 : 1000;
+	if (env.ENVIRONMENT !== ENVIRONMENT_NAME.TEST || !env.AUTH_RATE_LIMIT_MAX) return defaultMax;
+
+	const max = Number(env.AUTH_RATE_LIMIT_MAX);
+	if (!Number.isSafeInteger(max) || max < 1) {
+		throw new Error('AUTH_RATE_LIMIT_MAX must be a positive integer');
+	}
+	return max;
+}
+
 // cache the config
 let config: Config | undefined;
+
+export type GovNotifyConfig = Config['govNotify'];
+export type GovTemplateIdsKeys = keyof NonNullable<GovNotifyConfig>['templateIds'];
+
+let govNotifyConfig: GovNotifyConfig | undefined;
+
+export function loadGovNotifyConfig(): GovNotifyConfig {
+	if (govNotifyConfig) return govNotifyConfig;
+
+	try {
+		loadConfig();
+	} catch {
+		/*ignore errors */
+	}
+
+	const {
+		GOV_NOTIFY_DISABLED,
+		GOV_NOTIFY_API_KEY,
+		GOV_NOTIFY_WEBHOOK_TOKEN,
+		GOV_NOTIFY_AUTH_CODE_TEMPLATE_ID,
+		GOV_NOTIFY_GW2_SUBMISSION_TEMPLATE_ID,
+		GOV_NOTIFY_CREATE_CASE_TEMPLATE_ID,
+		GOV_NOTIFY_GW2_ASSESSOR_UPDATED_ASSESSOR_TEMPLATE_ID,
+		GOV_NOTIFY_GW2_ASSESSOR_UPDATED_LPA_TEMPLATE_ID,
+		GOV_NOTIFY_GW2_WORKSHOP_INSPECTOR_TEMPLATE_ID,
+		GOV_NOTIFY_GW2_WORKSHOP_LPA_TEMPLATE_ID,
+		GOV_NOTIFY_GW2_WORKSHOP_AGENDA_TEMPLATE_ID,
+		GOV_NOTIFY_GW2_REPORT_UPLOADED_TEMPLATE_ID,
+		GOV_NOTIFY_GW3_ASSESSOR_UPDATED_ASSESSOR_TEMPLATE_ID,
+		GOV_NOTIFY_GW3_ASSESSOR_UPDATED_LPA_TEMPLATE_ID,
+		GOV_NOTIFY_GW3_PASS_TEMPLATE_ID,
+		GOV_NOTIFY_GW3_RESUBMISSION_REQUIRED_TEMPLATE_ID,
+		GOV_NOTIFY_APPOINTED_INSPECTOR_TEMPLATE_ID,
+		GOV_NOTIFY_APPOINTED_INSPECTOR_LPA_TEMPLATE_ID,
+		GOV_NOTIFY_EXAMINATION_OUTCOME_SOUND_TEMPLATE_ID,
+		GOV_NOTIFY_EXAMINATION_OUTCOME_UNSOUND_TEMPLATE_ID,
+		LOCAL_PLANS_TEAM_EMAIL
+	} = process.env;
+
+	const disabled = GOV_NOTIFY_DISABLED === 'true';
+	if (!disabled) {
+		for (const [k, v] of Object.entries({ GOV_NOTIFY_API_KEY, GOV_NOTIFY_WEBHOOK_TOKEN })) {
+			if (!v) throw new Error(`${k} must be a non-empty string`);
+		}
+	}
+
+	govNotifyConfig = {
+		disabled: GOV_NOTIFY_DISABLED === 'true',
+		apiKey: GOV_NOTIFY_API_KEY || '',
+		webHookToken: GOV_NOTIFY_WEBHOOK_TOKEN || '',
+		templateIds: {
+			authCode: GOV_NOTIFY_AUTH_CODE_TEMPLATE_ID || '',
+			gw2Submission: GOV_NOTIFY_GW2_SUBMISSION_TEMPLATE_ID || '',
+			createCase: GOV_NOTIFY_CREATE_CASE_TEMPLATE_ID || '',
+			gw2AssessorUpdatedAssessor: GOV_NOTIFY_GW2_ASSESSOR_UPDATED_ASSESSOR_TEMPLATE_ID || '',
+			gw2AssessorUpdatedLpa: GOV_NOTIFY_GW2_ASSESSOR_UPDATED_LPA_TEMPLATE_ID || '',
+			gw2WorkshopInspector: GOV_NOTIFY_GW2_WORKSHOP_INSPECTOR_TEMPLATE_ID || '',
+			gw2WorkshopLpa: GOV_NOTIFY_GW2_WORKSHOP_LPA_TEMPLATE_ID || '',
+			gw2WorkshopAgenda: GOV_NOTIFY_GW2_WORKSHOP_AGENDA_TEMPLATE_ID || '',
+			gw2ReportUploaded: GOV_NOTIFY_GW2_REPORT_UPLOADED_TEMPLATE_ID || '',
+			gw3AssessorUpdatedAssessor: GOV_NOTIFY_GW3_ASSESSOR_UPDATED_ASSESSOR_TEMPLATE_ID || '',
+			gw3AssessorUpdatedLpa: GOV_NOTIFY_GW3_ASSESSOR_UPDATED_LPA_TEMPLATE_ID || '',
+			gw3Pass: GOV_NOTIFY_GW3_PASS_TEMPLATE_ID || '',
+			gw3ResubmissionRequired: GOV_NOTIFY_GW3_RESUBMISSION_REQUIRED_TEMPLATE_ID || '',
+			appointedInspector: GOV_NOTIFY_APPOINTED_INSPECTOR_TEMPLATE_ID || '',
+			appointedInspectorLpa: GOV_NOTIFY_APPOINTED_INSPECTOR_LPA_TEMPLATE_ID || '',
+			examinationOutcomeSound: GOV_NOTIFY_EXAMINATION_OUTCOME_SOUND_TEMPLATE_ID || '',
+			examinationOutcomeUnsound: GOV_NOTIFY_EXAMINATION_OUTCOME_UNSOUND_TEMPLATE_ID || ''
+		},
+		localPlansTeamEmail: LOCAL_PLANS_TEAM_EMAIL || ''
+	};
+
+	return govNotifyConfig;
+}
 
 /**
  * Load configuration from the environment
@@ -90,10 +196,32 @@ export function loadConfig(): Config {
 		GOV_NOTIFY_DISABLED,
 		GOV_NOTIFY_API_KEY,
 		GOV_NOTIFY_WEBHOOK_TOKEN,
+		GOV_NOTIFY_AUTH_CODE_TEMPLATE_ID,
+		GOV_NOTIFY_GW2_SUBMISSION_TEMPLATE_ID,
+		GOV_NOTIFY_CREATE_CASE_TEMPLATE_ID,
+		GOV_NOTIFY_GW2_ASSESSOR_UPDATED_ASSESSOR_TEMPLATE_ID,
+		GOV_NOTIFY_GW2_ASSESSOR_UPDATED_LPA_TEMPLATE_ID,
+		GOV_NOTIFY_GW2_WORKSHOP_INSPECTOR_TEMPLATE_ID,
+		GOV_NOTIFY_GW2_WORKSHOP_LPA_TEMPLATE_ID,
+		GOV_NOTIFY_GW2_WORKSHOP_AGENDA_TEMPLATE_ID,
+		GOV_NOTIFY_GW2_REPORT_UPLOADED_TEMPLATE_ID,
+		GOV_NOTIFY_GW3_ASSESSOR_UPDATED_ASSESSOR_TEMPLATE_ID,
+		GOV_NOTIFY_GW3_ASSESSOR_UPDATED_LPA_TEMPLATE_ID,
+		GOV_NOTIFY_GW3_PASS_TEMPLATE_ID,
+		GOV_NOTIFY_GW3_RESUBMISSION_REQUIRED_TEMPLATE_ID,
 		FEATURE_FLAG_NOTIFY_CALLBACK_ENABLED,
 		BLOB_STORE_CONTAINER,
 		BLOB_STORE_CONNECTION_STRING,
-		BLOB_STORE_ACCOUNT_URL
+		BLOB_STORE_ACCOUNT_URL,
+		LOCAL_PLANS_TEAM_EMAIL,
+		GOV_NOTIFY_APPOINTED_INSPECTOR_TEMPLATE_ID,
+		GOV_NOTIFY_APPOINTED_INSPECTOR_LPA_TEMPLATE_ID,
+		GOV_NOTIFY_EXAMINATION_OUTCOME_SOUND_TEMPLATE_ID,
+		GOV_NOTIFY_EXAMINATION_OUTCOME_UNSOUND_TEMPLATE_ID,
+		CLARITY_ID,
+		ENVIRONMENT,
+		GOOGLE_ANALYTICS_ID,
+		ODW_SERVICE_BUS_NAME
 	} = process.env;
 
 	const buildConfig = loadBuildConfig();
@@ -159,7 +287,7 @@ export function loadConfig(): Config {
 			signoutUrl: 'https://login.microsoftonline.com/common/oauth2/v2.0/logout',
 			rateLimit: {
 				windowMs: 15 * 60 * 1000,
-				max: isProduction ? 600 : 1000,
+				max: getAuthRateLimitMax(),
 				message: 'Too many requests, please try again later',
 				standardHeaders: true,
 				legacyHeaders: false
@@ -203,9 +331,35 @@ export function loadConfig(): Config {
 			disabled: notifyDisabled,
 			apiKey: GOV_NOTIFY_API_KEY || '',
 			webHookToken: GOV_NOTIFY_WEBHOOK_TOKEN || '',
-			templateIds: {}
+			templateIds: {
+				authCode: GOV_NOTIFY_AUTH_CODE_TEMPLATE_ID || '',
+				gw2Submission: GOV_NOTIFY_GW2_SUBMISSION_TEMPLATE_ID || '',
+				createCase: GOV_NOTIFY_CREATE_CASE_TEMPLATE_ID || '',
+				gw2AssessorUpdatedAssessor: GOV_NOTIFY_GW2_ASSESSOR_UPDATED_ASSESSOR_TEMPLATE_ID || '',
+				gw2AssessorUpdatedLpa: GOV_NOTIFY_GW2_ASSESSOR_UPDATED_LPA_TEMPLATE_ID || '',
+				gw2WorkshopInspector: GOV_NOTIFY_GW2_WORKSHOP_INSPECTOR_TEMPLATE_ID || '',
+				gw2WorkshopLpa: GOV_NOTIFY_GW2_WORKSHOP_LPA_TEMPLATE_ID || '',
+				gw2WorkshopAgenda: GOV_NOTIFY_GW2_WORKSHOP_AGENDA_TEMPLATE_ID || '',
+				gw2ReportUploaded: GOV_NOTIFY_GW2_REPORT_UPLOADED_TEMPLATE_ID || '',
+				gw3AssessorUpdatedAssessor: GOV_NOTIFY_GW3_ASSESSOR_UPDATED_ASSESSOR_TEMPLATE_ID || '',
+				gw3AssessorUpdatedLpa: GOV_NOTIFY_GW3_ASSESSOR_UPDATED_LPA_TEMPLATE_ID || '',
+				gw3Pass: GOV_NOTIFY_GW3_PASS_TEMPLATE_ID || '',
+				gw3ResubmissionRequired: GOV_NOTIFY_GW3_RESUBMISSION_REQUIRED_TEMPLATE_ID || '',
+				appointedInspector: GOV_NOTIFY_APPOINTED_INSPECTOR_TEMPLATE_ID || '',
+				appointedInspectorLpa: GOV_NOTIFY_APPOINTED_INSPECTOR_LPA_TEMPLATE_ID || '',
+				examinationOutcomeSound: GOV_NOTIFY_EXAMINATION_OUTCOME_SOUND_TEMPLATE_ID || '',
+				examinationOutcomeUnsound: GOV_NOTIFY_EXAMINATION_OUTCOME_UNSOUND_TEMPLATE_ID || ''
+			},
+			localPlansTeamEmail: LOCAL_PLANS_TEAM_EMAIL || ''
 		},
-		notifyCallbackEnabled: FEATURE_FLAG_NOTIFY_CALLBACK_ENABLED === 'true'
+		appName: 'manage',
+		notifyCallbackEnabled: FEATURE_FLAG_NOTIFY_CALLBACK_ENABLED === 'true',
+		clarityId: CLARITY_ID || undefined,
+		environment: ENVIRONMENT || 'local',
+		googleAnalyticsId: GOOGLE_ANALYTICS_ID || undefined,
+		odw: {
+			odwServiceBusName: ODW_SERVICE_BUS_NAME
+		}
 	};
 
 	return config;
@@ -255,4 +409,8 @@ export function loadEnvironmentConfig(): string {
 	}
 
 	return ENVIRONMENT;
+}
+
+export function resetGovNotifyConfig(): void {
+	govNotifyConfig = undefined;
 }

@@ -9,15 +9,18 @@ import { BaseService } from '@planning-inspectorate/core/app';
  */
 export class Service extends BaseService<PrismaClient> {
 	readonly #blobStorage: ConfigWithBlob['blobStorage'];
+	readonly odw: ConfigWithBlob['odw'];
 
 	constructor(config: ConfigWithBlob) {
 		super(config, initDatabaseClient);
 		this.#blobStorage = config.blobStorage;
+		this.odw = config.odw;
 	}
 
-	createFileStorage(basePath?: string): BlobFileStorageAdapter {
+	createFileStorage(basePath?: string, containerName?: string): BlobFileStorageAdapter {
 		return new BlobFileStorageAdapter({
 			...this.#blobStorage,
+			containerName: containerName ?? this.#blobStorage.containerName,
 			basePath
 		});
 	}

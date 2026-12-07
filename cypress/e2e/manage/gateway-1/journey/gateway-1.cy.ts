@@ -14,16 +14,26 @@ import {
 	signedSLA,
 	updatedNoticeOfIntention
 } from '../../../../fixtures/manage/gateway-1.ts';
+import { cleanupSeededManageCase } from '../../../../flows/manage/seeded-case-flow.ts';
 
 describe('Gateway 1 updates', () => {
+	let caseReference: string;
+
 	beforeEach(() => {
 		cy.task('clearDb');
-		openSeededGateway1Page();
+		openSeededGateway1Page().then(({ reference }) => {
+			caseReference = reference;
+		});
+		cy.task('clearDownloads');
+	});
+	afterEach(cleanupSeededManageCase);
+
+	after(() => {
+		cy.task('clearDb');
+		cy.task('clearDownloads');
 	});
 
-	after(() => cy.task('clearDb'));
-
-	it('updates a Gateway 1 date answer', () => {
+	it('updates a Gateway 1 date answer', { tags: ['regression', 'environment-smoke'] }, () => {
 		gateway1Page.openActionLinkFor(gateway1DateAnswers.noticeOfIntention.row);
 		noticeOfIntentionPublishDatePage.verifyLoaded(gateway1DateAnswers.noticeOfIntention.input);
 		noticeOfIntentionPublishDatePage.enterDate(updatedNoticeOfIntention.input);
@@ -41,23 +51,32 @@ describe('Gateway 1 updates', () => {
 		gateway1Page.verifySummaryRowContains(gateway1DsaAnswer.row, gateway1DsaAnswer.updatedDisplay);
 	});
 
-	it('uploads 2 signed SLA documents and removes one', () => {
+	it('uploads signed SLA documents, removes one and enables download after scanning', () => {
 		gateway1Page.openActionLinkFor(signedSLA.row);
 		gateway1SignedSLAPage.verifyLoaded();
 
-		gateway1SignedSLAPage.uploadAndVerifyFile(signedSLA.fileName, signedSLA.fieldName);
+		gateway1SignedSLAPage.uploadAndVerifyFile(signedSLA.fileName);
 
 		gateway1SignedSLAPage.removeFile(signedSLA.fileName);
 		gateway1SignedSLAPage.verifyFileNotUploaded(signedSLA.fileName);
 
-		gateway1SignedSLAPage.uploadAndVerifyFile(signedSLA.updatedFileName, signedSLA.fieldName);
+		gateway1SignedSLAPage.uploadAndVerifyFile(signedSLA.updatedFileName);
 
 		gateway1SignedSLAPage.saveAndReturn();
 		gateway1SignedSLACheckPage.verifyLoaded();
 		gateway1SignedSLACheckPage.issueNotification();
 
 		gateway1Page.verifyLoaded(seededCase.planTitle);
-		gateway1Page.verifySummaryRowContains(signedSLA.row, signedSLA.updatedFileName);
+		gateway1Page.verifySignedSlaAwaitingScan(signedSLA.updatedFileName);
+
+		cy.task('setDocumentVirusCheckStatus', {
+			reference: caseReference,
+			fileName: signedSLA.updatedFileName,
+			status: 'scanned'
+		});
+		cy.reload();
+		gateway1Page.verifyLoaded(seededCase.planTitle);
+		gateway1Page.verifySignedSlaScanned(signedSLA.updatedFileName);
 	});
 
 	it('returns to Gateway 1 from Gateway 1 answer page back links', () => {

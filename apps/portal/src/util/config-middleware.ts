@@ -3,7 +3,7 @@ import type { Handler } from 'express';
 /**
  * Add configuration values to locals.
  */
-export function addLocalsConfiguration(clarityId?: string): Handler {
+export function addLocalsConfiguration(clarityId?: string, environment = 'local', googleAnalyticsId?: string): Handler {
 	return (req, res, next) => {
 		const path = req.path;
 		const cookieConsent = req.cookies?.cookie_consent;
@@ -14,19 +14,16 @@ export function addLocalsConfiguration(clarityId?: string): Handler {
 				href: '/guidance'
 			},
 			{
-				text: 'Account settings',
-				href: '/accountSettings'
-			},
-			{
-				text: 'Manage users',
-				href: '/manageUsers'
+				text: 'Sign out',
+				href: '/logout'
 			}
 		];
 
 		res.locals.config = {
-			styleFile: 'style.css?v=813b3ed5',
+			styleFile: 'style.css?v=75a5d5f7',
 			cspNonce: res.locals.cspNonce,
-			headerTitle: 'Submit your plan for examination',
+			environmentBanner: environment === 'training',
+			headerTitle: 'Submit development plans',
 			footerLinks: [
 				{
 					text: 'Terms and conditions',
@@ -43,10 +40,6 @@ export function addLocalsConfiguration(clarityId?: string): Handler {
 				{
 					text: 'Cookies',
 					href: '/cookies'
-				},
-				{
-					text: 'Contact',
-					href: '/contact'
 				}
 			],
 			primaryNavigationLinks: links.map((l) => {
@@ -54,7 +47,8 @@ export function addLocalsConfiguration(clarityId?: string): Handler {
 				link.current = link.href === path;
 				return link;
 			}),
-			clarityId: cookieConsent === 'accept' ? clarityId : undefined
+			clarityId: cookieConsent === 'accept' ? clarityId : undefined,
+			googleAnalyticsId: cookieConsent === 'accept' ? googleAnalyticsId : undefined
 		};
 
 		if (cookieConsent === 'accept' || cookieConsent === 'reject') {

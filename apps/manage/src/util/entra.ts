@@ -12,14 +12,21 @@ export const ODATA = Object.freeze({
 	USER_TYPE: '#microsoft.graph.user'
 });
 
+export interface UserName {
+	givenName: string | null;
+	surname: string | null;
+}
+
 export interface GroupMember {
 	id: string;
 	displayName: string;
+	mail: string;
 }
 
 export interface User {
 	id: string;
 	displayName: string;
+	userPrincipalName: string;
 }
 export class EntraClient {
 	#client: Client;
@@ -35,7 +42,7 @@ export class EntraClient {
 	async listAllGroupMembers(groupId: string): Promise<GroupMember[]> {
 		const listMembers = this.#client
 			.api(`groups/${groupId}/transitiveMembers`)
-			.select(['id', 'displayName'])
+			.select(['id', 'displayName', 'userPrincipalName'])
 			.top(PER_PAGE);
 
 		const members: GroupMember[] = [];
@@ -73,8 +80,22 @@ export class EntraClient {
 			}
 		}
 	}
+	async getUserName(userId: string): Promise<UserName> {
+		const user = await this.#client.api(`/users/${userId}`).select(['givenName', 'surname']).get();
+		return { givenName: user.givenName ?? null, surname: user.surname ?? null };
+	}
+
 	async getUserDisplayName(userId: string): Promise<string> {
 		const user: User = await this.#client.api(`/users/${userId}`).select(['id', 'displayName']).top(1).get();
 		return String(user.displayName);
+	}
+
+	async getUserEmailFromId(userId: string): Promise<string> {
+		const user: User = await this.#client
+			.api(`/users/${userId}`)
+			.select(['id', 'mail', 'userPrincipalName'])
+			.top(1)
+			.get();
+		return String(user.userPrincipalName);
 	}
 }

@@ -50,7 +50,7 @@ resource "azurerm_private_endpoint" "functions_storage" {
 
 module "function_doc_processing" {
   #checkov:skip=CKV_TF_1: Use of commit hash are not required for our Terraform modules
-  source = "github.com/Planning-Inspectorate/infrastructure-modules.git//modules/node-function-app?ref=1.55"
+  source = "github.com/Planning-Inspectorate/infrastructure-modules.git//modules/node-function-app?ref=1.57"
 
   resource_group_name = azurerm_resource_group.primary.name
   location            = module.primary_region.location
@@ -92,20 +92,31 @@ module "function_doc_processing" {
   }
 }
 
-# Enable after the update-malware-scan function code has been deployed.
-# resource "azurerm_eventgrid_event_subscription" "malware_scan_results" {
-#   name  = "malware-scan-results-subscription-${local.resource_suffix}"
-#   scope = azurerm_eventgrid_topic.document_scan_results.id
-#
-#   azure_function_endpoint {
-#     function_id                       = "${module.function_doc_processing.app_id}/functions/update-malware-scan"
-#     max_events_per_batch              = 1
-#     preferred_batch_size_in_kilobytes = 64
-#   }
-# }
+# when deploying to prod for the first time this will need to be commented out
+resource "azurerm_eventgrid_event_subscription" "malware_scan_results" {
+  name  = "malware-scan-results-subscription-${local.resource_suffix}"
+  scope = azurerm_eventgrid_topic.document_scan_results.id
+
+  azure_function_endpoint {
+    function_id                       = "${module.function_doc_processing.app_id}/functions/update-malware-scan"
+    max_events_per_batch              = 1
+    preferred_batch_size_in_kilobytes = 64
+  }
+}
 
 resource "azurerm_role_assignment" "function_doc_processing_secrets_user" {
   scope                = azurerm_key_vault.main.id
   role_definition_name = "Key Vault Secrets User"
   principal_id         = module.function_doc_processing.principal_id
+}
+
+resource "azapi_update_resource" "eventgrid_tls" {
+  type        = "Microsoft.EventGrid/topics@2023-12-15-preview"
+  resource_id = azurerm_eventgrid_topic.document_scan_results.id
+
+  body = jsonencode({
+    properties = {
+      minimumTlsVersionAllowed = "TLS1_2"
+    }
+  })
 }

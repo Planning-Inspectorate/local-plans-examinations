@@ -1,5 +1,6 @@
 import {
 	caseOverviewContactDetailsListPage,
+	caseOverviewLocalPlanningAuthoritiesPage,
 	caseOverviewExaminationWebsitePage,
 	caseOverviewPage,
 	caseOverviewPlanBandPage,
@@ -9,7 +10,8 @@ import {
 	caseOverviewGateway2AssessorPage,
 	caseOverviewExaminingInspector1Page,
 	caseOverviewQAInspector1Page,
-	deleteCasePage
+	deleteCasePage,
+	deleteCaseReasonPage
 } from '../../../../page-objects/manage/case-overview/index.ts';
 import {
 	planTitle,
@@ -22,18 +24,63 @@ import {
 	examinationWebsite,
 	examiningInspector1,
 	localPlanningAuthority,
-	programmeOfficer
+	programmeOfficer,
+	seededCaseNotes,
+	deleteCaseReason
 } from '../../../../fixtures/manage/overview.ts';
 import { seededCase } from '../../../../fixtures/manage/case.ts';
 import { manageHomePage } from '../../../../page-objects/manage/home-page.ts';
 
 const seededPlanTitle = seededCase.planTitle;
 
+const lookupUpdateChecks = [
+	{
+		name: 'Gateway 2 assessor name',
+		answer: assessorGateway2,
+		page: caseOverviewGateway2AssessorPage
+	},
+	{
+		name: 'Examining inspector 1 name',
+		answer: examiningInspector1,
+		page: caseOverviewExaminingInspector1Page
+	},
+	{
+		name: 'QA inspector 1 name',
+		answer: qaInspector1,
+		page: caseOverviewQAInspector1Page
+	}
+];
+
+const backLinkChecks = [
+	{ answer: planBand, page: caseOverviewPlanBandPage },
+	{ answer: assessorGateway2, page: caseOverviewGateway2AssessorPage },
+	{ answer: examiningInspector1, page: caseOverviewExaminingInspector1Page },
+	{ answer: qaInspector1, page: caseOverviewQAInspector1Page }
+];
+
 const openSeededCase = () => {
 	cy.task('seedDb');
 
 	manageHomePage.visit();
 	manageHomePage.openCaseByPlanTitle(seededPlanTitle);
+	caseOverviewPage.verifyLoaded(seededPlanTitle);
+};
+
+const updateLookupAnswer = ({ answer, page }: (typeof lookupUpdateChecks)[number]) => {
+	caseOverviewPage.openActionLinkFor(answer.row);
+
+	page.verifyLoaded();
+	page.enterLookupAnswer(answer.value);
+
+	caseOverviewPage.verifyLoaded(seededPlanTitle);
+	caseOverviewPage.verifySummaryRowContains(answer.row, answer.value);
+};
+
+const returnToOverviewFrom = ({ answer, page }: (typeof backLinkChecks)[number]) => {
+	caseOverviewPage.openActionLinkFor(answer.row);
+	page.verifyLoaded();
+	page.goBack();
+
 	caseOverviewPage.verifyLoaded(seededPlanTitle);
 };
 
@@ -44,6 +91,20 @@ describe('Case overview updates', () => {
 	});
 
 	after(() => cy.task('clearDb'));
+
+	it('adds a 500-character case note and retains notes newest first after refresh', { tags: ['regression'] }, () => {
+		const note = 'Case officer handover update. '.padEnd(500, 'a');
+		const expectedNotes = [note, ...seededCaseNotes.map(({ text }) => text)];
+
+		caseOverviewPage.openCaseNotes();
+		caseOverviewPage.addCaseNote(note);
+		caseOverviewPage.verifyCaseNotes(...expectedNotes);
+		caseOverviewPage.verifyLatestCaseNoteMetadata('Unknown');
+
+		cy.reload();
+		caseOverviewPage.openCaseNotes();
+		caseOverviewPage.verifyCaseNotes(...expectedNotes);
+	});
 
 	it('updates the plan title from the overview change link', { tags: ['regression'] }, () => {
 		caseOverviewPage.openActionLinkFor(planTitle.row);
@@ -78,6 +139,21 @@ describe('Case overview updates', () => {
 		);
 	});
 
+	it('continues the unchanged LPA list and retains the authorities after refresh', { tags: ['regression'] }, () => {
+		caseOverviewPage.openActionLinkFor(localPlanningAuthority.row);
+		caseOverviewLocalPlanningAuthoritiesPage.verifyLoaded();
+		caseOverviewLocalPlanningAuthoritiesPage.saveAndContinue();
+		caseOverviewPage.verifyLoaded(seededPlanTitle);
+
+		cy.reload();
+		caseOverviewPage.verifyLoaded(seededPlanTitle);
+		caseOverviewPage.verifySummaryRowContains(
+			localPlanningAuthority.row,
+			localPlanningAuthority.lpa1Value,
+			localPlanningAuthority.lpa2Value
+		);
+	});
+
 	it('updates the Programme Officer details overview row', { tags: ['regression'] }, () => {
 		caseOverviewPage.verifySummaryRowContains(
 			programmeOfficer.row,
@@ -86,7 +162,7 @@ describe('Case overview updates', () => {
 			programmeOfficer.values.email
 		);
 
-		caseOverviewPage.openActionLinkFor('Programme Officer details');
+		caseOverviewPage.openActionLinkFor('Programme officer');
 		caseOverviewProgrammeOfficerPage.verifyLoaded(
 			programmeOfficer.values.firstName,
 			programmeOfficer.values.lastName,
@@ -109,26 +185,7 @@ describe('Case overview updates', () => {
 	});
 
 	it('returns to overview from the back links', { tags: ['regression', 'smoke'] }, () => {
-		caseOverviewPage.openActionLinkFor(planBand.row);
-		caseOverviewPlanBandPage.verifyLoaded();
-		caseOverviewPlanBandPage.goBack();
-		caseOverviewPage.verifyLoaded(seededPlanTitle);
-
-		caseOverviewPage.openActionLinkFor(assessorGateway2.row);
-		caseOverviewGateway2AssessorPage.verifyLoaded();
-		caseOverviewGateway2AssessorPage.goBack();
-		caseOverviewPage.verifyLoaded(seededPlanTitle);
-
-		caseOverviewPage.openActionLinkFor(examiningInspector1.row);
-		caseOverviewExaminingInspector1Page.verifyLoaded();
-		caseOverviewExaminingInspector1Page.goBack();
-		caseOverviewPage.verifyLoaded(seededPlanTitle);
-
-		caseOverviewPage.openActionLinkFor(qaInspector1.row);
-		caseOverviewQAInspector1Page.verifyLoaded();
-		caseOverviewQAInspector1Page.goBack();
-
-		caseOverviewPage.verifyLoaded(seededPlanTitle);
+		backLinkChecks.forEach(returnToOverviewFrom);
 	});
 
 	it(
@@ -146,47 +203,83 @@ describe('Case overview updates', () => {
 		}
 	);
 
-	it('updates the Gateway 2 assessor name answer', { tags: ['regression'] }, () => {
-		caseOverviewPage.openActionLinkFor(assessorGateway2.row);
-
-		caseOverviewGateway2AssessorPage.verifyLoaded();
-		caseOverviewGateway2AssessorPage.enterLookupAnswer(assessorGateway2.value);
-
-		caseOverviewPage.verifyLoaded(seededPlanTitle);
-		caseOverviewPage.verifySummaryRowContains(assessorGateway2.row, assessorGateway2.value);
-	});
-
-	it('updates the Examining inspector 1 name answer', { tags: ['regression'] }, () => {
-		caseOverviewPage.openActionLinkFor(examiningInspector1.row);
-
-		caseOverviewExaminingInspector1Page.verifyLoaded();
-		caseOverviewExaminingInspector1Page.enterLookupAnswer(examiningInspector1.value);
-
-		caseOverviewPage.verifyLoaded(seededPlanTitle);
-		caseOverviewPage.verifySummaryRowContains(examiningInspector1.row, examiningInspector1.value);
-	});
-
-	it('updates the QA inspector 1 name answer', { tags: ['regression'] }, () => {
-		caseOverviewPage.openActionLinkFor(qaInspector1.row);
-
-		caseOverviewQAInspector1Page.verifyLoaded();
-		caseOverviewQAInspector1Page.enterLookupAnswer(qaInspector1.value);
-
-		caseOverviewPage.verifyLoaded(seededPlanTitle);
-		caseOverviewPage.verifySummaryRowContains(qaInspector1.row, qaInspector1.value);
+	lookupUpdateChecks.forEach((check) => {
+		it(`updates the ${check.name} answer`, { tags: ['regression'] }, () => {
+			updateLookupAnswer(check);
+		});
 	});
 
 	it('deletes a case from the case overview', { tags: ['regression'] }, () => {
+		cy.url().then((caseUrl) => {
+			caseOverviewPage.navigateToDeletePage();
+
+			deleteCaseReasonPage.verifyLoaded();
+			deleteCaseReasonPage.enterDeleteReason(deleteCaseReason.value);
+
+			deleteCasePage.verifyLoaded();
+			deleteCasePage.verifyCaseDetails(
+				seededPlanTitle,
+				planType.display,
+				`${localPlanningAuthority.lpa1Value}, ${localPlanningAuthority.lpa2Value}`,
+				caseOfficer.display
+			);
+			deleteCasePage.verifyDeleteReason(deleteCaseReason.value);
+			deleteCasePage.deleteCase();
+
+			manageHomePage.verifyNoCasesMessage('No cases have been created yet.');
+
+			cy.visit(caseUrl, { failOnStatusCode: false });
+
+			caseOverviewPage.verifyPageNotFound(caseUrl);
+		});
+	});
+
+	it('changes the delete reason from the check page', { tags: ['regression'] }, () => {
 		caseOverviewPage.navigateToDeletePage();
+		deleteCaseReasonPage.verifyLoaded();
+		deleteCaseReasonPage.enterDeleteReason(deleteCaseReason.value);
 
 		deleteCasePage.verifyLoaded();
-		deleteCasePage.verifyCaseDetails(
-			seededPlanTitle,
-			planType.display,
-			`${localPlanningAuthority.lpa1Value}, ${localPlanningAuthority.lpa2Value}`,
-			caseOfficer.display
-		);
-		deleteCasePage.deleteCase();
-		manageHomePage.verifyNoCasesMessage('No cases have been created yet.');
+		deleteCasePage.changeDeleteReason();
+
+		deleteCaseReasonPage.verifyLoaded();
+		deleteCaseReasonPage.verifyDeleteReason(deleteCaseReason.value);
+		deleteCaseReasonPage.enterDeleteReason(deleteCaseReason.updatedValue);
+
+		deleteCasePage.verifyLoaded();
+		deleteCasePage.verifyDeleteReason(deleteCaseReason.updatedValue);
+	});
+
+	it('keeps the case when the delete is cancelled', { tags: ['regression'] }, () => {
+		caseOverviewPage.navigateToDeletePage();
+		deleteCaseReasonPage.verifyLoaded();
+		deleteCaseReasonPage.enterDeleteReason(deleteCaseReason.value);
+
+		deleteCasePage.verifyLoaded();
+		deleteCasePage.cancel();
+
+		caseOverviewPage.verifyLoaded(seededPlanTitle);
+	});
+
+	it('returns to the overview from the delete reason page', { tags: ['regression'] }, () => {
+		caseOverviewPage.navigateToDeletePage();
+		deleteCaseReasonPage.verifyLoaded();
+		deleteCaseReasonPage.goBack();
+
+		caseOverviewPage.verifyLoaded(seededPlanTitle);
+	});
+
+	it('starts the delete reason empty each time the delete is started', { tags: ['regression'] }, () => {
+		caseOverviewPage.navigateToDeletePage();
+		deleteCaseReasonPage.verifyLoaded();
+		deleteCaseReasonPage.enterDeleteReason(deleteCaseReason.value);
+		deleteCasePage.verifyLoaded();
+		deleteCasePage.cancel();
+
+		caseOverviewPage.verifyLoaded(seededPlanTitle);
+		caseOverviewPage.navigateToDeletePage();
+
+		deleteCaseReasonPage.verifyLoaded();
+		deleteCaseReasonPage.verifyDeleteReason('');
 	});
 });

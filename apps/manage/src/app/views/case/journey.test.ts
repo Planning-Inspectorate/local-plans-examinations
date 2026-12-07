@@ -5,33 +5,87 @@ import { JourneyResponse } from '@planning-inspectorate/dynamic-forms';
 import {
 	createOverviewJourney,
 	createGateway1Journey,
+	createGateway2Journey,
+	createGateway2WorkshopJourney,
+	createExaminationJourney,
+	createExaminationHearingJourney,
+	createExaminationPauseJourney,
 	createGateway3Journey,
-	GATEWAY_1_JOURNEY_ID,
-	OVERVIEW_JOURNEY_ID,
-	GATEWAY_3_JOURNEY_ID
+	createDeleteCaseJourney,
+	createTimetableJourney,
+	createGateway2AssessorJourney,
+	createGateway3AssessorJourney
 } from './journey.ts';
+import { COMMON_CONSTS } from '../../classes/common-consts.ts';
 import { questions } from './questions.ts';
+import { configureNunjucks } from '../../nunjucks.ts';
 
-function createOverviewJourneyForTest() {
+function createOverviewJourneyForTest(overrideRequest?: Record<string, any>) {
+	const params = overrideRequest
+		? overrideRequest
+		: { baseUrl: '/case/LP-TEST-001', params: { reference: 'LP-TEST-001' } as any };
 	return createOverviewJourney(
-		{ baseUrl: '/case/LP-TEST-001' } as Request,
-		new JourneyResponse(OVERVIEW_JOURNEY_ID, '', {}),
+		params as Request,
+		new JourneyResponse(COMMON_CONSTS.GATEWAY_2_JOURNEY_ID, '', {}),
 		questions
 	);
 }
 
 function createGateway1JourneyForTest() {
 	return createGateway1Journey(
-		{ baseUrl: '/case/LP-TEST-001' } as Request,
-		new JourneyResponse(GATEWAY_1_JOURNEY_ID, '', {}),
+		{ baseUrl: '/case/LP-TEST-001', params: { reference: 'LP-TEST-001' } as any } as Request,
+		new JourneyResponse(COMMON_CONSTS.GATEWAY_1_JOURNEY_ID, '', {}),
 		questions
 	);
 }
 
-function createGateway3JourneyForTest() {
+function createGateway2JourneyForTest() {
+	return createGateway2Journey(
+		{ baseUrl: '/case/LP-TEST-001', params: { reference: 'LP-TEST-001' } as any } as Request,
+		new JourneyResponse(COMMON_CONSTS.GATEWAY_2_JOURNEY_ID, '', { workshops: [] }),
+		questions
+	);
+}
+
+function createGateway2WorkshopJourneyForTest(workshop: Record<string, unknown>) {
+	return createGateway2WorkshopJourney(
+		{
+			baseUrl: '/case/LP-TEST-001',
+			params: { reference: 'LP-TEST-001' } as any,
+			session: {},
+			url: '/gateway-2/set-up-workshop/workshop/gateway-2-location-type-1'
+		} as unknown as Request,
+		new JourneyResponse(COMMON_CONSTS.GATEWAY_2_WORKSHOP_JOURNEY_ID, '', { workshops: [workshop] }),
+		questions
+	);
+}
+
+function createGateway3JourneyForTest(
+	submissions:
+		| {
+				completionDate: Date | null;
+		  }
+		| {}[] = [{}]
+) {
 	return createGateway3Journey(
-		{ baseUrl: '/case/LP-TEST-001' } as Request,
-		new JourneyResponse(GATEWAY_3_JOURNEY_ID, '', {}),
+		{ baseUrl: '/case/LP-TEST-001', params: { reference: 'LP-TEST-001' } as any } as Request,
+		new JourneyResponse(COMMON_CONSTS.GATEWAY_3_JOURNEY_ID, '', { submissions }),
+		questions
+	);
+}
+
+function createExaminationJourneyForTest(answers = {}, query = {}, session = {}) {
+	return createExaminationJourney(
+		{ baseUrl: '/case/LP-TEST-001', params: { reference: 'LP-TEST-001' }, query, session } as unknown as Request,
+		new JourneyResponse(COMMON_CONSTS.EXAMINATION_JOURNEY_ID, '', answers),
+		questions
+	);
+}
+
+function createTimetableJourneyForTest(answers = {}, query = {}, session = {}) {
+	return createTimetableJourney(
+		{ baseUrl: '/case/LP-TEST-001', params: { planReference: 'LP-TEST-001' }, query, session } as unknown as Request,
+		new JourneyResponse(COMMON_CONSTS.TIMETABLE_JOURNEY_ID, '', answers),
 		questions
 	);
 }
@@ -63,6 +117,15 @@ describe('createOverviewJourney', () => {
 
 		assert.equal(backLink, '/case/LP-TEST-001/overview/contacts/check-contact-details');
 	});
+	it('passes a csrf token to the journey', () => {
+		// Case notes requires a csrf token to be passed to the journey in order to work with dynamic forms
+		const journey = createOverviewJourneyForTest({
+			baseUrl: '/case/LP-TEST-001',
+			params: { reference: 'LP-TEST-001' } as any,
+			res: { locals: { _csrf: 'someCsrfToken' } }
+		});
+		assert.equal((journey as any)._csrf, 'someCsrfToken');
+	});
 });
 
 describe('gateway1Journey', () => {
@@ -87,6 +150,102 @@ describe('gateway1Journey', () => {
 	});
 });
 
+describe('gateway2Journey', () => {
+	it('links Gateway 2 question pages back to the Gateway 1 page', () => {
+		const journey = createGateway2JourneyForTest();
+		const gateway2Questions = [
+			'gateway-2-expected-date',
+			'gateway-2-actual-date',
+			'gateway-2-assessor',
+			'gateway-2-assessor-appointed',
+			'gateway-2-workshop-date',
+			'gateway-2-workshop-venue'
+		];
+
+		gateway2Questions.forEach((question) => {
+			const backLink = journey.getBackLink({
+				params: { section: 'gateway-2', question }
+			});
+
+			assert.equal(backLink, '/case/LP-TEST-001/gateway-2');
+		});
+	});
+});
+
+describe('gateway2WorkshopJourney', () => {
+	it('only shows venue details for in-person or hybrid workshops', () => {
+		const remoteJourney = createGateway2WorkshopJourneyForTest({
+			workshopLocationType: 'remote',
+			workshopLocationKnown: 'yes'
+		});
+		const venueQuestion = remoteJourney.sections[0].questions.find(
+			(question) => question.fieldName === 'gateway2WorkshopVenueAddress-1'
+		);
+
+		assert.equal(venueQuestion?.shouldDisplay(remoteJourney.response), false);
+
+		const hybridJourney = createGateway2WorkshopJourneyForTest({
+			workshopLocationType: 'hybrid',
+			workshopLocationKnown: 'yes'
+		});
+		const inPersonJourney = createGateway2WorkshopJourneyForTest({
+			workshopLocationType: 'in-person',
+			workshopLocationKnown: 'yes'
+		});
+
+		assert.equal(venueQuestion?.shouldDisplay(hybridJourney.response), true);
+		assert.equal(venueQuestion?.shouldDisplay(inPersonJourney.response), true);
+	});
+
+	it('only shows remote meeting details for remote or hybrid workshops', () => {
+		const inPersonJourney = createGateway2WorkshopJourneyForTest({
+			workshopLocationType: 'in-person',
+			remoteMeetingLinkKnown: 'yes'
+		});
+		const remoteMeetingQuestion = inPersonJourney.sections[0].questions.find(
+			(question) => question.fieldName === 'remoteMeetingLink-1'
+		);
+
+		assert.equal(remoteMeetingQuestion?.shouldDisplay(inPersonJourney.response), false);
+
+		const hybridJourney = createGateway2WorkshopJourneyForTest({
+			workshopLocationType: 'hybrid',
+			remoteMeetingLinkKnown: 'yes'
+		});
+		const remoteJourney = createGateway2WorkshopJourneyForTest({
+			workshopLocationType: 'remote',
+			remoteMeetingLinkKnown: 'yes'
+		});
+
+		assert.equal(remoteMeetingQuestion?.shouldDisplay(hybridJourney.response), true);
+		assert.equal(remoteMeetingQuestion?.shouldDisplay(remoteJourney.response), true);
+	});
+
+	it('links the remote meeting link question back through the path the user chose', () => {
+		const baseUrl = '/case/LP-TEST-001/gateway-2/set-up-workshop/workshop';
+		const params = { section: 'workshop', question: 'gateway-2-remote-meeting-link-known-1' };
+
+		const remote = createGateway2WorkshopJourneyForTest({
+			workshopLocationType: 'remote',
+			remoteMeetingLinkKnown: 'yes'
+		});
+		const hybridWithVenue = createGateway2WorkshopJourneyForTest({
+			workshopLocationType: 'hybrid',
+			workshopLocationKnown: 'yes',
+			remoteMeetingLinkKnown: 'yes'
+		});
+		const hybridWithoutVenue = createGateway2WorkshopJourneyForTest({
+			workshopLocationType: 'hybrid',
+			workshopLocationKnown: 'no',
+			remoteMeetingLinkKnown: 'yes'
+		});
+
+		assert.equal(remote.getBackLink({ params }), `${baseUrl}/gateway-2-location-type-1`);
+		assert.equal(hybridWithVenue.getBackLink({ params }), `${baseUrl}/gateway-2-workshop-venue-address-1`);
+		assert.equal(hybridWithoutVenue.getBackLink({ params }), `${baseUrl}/gateway-2-workshop-location-known-1`);
+	});
+});
+
 describe('gateway3Journey', () => {
 	it('links Gateway 3 question pages back to the Gateway 3 page', () => {
 		const journey = createGateway3JourneyForTest();
@@ -106,5 +265,451 @@ describe('gateway3Journey', () => {
 
 			assert.equal(backLink, '/case/LP-TEST-001/gateway-3');
 		});
+	});
+
+	it('shows the Gateway 3 submission section when there are no submissions yet', () => {
+		const journey = createGateway3JourneyForTest([]);
+		const submissionSections = journey.sections.filter((section) => section.segment.startsWith('gateway-3-submission'));
+
+		assert.equal(submissionSections.length, 1);
+		assert.equal(submissionSections[0].name, 'Gateway 3 submission');
+		assert.equal(submissionSections[0].segment, 'gateway-3-submission-1');
+		assert.deepEqual(
+			submissionSections[0].questions.map((question) => question.fieldName),
+			['gateway3DocumentSubmission-1', 'decision-1']
+		);
+	});
+
+	it('shows one numbered section per submission when there are several', () => {
+		const journey = createGateway3JourneyForTest([
+			{ completionDate: new Date('2026-01-01') },
+			{ completionDate: null }
+		]);
+		const segments = journey.sections
+			.map((section) => section.segment)
+			.filter((segment) => segment.startsWith('gateway-3-submission'));
+
+		assert.deepEqual(segments, ['gateway-3-submission-1', 'gateway-3-submission-2']);
+	});
+});
+
+describe('createExaminationJourney', () => {
+	it('returns to Plan outcome after uploading an unissued report', () => {
+		const journey = createExaminationJourneyForTest({ examinationReport: [{ id: 'report-1' }] });
+
+		assert.equal(
+			journey.getBackLink({ params: { section: 'outcome', question: 'examination-report' } }),
+			'/case/LP-TEST-001/examination/outcome/plan-outcome'
+		);
+	});
+
+	for (const { query, session, expectedPage } of [
+		{ query: {}, session: {}, expectedPage: 'examination-report-manage' },
+		{ query: { returnTo: 'check' }, session: {}, expectedPage: 'plan-outcome?returnTo=check' },
+		{
+			query: { returnTo: 'check' },
+			session: { examinationReportReturnToManage: true },
+			expectedPage: 'examination-report-manage'
+		}
+	]) {
+		it(`returns from the report uploader to ${expectedPage}`, () => {
+			const journey = createExaminationJourneyForTest(
+				{ examinationReport: [{ id: 'report-1' }], soundUnsoundDate: new Date('2026-10-19') },
+				query,
+				session
+			);
+
+			assert.equal(
+				journey.getBackLink({ params: { section: 'outcome', question: 'examination-report' } }),
+				`/case/LP-TEST-001/examination/outcome/${expectedPage}`
+			);
+		});
+	}
+
+	it('links Examination question pages back to the Gateway 3 page', () => {
+		const journey = createExaminationJourneyForTest();
+		const gateway2Questions = [
+			'examination-expected-submission-date',
+			'examination-actual-submission-date',
+			'examining-inspector-1',
+			'examining-inspector-2',
+			'examining-inspector-3',
+			'examination-examining-inspector-appointment-date',
+			'letter-sent-to-mhclg-date',
+			'letter-issue-date',
+			'qa-date',
+			'qa-inspector-1',
+			'qa-inspector-2',
+			'qa-inspector-3',
+			'report-sent-to-panel-date',
+			'panel-response-to-inspector-date',
+			'fact-check-date-received-from-inspector',
+			'fact-check-due-date',
+			'fact-check-actual-date',
+			'fact-check-received-back-from-lpa-date',
+			'final-report-issue-date',
+			'plan-pause-start-date',
+			'plan-pause-end-date',
+			'withdrawn-date',
+			'plan-outcome',
+			'sound-unsound-date',
+			'adoption-date',
+			'approved-for-cil-date'
+		];
+
+		gateway2Questions.forEach((question) => {
+			const backLink = journey.getBackLink({
+				params: { section: 'examination', question }
+			});
+
+			assert.equal(backLink, '/case/LP-TEST-001/examination');
+		});
+	});
+});
+
+describe('createTimetableJourney', () => {
+	it('shows the latest pause start and restart dates below the final report issue date in Fact Check', () => {
+		const journey = createTimetableJourneyForTest({
+			planPauseHistory: [
+				{
+					createdAt: new Date('2026-02-01'),
+					planPauseDate: new Date('2026-02-05'),
+					planPauseEndDate: new Date('2026-02-10')
+				},
+				{
+					createdAt: new Date('2026-01-01'),
+					planPauseDate: new Date('2026-01-05'),
+					planPauseEndDate: new Date('2026-01-10')
+				}
+			]
+		});
+		const factCheckQuestions = journey.sections[6].questions;
+
+		assert.deepEqual(
+			factCheckQuestions.slice(5, 7).map((question) => question.fieldName),
+			['planPauseDate-2', 'planPauseEndDate-2']
+		);
+		assert.equal(journey.response.answers['planPauseDate-2'].getTime(), new Date('2026-02-05').getTime());
+	});
+
+	it('shows only the latest pause start date if the examination has not restarted', () => {
+		const journey = createTimetableJourneyForTest({
+			planPauseHistory: [
+				{
+					createdAt: new Date('2026-01-01'),
+					planPauseDate: new Date('2026-01-05'),
+					planPauseEndDate: new Date('2026-01-10')
+				},
+				{
+					createdAt: new Date('2026-02-01'),
+					planPauseDate: new Date('2026-02-05'),
+					planPauseEndDate: null
+				}
+			]
+		});
+		const factCheckQuestions = journey.sections[6].questions;
+
+		assert.equal(factCheckQuestions[5]?.fieldName, 'planPauseDate-2');
+		assert.equal(factCheckQuestions[6]?.fieldName, 'withdrawnDate');
+	});
+});
+
+describe('createExaminationHearingJourney', () => {
+	it('keeps an in-progress conditional edit in its question flow', () => {
+		const session = {
+			answers: { hearings: [{ id: 'hearing-1', createdDate: new Date('2026-01-01') }] },
+			editingFromCheckAnswers: false
+		};
+		createExaminationHearingJourney(
+			{
+				baseUrl: '/case/PLAN-123456',
+				url: '/examination/set-up-hearing/hearing/examination-hearing-location-known-1',
+				session
+			} as unknown as Request,
+			new JourneyResponse(COMMON_CONSTS.EXAMINATION_HEARING_JOURNEY_ID, '', { hearings: [] }),
+			questions
+		);
+		assert.equal(session.editingFromCheckAnswers, false);
+	});
+
+	for (const saved of [true, false]) {
+		it(`${saved ? 'returns a saved hearing edit to CYA' : 'keeps a new hearing in its question flow'}`, () => {
+			const session: Record<string, unknown> = { editingFromCheckAnswers: true };
+			const hearing = {
+				id: 'hearing-1',
+				createdDate: new Date('2026-01-01'),
+				hearingDate: new Date('2026-11-07'),
+				hearingTime: '10:30'
+			};
+			const response = new JourneyResponse(COMMON_CONSTS.EXAMINATION_HEARING_JOURNEY_ID, '', {
+				hearings: saved ? [hearing] : []
+			});
+			createExaminationHearingJourney(
+				{
+					baseUrl: '/case/PLAN-123456',
+					url: '/examination/set-up-hearing/hearing/examination-hearing-date-and-time-1',
+					session
+				} as unknown as Request,
+				response,
+				questions
+			);
+			assert.equal(session.editingFromCheckAnswers, saved);
+			if (saved) {
+				assert.equal(response.answers['hearingDate-1'], hearing.hearingDate);
+				assert.equal(response.answers['hearingTime-1'], hearing.hearingTime);
+			}
+		});
+	}
+});
+
+describe('createExaminationPauseJourney', () => {
+	for (const pauseId of [1, 2]) {
+		for (const [question, previousQuestion] of [
+			['examination-pause-start-date', null],
+			['examination-pause-details', 'examination-pause-start-date'],
+			['examination-pause-end-date', null],
+			['examination-pause-restart-details', 'examination-pause-end-date']
+		]) {
+			it(`links ${question}-${pauseId} back to ${previousQuestion ?? 'Examination'}`, () => {
+				const baseUrl = '/case/PLAN-123456';
+				const params = {
+					reference: 'PLAN-123456',
+					section: 'pause-examination',
+					question: `${question}-${pauseId}`
+				};
+				const journey = createExaminationPauseJourney(
+					{
+						baseUrl,
+						params,
+						url: `/examination-pause/pause-examination/${params.question}`,
+						session: {}
+					} as unknown as Request,
+					new JourneyResponse(COMMON_CONSTS.EXAMINATION_PAUSE_JOURNEY_ID, '', { planPauseHistory: [] }),
+					questions
+				);
+				assert.equal(
+					journey.getBackLink({ params }),
+					previousQuestion
+						? `${baseUrl}/examination-pause/pause-examination/${previousQuestion}-${pauseId}`
+						: `${baseUrl}/examination`
+				);
+			});
+		}
+	}
+});
+
+describe('createDeleteCaseJourney', () => {
+	function createDeleteCaseJourneyForTest(session: Record<string, unknown> = {}) {
+		return createDeleteCaseJourney(
+			{ baseUrl: '/case/LP-TEST-001', params: { reference: 'LP-TEST-001' }, session } as unknown as Request,
+			new JourneyResponse(COMMON_CONSTS.DELETE_CASE_JOURNEY_ID, '', {}),
+			questions
+		);
+	}
+
+	it('asks for the delete reason in the delete-case section', () => {
+		const journey = createDeleteCaseJourneyForTest();
+		const [deleteCaseSection] = journey.sections;
+
+		assert.equal(journey.journeyId, COMMON_CONSTS.DELETE_CASE_JOURNEY_ID);
+		assert.equal(journey.sections.length, 1);
+		assert.equal(deleteCaseSection.segment, COMMON_CONSTS.DELETE_CASE_SECTION);
+		assert.deepEqual(
+			deleteCaseSection.questions.map((question) => question.fieldName),
+			['deleteCaseWhy']
+		);
+	});
+
+	it('builds delete case URLs without repeating the delete-case segment', () => {
+		const journey = createDeleteCaseJourneyForTest();
+
+		assert.equal(journey.baseUrl, '/case/LP-TEST-001');
+		assert.equal(journey.taskListUrl, '/case/LP-TEST-001/delete-case/check');
+		assert.equal(journey.taskListTemplate, 'views/layouts/delete-case-check.njk');
+		assert.equal(
+			journey.getCurrentQuestionUrl(COMMON_CONSTS.DELETE_CASE_SECTION, COMMON_CONSTS.DELETE_CASE_REASON),
+			'/case/LP-TEST-001/delete-case/delete-case-reason'
+		);
+	});
+
+	it('links the reason page back to the case overview', () => {
+		const journey = createDeleteCaseJourneyForTest();
+
+		assert.equal(journey.initialBackLink, '/case/LP-TEST-001/overview');
+	});
+
+	it('renders Continue and a Cancel link returning to Overview', () => {
+		const journey = createDeleteCaseJourneyForTest();
+		const viewModel = questions.deleteCaseWhy.toViewModel({
+			params: { section: COMMON_CONSTS.DELETE_CASE_SECTION, question: COMMON_CONSTS.DELETE_CASE_REASON },
+			section: journey.sections[0],
+			journey
+		});
+		const html = configureNunjucks().render('components/single-line-input/index.njk', {
+			...viewModel,
+			config: { headerTitle: 'Manage', footerLinks: [] }
+		});
+		assert.equal(viewModel.continueButtonText, 'Continue');
+		assert.ok(html.includes('Why are you deleting this case?'));
+		const cancelLink = html.match(/<a\b[^>]*data-cy="button-cancel"[^>]*>Cancel<\/a>/)?.[0];
+		assert.ok(cancelLink);
+		assert.match(cancelLink, /class="govuk-link"/);
+		assert.match(cancelLink, /href="\/case\/LP-TEST-001\/overview"/);
+	});
+
+	it('marks the delete case journey as the current journey', () => {
+		const session: Record<string, unknown> = {};
+
+		createDeleteCaseJourneyForTest(session);
+
+		assert.equal(session.currentJourney, COMMON_CONSTS.DELETE_CASE_JOURNEY_ID);
+	});
+});
+
+describe('assessor journeys', () => {
+	const assessorJourneys = [
+		{
+			gateway: 'gateway-2',
+			createJourney: createGateway2AssessorJourney,
+			journeyId: COMMON_CONSTS.GATEWAY_2_ASSESSOR_JOURNEY_ID,
+			fieldName: questions.gateway2AssessorsName.fieldName,
+			questionUrl: 'assessor-gateway-2'
+		},
+		{
+			gateway: 'gateway-3',
+			createJourney: createGateway3AssessorJourney,
+			journeyId: COMMON_CONSTS.GATEWAY_3_ASSESSOR_JOURNEY_ID,
+			fieldName: questions.gateway3AssessorsName.fieldName,
+			questionUrl: 'gateway-3-assessor-name'
+		}
+	];
+
+	for (const { gateway, createJourney, journeyId, fieldName, questionUrl } of assessorJourneys) {
+		const createJourneyForTest = (session: Record<string, unknown> = {}) =>
+			createJourney(
+				{ baseUrl: '/case/LP-TEST-001', params: { reference: 'LP-TEST-001' }, session } as unknown as Request,
+				new JourneyResponse(journeyId, '', {}),
+				questions
+			);
+
+		it(`only asks who the assessor is for ${gateway}`, () => {
+			const journey = createJourneyForTest();
+
+			assert.equal(journey.journeyId, journeyId);
+			assert.equal(journey.sections.length, 1);
+			assert.equal(journey.sections[0].segment, 'assessors');
+			assert.deepEqual(
+				journey.sections[0].questions.map((question) => question.fieldName),
+				[fieldName]
+			);
+		});
+
+		it(`sends the ${gateway} assessor question on to the confirm page`, () => {
+			const journey = createJourneyForTest();
+
+			assert.equal(journey.baseUrl, `/case/LP-TEST-001/${gateway}/assessor`);
+			assert.equal(journey.taskListUrl, `/case/LP-TEST-001/${gateway}/assessor/check`);
+			assert.equal(
+				journey.getCurrentQuestionUrl('assessors', questionUrl),
+				`/case/LP-TEST-001/${gateway}/assessor/assessors/${questionUrl}`
+			);
+		});
+
+		it(`links the ${gateway} assessor question back to the ${gateway} tab`, () => {
+			const journey = createJourneyForTest();
+
+			const backLink = journey.getBackLink({ params: { section: 'assessors', question: questionUrl } });
+
+			assert.equal(backLink, `/case/LP-TEST-001/${gateway}`);
+		});
+
+		it(`marks the ${gateway} assessor journey as the current journey`, () => {
+			const session: Record<string, unknown> = {};
+
+			createJourneyForTest(session);
+
+			assert.equal(session.currentJourney, journeyId);
+		});
+	}
+
+	it('uses a Continue button on the assessor questions', () => {
+		const assessorQuestions = questions as Record<string, any>;
+
+		assert.equal(assessorQuestions.gateway2AssessorsName.viewData?.continueButtonText, 'Continue');
+		assert.equal(assessorQuestions.gateway3AssessorsName.viewData?.continueButtonText, 'Continue');
+	});
+});
+
+describe('assessor journeys', () => {
+	const assessorJourneys = [
+		{
+			gateway: 'gateway-2',
+			createJourney: createGateway2AssessorJourney,
+			journeyId: COMMON_CONSTS.GATEWAY_2_ASSESSOR_JOURNEY_ID,
+			fieldName: questions.gateway2AssessorsName.fieldName,
+			questionUrl: 'assessor-gateway-2'
+		},
+		{
+			gateway: 'gateway-3',
+			createJourney: createGateway3AssessorJourney,
+			journeyId: COMMON_CONSTS.GATEWAY_3_ASSESSOR_JOURNEY_ID,
+			fieldName: questions.gateway3AssessorsName.fieldName,
+			questionUrl: 'gateway-3-assessor-name'
+		}
+	];
+
+	for (const { gateway, createJourney, journeyId, fieldName, questionUrl } of assessorJourneys) {
+		const createJourneyForTest = (session: Record<string, unknown> = {}) =>
+			createJourney(
+				{ baseUrl: '/case/LP-TEST-001', params: { reference: 'LP-TEST-001' }, session } as unknown as Request,
+				new JourneyResponse(journeyId, '', {}),
+				questions
+			);
+
+		it(`only asks who the assessor is for ${gateway}`, () => {
+			const journey = createJourneyForTest();
+
+			assert.equal(journey.journeyId, journeyId);
+			assert.equal(journey.sections.length, 1);
+			assert.equal(journey.sections[0].segment, 'assessors');
+			assert.deepEqual(
+				journey.sections[0].questions.map((question) => question.fieldName),
+				[fieldName]
+			);
+		});
+
+		it(`sends the ${gateway} assessor question on to the confirm page`, () => {
+			const journey = createJourneyForTest();
+
+			assert.equal(journey.baseUrl, `/case/LP-TEST-001/${gateway}/assessor`);
+			assert.equal(journey.taskListUrl, `/case/LP-TEST-001/${gateway}/assessor/check`);
+			assert.equal(
+				journey.getCurrentQuestionUrl('assessors', questionUrl),
+				`/case/LP-TEST-001/${gateway}/assessor/assessors/${questionUrl}`
+			);
+		});
+
+		it(`links the ${gateway} assessor question back to the ${gateway} tab`, () => {
+			const journey = createJourneyForTest();
+
+			const backLink = journey.getBackLink({ params: { section: 'assessors', question: questionUrl } });
+
+			assert.equal(backLink, `/case/LP-TEST-001/${gateway}`);
+		});
+
+		it(`marks the ${gateway} assessor journey as the current journey`, () => {
+			const session: Record<string, unknown> = {};
+
+			createJourneyForTest(session);
+
+			assert.equal(session.currentJourney, journeyId);
+		});
+	}
+
+	it('uses a Continue button on the assessor questions', () => {
+		const assessorQuestions = questions as Record<string, any>;
+
+		assert.equal(assessorQuestions.gateway2AssessorsName.viewData?.continueButtonText, 'Continue');
+		assert.equal(assessorQuestions.gateway3AssessorsName.viewData?.continueButtonText, 'Continue');
 	});
 });

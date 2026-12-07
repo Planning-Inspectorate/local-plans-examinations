@@ -1,6 +1,13 @@
 import { completeCreateCaseFlow } from '../../../../flows/manage/create-case-flow.ts';
-import { caseOverviewPage, caseOverviewPlanTypePage } from '../../../../page-objects/manage/case-overview/index.ts';
+import {
+	caseOverviewPage,
+	caseOverviewPlanTypePage,
+	caseOverviewLocalPlanningAuthoritiesPage,
+	caseOverviewContactDetailsListPage,
+	caseOverviewContactDetailsPage
+} from '../../../../page-objects/manage/case-overview/index.ts';
 import { seededCase } from '../../../../fixtures/manage/case.ts';
+import { planType, localPlanningAuthority, contactDetails } from '../../../../fixtures/manage/overview.ts';
 import {
 	caseCreatedPage,
 	checkYourAnswersPage,
@@ -8,12 +15,15 @@ import {
 } from '../../../../page-objects/manage/create-case/index.ts';
 import { gateway1DsaPage, gateway1Page } from '../../../../page-objects/manage/gateway-1/index.ts';
 import { gateway1DsaAnswer } from '../../../../fixtures/manage/gateway-1.ts';
-import { gateway2Page, workshopVenuePage } from '../../../../page-objects/manage/gateway-2/index.ts';
-import { workshopVenueAnswer } from '../../../../fixtures/manage/gateway-2.ts';
+import { gateway2Page, gateway2ExpectedDatePage } from '../../../../page-objects/manage/gateway-2/index.ts';
+import { gateway2DateAnswers, updatedGateway2ExpectedDateAnswer } from '../../../../fixtures/manage/gateway-2.ts';
 import { caseHistoryPage } from '../../../../page-objects/manage/case-history/index.ts';
 import { manageHomePage } from '../../../../page-objects/manage/home-page.ts';
+import { cleanupSeededManageCase, openSeededManageCase } from '../../../../flows/manage/seeded-case-flow.ts';
+import { isEnvironmentSmoke } from '../../../../flows/auth-flow.ts';
 
 const loadCreateCaseData = () => cy.fixture<CreateCaseData>('manage/create-case.json');
+const expectedHistoryUser = () => (isEnvironmentSmoke() ? 'Local Plans User' : 'Unknown');
 
 const openCaseFromHome = (planTitle: string) => {
 	manageHomePage.visit();
@@ -21,20 +31,18 @@ const openCaseFromHome = (planTitle: string) => {
 	caseOverviewPage.verifyLoaded(planTitle);
 };
 
-const openSeededCase = () => {
-	cy.task('seedDb');
-	openCaseFromHome(seededCase.planTitle);
-};
-
 const openCaseHistory = () => {
 	caseOverviewPage.openServiceNavigationItem('Case History');
 	caseHistoryPage.verifyLoaded();
 };
 
+const lpa3 = { value: localPlanningAuthority.lpa3Value };
+
 describe('Case history', () => {
 	beforeEach(() => {
 		cy.task('clearDb');
 	});
+	afterEach(cleanupSeededManageCase);
 
 	after(() => cy.task('clearDb'));
 
@@ -52,25 +60,28 @@ describe('Case history', () => {
 		});
 	});
 
-	it('shows case history after a case overview update', { tags: ['regression'] }, () => {
+	it('shows case history after a case overview update', { tags: ['regression', 'environment-smoke'] }, () => {
 		const planTypeSelectionValue = 'other';
 		const planTypeSelectionName = 'Other';
 		const originalPlanTypeName = 'local-plan';
 
-		openSeededCase();
+		openSeededManageCase();
 
-		caseOverviewPage.openActionLinkFor('Plan type');
+		caseOverviewPage.openActionLinkFor(planType.row);
 		caseOverviewPlanTypePage.verifyLoaded();
 		caseOverviewPlanTypePage.selectPlanType(planTypeSelectionValue);
-		caseOverviewPage.verifySummaryRowContains('Plan type', planTypeSelectionName);
+		caseOverviewPage.verifySummaryRowContains(planType.row, planTypeSelectionName);
 
 		openCaseHistory();
 
-		caseHistoryPage.verifyHistoryEvent(`Plan type updated from ${originalPlanTypeName} to ${planTypeSelectionValue}`);
+		caseHistoryPage.verifyHistoryEvent(
+			`Type updated from ${originalPlanTypeName} to ${planTypeSelectionValue}`,
+			expectedHistoryUser()
+		);
 	});
 
 	it('shows case history after a Gateway 1 update', { tags: ['regression'] }, () => {
-		openSeededCase();
+		openSeededManageCase();
 
 		caseOverviewPage.openServiceNavigationItem('Gateway 1');
 		gateway1Page.verifyLoaded(seededCase.planTitle);
@@ -87,22 +98,126 @@ describe('Case history', () => {
 		);
 	});
 
-	it('shows case history after a Gateway 2 update', { tags: ['regression'] }, () => {
-		openSeededCase();
+	it('shows case history after a Gateway 2 update', { tags: ['regression', 'environment-smoke'] }, () => {
+		openSeededManageCase();
 
 		caseOverviewPage.openServiceNavigationItem('Gateway 2');
 		gateway2Page.verifyLoaded(seededCase.planTitle);
-		gateway2Page.openActionLinkFor(workshopVenueAnswer.row);
-		workshopVenuePage.verifyLoaded(workshopVenueAnswer.heading);
-		workshopVenuePage.verifyWorkshopVenueForm(workshopVenueAnswer.value);
-		workshopVenuePage.enterWorkshopVenue(workshopVenueAnswer.updatedValue);
+		gateway2Page.openActionLinkFor(gateway2DateAnswers.gateway2ExpectedDate.row);
+		gateway2ExpectedDatePage.verifyLoaded(gateway2DateAnswers.gateway2ExpectedDate.input);
+		gateway2ExpectedDatePage.enterDate(updatedGateway2ExpectedDateAnswer.input);
 
-		gateway2Page.verifyLoaded(seededCase.planTitle);
-		gateway2Page.verifySummaryRowContains(workshopVenueAnswer.row, workshopVenueAnswer.updatedValue);
+		gateway2Page.verifySummaryRowContains(
+			gateway2DateAnswers.gateway2ExpectedDate.row,
+			updatedGateway2ExpectedDateAnswer.display
+		);
+
+		openCaseHistory();
+		caseHistoryPage.verifyHistoryEvent('Expected updated from', expectedHistoryUser());
+	});
+
+	it('shows case history after new LPA is added', { tags: ['regression'] }, () => {
+		openSeededManageCase();
+		caseOverviewPage.openActionLinkFor(localPlanningAuthority.row);
+		caseOverviewLocalPlanningAuthoritiesPage.verifyLoaded();
+		caseOverviewLocalPlanningAuthoritiesPage.addLocalPlanningAuthority(lpa3);
+
+		openCaseHistory();
+		caseHistoryPage.verifyHistoryEvent(`${localPlanningAuthority.lpa3Value} added`);
+	});
+
+	it('shows case history after LPA is updated', { tags: ['regression'] }, () => {
+		openSeededManageCase();
+		caseOverviewPage.openActionLinkFor(localPlanningAuthority.row);
+		caseOverviewLocalPlanningAuthoritiesPage.verifyLoaded();
+		caseOverviewLocalPlanningAuthoritiesPage.changeLocalPlanningAuthority(lpa3);
 
 		openCaseHistory();
 		caseHistoryPage.verifyHistoryEvent(
-			`Workshop venue updated from ${workshopVenueAnswer.value} to ${workshopVenueAnswer.updatedValue}`
+			`${localPlanningAuthority.lpa1Value} updated to ${localPlanningAuthority.lpa3Value}`
+		);
+	});
+
+	it('shows case history after LPA is removed', { tags: ['regression'] }, () => {
+		openSeededManageCase();
+		caseOverviewPage.openActionLinkFor(localPlanningAuthority.row);
+		caseOverviewLocalPlanningAuthoritiesPage.verifyLoaded();
+		caseOverviewLocalPlanningAuthoritiesPage.removeLocalPlanningAuthority();
+
+		openCaseHistory();
+		caseHistoryPage.verifyHistoryEvent(`${localPlanningAuthority.lpa1Value} removed`);
+	});
+});
+
+describe('Case history contact details', () => {
+	beforeEach(() => {
+		cy.task('clearDb');
+		cy.task('seedDb');
+		manageHomePage.visit();
+		manageHomePage.openCaseByPlanTitle(seededCase.planTitle);
+		caseOverviewPage.verifyLoaded(seededCase.planTitle);
+	});
+
+	after(() => cy.task('clearDb'));
+
+	it('adds a new contact from the overview change link', { tags: ['regression'] }, () => {
+		caseOverviewPage.openActionLinkFor(contactDetails.row);
+		caseOverviewContactDetailsListPage.verifyLoaded();
+		caseOverviewContactDetailsListPage.addContact(contactDetails.updatedContactDetails);
+
+		caseOverviewPage.verifyLoaded(seededCase.planTitle);
+		caseOverviewPage.verifySummaryRowContains(
+			contactDetails.row,
+			contactDetails.updatedContactDetails.email,
+			contactDetails.updatedContactDetails.firstName,
+			contactDetails.updatedContactDetails.lastName,
+			contactDetails.updatedContactDetails.phone,
+			contactDetails.updatedContactDetails.lpaContact.label
+		);
+
+		openCaseHistory();
+		caseHistoryPage.verifyHistoryEvent(`Contact 3 email ${contactDetails.updatedContactDetails.email} added`);
+		caseHistoryPage.verifyHistoryEvent(`Contact 3 first name ${contactDetails.updatedContactDetails.firstName} added`);
+		caseHistoryPage.verifyHistoryEvent(`Contact 3 last name ${contactDetails.updatedContactDetails.lastName} added`);
+		caseHistoryPage.verifyHistoryEvent(`Contact 3 phone number ${contactDetails.updatedContactDetails.phone} added`);
+		caseHistoryPage.verifyHistoryEvent(
+			`Contact 3 LPA contact ${contactDetails.updatedContactDetails.lpaContact.label} added`
+		);
+	});
+
+	it('updates a single contact detail field from the overview change link', { tags: ['regression'] }, () => {
+		caseOverviewPage.openActionLinkFor(contactDetails.row);
+		caseOverviewContactDetailsListPage.verifyLoaded();
+		caseOverviewContactDetailsListPage.changeListItem();
+		caseOverviewContactDetailsPage.emailInput.clearAndWrite(contactDetails.updatedContactDetails.email);
+		caseOverviewContactDetailsPage.saveAndContinue();
+
+		caseOverviewPage.verifyLoaded(seededCase.planTitle);
+		caseOverviewPage.verifySummaryRowContains(contactDetails.row, contactDetails.updatedContactDetails.email);
+
+		openCaseHistory();
+		caseHistoryPage.verifyOnlyHistoryEvent(
+			`Contact 1 email changed from ${contactDetails.seededContact1.email} to ${contactDetails.updatedContactDetails.email}`
+		);
+	});
+	it('removes contact from the overview change link', { tags: ['regression'] }, () => {
+		caseOverviewPage.openActionLinkFor(contactDetails.row);
+		caseOverviewContactDetailsListPage.verifyLoaded();
+		caseOverviewContactDetailsListPage.removeContact();
+
+		caseOverviewPage.verifyLoaded(seededCase.planTitle);
+		caseOverviewPage.verifySummaryRowDoesNotContain(
+			contactDetails.row,
+			contactDetails.seededContact1.firstName,
+			contactDetails.seededContact1.lastName,
+			contactDetails.seededContact1.email,
+			contactDetails.seededContact1.phone
+		);
+		caseOverviewPage.verifySummaryRowContains(contactDetails.row, 'Bob', 'Johnson', 'bob@lpa.gov.uk');
+
+		openCaseHistory();
+		caseHistoryPage.verifyOnlyHistoryEvent(
+			`Contact 1 ${contactDetails.seededContact1.firstName} ${contactDetails.seededContact1.lastName} removed`
 		);
 	});
 });

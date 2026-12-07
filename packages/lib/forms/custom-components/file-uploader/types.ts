@@ -21,6 +21,8 @@ export type FileUploaderSession = {
 	fileUploader?: Record<string, UploadedFileGroup>;
 	errors?: Record<string, { msg: string }>;
 	errorSummary?: Array<{ text: string; href: string }>;
+	forms?: Record<string, Record<string, UploadedFile[]>>;
+	hasTempDocuments?: Record<string, { question?: string | null; hasUploadedFiles: boolean; caseId?: string | null }>;
 };
 
 export type FileUploaderText = {
@@ -61,6 +63,10 @@ export type FileUploaderQuestionConfig = {
 	multiple?: boolean;
 	text?: FileUploaderText;
 	validationMessages?: FileUploaderValidationMessages;
+	actionButtonVisibleInSummary?: boolean;
+	editable?: boolean;
+	notStartedText?: string;
+	url?: string;
 };
 
 export type FileUploaderQuestionProps = FileUploaderQuestionConfig & {
@@ -82,6 +88,8 @@ export type FileUploaderQuestionProps = FileUploaderQuestionConfig & {
 			metadata: { documentGuid: string };
 		}[];
 	}) => string | undefined;
+	actionButtonVisibleInSummary?: boolean;
+	editable?: boolean;
 };
 
 export type FileUploaderViewModel = QuestionViewModel & {
@@ -90,6 +98,8 @@ export type FileUploaderViewModel = QuestionViewModel & {
 	uploadedFilesEncoded: string;
 	errors?: Record<string, { msg: string }>;
 	errorSummary?: Array<{ text: string; href: string }>;
+	/** True when at least one uploaded file is still awaiting a virus scan result. */
+	virusScanInProgress?: boolean;
 	currentUrl?: string;
 };
 

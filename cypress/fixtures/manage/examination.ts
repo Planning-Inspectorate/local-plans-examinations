@@ -1,3 +1,25 @@
+import type { SeedCyOptions } from '../../../packages/database/src/seed/seed-cy.ts';
+import { GATEWAY_3_DECISION_ID } from '../../../packages/database/src/seed/static-data/ids/case.ts';
+
+export const hearingDateAndTime = {
+	date: { day: '7', month: '11', year: '2026' },
+	time: { hour: '10', minute: '30' },
+	display: '7 November 2026',
+	updatedDate: { day: '8', month: '11', year: '2026' },
+	updatedTime: { hour: '11', minute: '45' },
+	updatedDisplay: '8 November 2026'
+};
+
+export const seededExaminationHearing = {
+	createdDate: '2026-10-01T12:00:00.000Z',
+	hearingDate: '2026-11-07T00:00:00.000Z',
+	hearingTime: '10:30',
+	hearingExpectedDaysKnown: 'no',
+	hearingLocationType: 'remote',
+	hearingRemoteMeetingLinkKnown: 'yes',
+	hearingRemoteMeetingLink: 'hearing 1 remote meeting link'
+};
+
 // seed-cy.ts sets expectedSubmissionDate to `now` at seed time
 // unlike a real case, where it comes from a fixed value answered during case creation. If seed-cy.ts is
 // ever changed to a fixed date instead, this dynamic today/todayInput/todayDisplay block can be removed
@@ -18,7 +40,7 @@ const todayDisplay = today.toLocaleDateString('en-GB', {
 });
 
 export const expectedSubmissionDate = {
-	row: 'Expected submission date',
+	row: 'Expected',
 	heading: 'When is the expectedexamination date?',
 	fieldName: 'expectedubmissionForExaminationDate',
 	path: 'examination-expected-submission-date',
@@ -29,7 +51,7 @@ export const expectedSubmissionDate = {
 };
 
 export const actualSubmissionDate = {
-	row: 'Actual submission date',
+	row: 'Submission received',
 	heading: 'When is the actual examination date?',
 	fieldName: 'submissionForExaminationDate',
 	path: 'examination-actual-submission-date',
@@ -40,6 +62,22 @@ export const actualSubmissionDate = {
 };
 
 export const examinationSubmissionDates = [expectedSubmissionDate, actualSubmissionDate];
+
+export const examinationReport = {
+	row: 'Examination report',
+	path: 'examination-report',
+	fileName: 'test-document.pdf',
+	fileName2: 'test-document.docx',
+	supportingFileName: 'test-document.docx',
+	receivedDate: '2026-10-01T12:00:00.000Z',
+	receivedDisplay: '1 Oct 2026',
+	issuedDate: '2026-10-02T12:00:00.000Z',
+	issuedDisplay: '2 October 2026',
+	updatedDate: { day: '3', month: '10', year: '2026' },
+	updatedDateDisplay: '3 October 2026',
+	issuedMessage: 'Final report and supporting documents saved and notification sent',
+	addedMessage: 'Document added and notification sent'
+};
 
 export const examiningInspector1 = {
 	row: 'Examining Inspector 1',
@@ -173,10 +211,11 @@ export const finalReportIssueDate = {
 };
 export const QADateAnswers = {
 	QADate: {
-		row: 'QA date',
-		heading: 'What is the date of QA?',
+		row: 'Report sent to QA inspector',
+		heading: 'When was the report sent to the QA inspector?',
 		fieldName: 'QADate',
 		path: 'qa-date',
+		input: { day: '4', month: '12', year: '2026' },
 		display: '4 December 2026'
 	},
 
@@ -242,23 +281,6 @@ export const QAExpectedAnswers = [
 	...Object.values(QAInspectorsAnswers).map(({ row, display, path }) => ({ row, display, path }))
 ];
 
-export const planPauseStartDate = {
-	row: 'Plan pause date',
-	heading: 'When did the plan pause start?',
-	fieldName: 'planPauseStartDate',
-	path: 'plan-pause-start-date',
-	input: { day: '4', month: '12', year: '2026' },
-	display: '4 December 2026',
-	updatedInput: { day: '20', month: '12', year: '2026' },
-	updatedDisplay: '20 December 2026'
-};
-
-export const planPauseEndDate = {
-	row: 'Plan pause end date',
-	path: 'plan-pause-end-date',
-	display: '5 December 2026'
-};
-
 export const withdrawnDate = {
 	row: 'Withdrawn date',
 	path: 'withdrawn-date',
@@ -266,26 +288,32 @@ export const withdrawnDate = {
 };
 
 export const soundUnsound = {
-	row: 'Sound / unsound',
-	heading: 'Was the plan found to be sound or unsound?',
+	row: 'Outcome',
+	heading: 'Plan outcome',
 	fieldName: 'isSound',
-	path: 'is-sound',
-	value: 'yes',
+	path: 'plan-outcome',
+	value: 'sound',
 	display: 'Sound',
-	updatedValue: 'no',
+	updatedValue: 'unsound',
 	updatedDisplay: 'Unsound'
 };
 
 export const soundUnsoundDate = {
-	row: 'Sound / unsound date',
+	row: 'Report issued',
 	path: 'sound-unsound-date',
-	display: '7 December 2026'
+	display: '7 December 2026',
+	heading: 'When was the plan confirmed as sound or unsound?',
+	fieldName: 'soundUnsoundDate',
+	input: { day: '7', month: '12', year: '2026' },
+	updatedInput: { day: '20', month: '12', year: '2026' },
+	updatedDisplay: '20 December 2026'
 };
 
 export const adoptionDate = {
 	row: 'Adoption date',
 	path: 'adoption-date',
-	display: '8 December 2026'
+	display: '8 December 2026',
+	input: { day: '8', month: '12', year: '2026' }
 };
 
 export const approvedForCILDate = {
@@ -295,11 +323,132 @@ export const approvedForCILDate = {
 };
 
 export const examinationImportantDates = [
-	planPauseStartDate,
-	planPauseEndDate,
 	withdrawnDate,
 	soundUnsound,
 	soundUnsoundDate,
 	adoptionDate,
 	approvedForCILDate
 ];
+
+export const seededExaminationInProgress = {
+	gateway3Submission: {
+		decision: GATEWAY_3_DECISION_ID.PROCEED_TO_EXAMINATION,
+		completionDate: '2026-09-01T12:00:00.000Z'
+	},
+	examination: { examiningInspector1: 'inspector-1' }
+} satisfies SeedCyOptions;
+
+export const examinationPause = {
+	input: { day: '1', month: '9', year: '2026' },
+	display: '1 Sept 2026',
+	details: 'Awaiting additional evidence from the LPA',
+	banner: 'This examination is paused',
+	restartInput: { day: '2', month: '9', year: '2026' },
+	restartDisplay: '2 Sept 2026',
+	restartDetails: 'Additional evidence received',
+	second: {
+		input: { day: '3', month: '9', year: '2026' },
+		display: '3 Sept 2026',
+		details: 'Awaiting clarification from the LPA'
+	}
+};
+
+const seededPause = {
+	createdAt: '2026-09-01T12:00:00.000Z',
+	planPauseDate: '2026-09-01T12:00:00.000Z',
+	planPauseStartDetails: examinationPause.details
+};
+
+export const seededPausedExamination = {
+	...seededExaminationInProgress,
+	examination: {
+		...seededExaminationInProgress.examination,
+		planPauseHistory: { create: seededPause }
+	}
+} satisfies SeedCyOptions;
+
+export const seededRestartedExamination = {
+	...seededExaminationInProgress,
+	examination: {
+		...seededExaminationInProgress.examination,
+		planPauseHistory: {
+			create: {
+				...seededPause,
+				planPauseEndDate: '2026-09-02T12:00:00.000Z',
+				planPauseEndDetails: examinationPause.restartDetails
+			}
+		}
+	}
+} satisfies SeedCyOptions;
+
+export const MIQcheckPage = {
+	row: 'MIQs',
+	path: 'miqs',
+	heading: 'Check MIQ documents and send notification',
+	fieldname: 'issue-document-notification',
+	file1: 'test-document.pdf',
+	file2: 'test-document.xlsx'
+};
+
+// seed-cy.ts seeds the programme officer on gateway3Info, so the Examination row starts populated
+export const programmeOfficer = {
+	row: 'Programme officer',
+	heading: 'Programme officer details',
+	path: 'programme-officer',
+	firstName: 'Albert',
+	lastName: 'Einstien',
+	email: 'gateway3.officer@test.com',
+	updated: {
+		firstName: 'Updated',
+		lastName: 'Officer',
+		email: 'updated.officer@test.com',
+		phone: '01234 567890'
+	},
+	savedMessage: 'Changes saved'
+} as const;
+
+export type ExaminationSubmissionDocument = {
+	label: string;
+	documentSetKey: string;
+	fileName: string;
+};
+
+export const examinationDocuments = {
+	row: 'Examination documents',
+	heading: 'Examination documents',
+	path: 'examination-documents',
+	websiteLabel: 'Examination website',
+	websiteUrl: 'www.examination-example.com',
+	websiteHref: 'https://www.examination-example.com',
+	// Entered by the LPA in the Portal Gateway 3 submission
+	gateway3WebsiteUrl: 'www.gateway-3-submission-example.com',
+	gateway3WebsiteHref: 'https://www.gateway-3-submission-example.com',
+	// Saved in Manage
+	updatedWebsiteUrl: 'www.changed-in-manage-example.com',
+	updatedWebsiteHref: 'https://www.changed-in-manage-example.com',
+	required: [
+		{
+			label: 'Local plan submission for examination',
+			documentSetKey: 'EX_LOCAL_PLAN',
+			fileName: 'local-plan-submission.pdf'
+		},
+		{
+			label: 'Map of proposed local plan policies',
+			documentSetKey: 'EX_MAP_OF_POLICIES',
+			fileName: 'map-of-policies.pdf'
+		}
+	],
+	other: [
+		{
+			label: 'Environmental report',
+			documentSetKey: 'EX_ENVIRONMENTAL_REPORT',
+			fileName: 'environmental-report.pdf'
+		}
+	]
+} as const satisfies {
+	required: readonly ExaminationSubmissionDocument[];
+	other: readonly ExaminationSubmissionDocument[];
+	[key: string]: unknown;
+};
+
+export const examinationSubmissionDocuments = [...examinationDocuments.required, ...examinationDocuments.other];

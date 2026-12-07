@@ -3,12 +3,27 @@ import { loadEnvFile } from 'node:process';
 import { newDatabaseClient } from '../index.ts';
 import { loadConfig } from '../configuration/config.ts';
 import { seedStaticData } from './data-static.ts';
+import { DSA_CHECKED_ID, PLAN_TYPE_ID } from './static-data/ids/index.ts';
+import { assertEnvironmentSmokeDatabase } from './environment-smoke-safety.ts';
+import type { Prisma } from '../client/client.ts';
+
+export type SeedCyOptions = {
+	caseData?: Prisma.CaseCreateInput;
+	seedReferenceData?: boolean;
+	workshops?: Prisma.Gateway2WorkshopCreateWithoutGateway2InfoInput[];
+	gateway3Submission?: Prisma.Gateway3SubmissionCreateManyGateway3InfoInput;
+	examination?: Prisma.ExaminationInfoCreateWithoutCaseInput;
+};
 
 // prettier-ignore
 try { loadEnvFile(path.resolve(__dirname, '../../.env')); } catch {/* ignore errors*/}
 
-async function run() {
+export async function seedCy(options: SeedCyOptions | null = {}) {
 	const config = loadConfig();
+	const environmentSmoke = process.env.ENVIRONMENT_SMOKE === 'true';
+	if (environmentSmoke) {
+		assertEnvironmentSmokeDatabase(config.db, { actionName: 'Manage smoke seed' });
+	}
 	// prettier-ignore
 	try { loadEnvFile(); } catch {/* ignore errors*/}
 	const now = new Date(Date.now());
@@ -30,25 +45,27 @@ async function run() {
 			lastName: 'Smith',
 			email: 'jane@lpa.gov.uk',
 			phone: '01234567890',
-			lpaContact: 'lpa-1'
+			lpaContact: 'lpa-1',
+			displayOrder: 1
 		},
 		{
 			firstName: 'Bob',
 			lastName: 'Johnson',
 			email: 'bob@lpa.gov.uk',
-			lpaContact: 'lpa-2'
+			lpaContact: 'lpa-2',
+			displayOrder: 2
 		}
 	];
 	try {
-		await seedStaticData(dbClient);
+		if (options?.seedReferenceData !== false) await seedStaticData(dbClient);
 
-		await dbClient.case.create({
-			data: {
+		const seededCase = await dbClient.case.create({
+			data: options?.caseData ?? {
 				reference: `PLAN-${Date.now()}`,
 				email: 'cypress@test.com',
 				caseOfficer: 'officer-1',
 				planTitle: 'Cypress Test Plan',
-				planType: 'local-plan',
+				planType: PLAN_TYPE_ID.LOCAL_PLAN,
 				intentionToCommenceDate: now,
 				gateway1Date: now,
 				gateway2Date: now,
@@ -65,8 +82,23 @@ async function run() {
 						lastName: contact.lastName,
 						email: contact.email,
 						phoneNumber: contact.phone || '',
-						lpaCode: contact.lpaContact
+						lpaCode: contact.lpaContact,
+						displayOrder: contact.displayOrder
 					}))
+				},
+				notes: {
+					create: [
+						{
+							text: 'Hello there',
+							createdTime: new Date('2026-08-02T00:00:00.000Z'),
+							createdBy: 'Obi Wan'
+						},
+						{
+							text: 'General Kenobi!',
+							createdTime: new Date('2026-08-03T00:00:00.000Z'),
+							createdBy: 'General Grievous'
+						}
+					]
 				},
 				gateway1Info: {
 					create: {
@@ -75,20 +107,20 @@ async function run() {
 						completedGateway1Date: new Date('2026-07-01T12:00:00.000Z'),
 						slaSentDate: new Date('2026-08-01T12:00:00.000Z'),
 						slaReceivedDate: new Date('2026-09-01T12:00:00.000Z'),
-						dsaChecked: 'yes'
+						dsaChecked: DSA_CHECKED_ID.YES
 					}
 				},
 				gateway2Info: {
 					create: {
 						expectedDate: new Date('2026-06-01T12:00:00.000Z'),
 						actualDate: new Date('2026-07-01T12:00:00.000Z'),
-						validDate: new Date('2026-08-01T12:00:00.000Z'),
 						assessorAppointmentDate: new Date('2026-09-01T12:00:00.000Z'),
-						workshopDate: new Date('2026-09-01T12:00:00.000Z'),
 						reportIssuedDate: new Date('2026-09-01T12:00:00.000Z'),
 						reportPublishedByLPA: new Date('2026-09-01T12:00:00.000Z'),
 						assessorName: 'assessor-1',
-						workshopVenue: 'Workshop venue name'
+						workshops: {
+							create: options?.workshops ?? []
+						}
 					}
 				},
 				gateway3Info: {
@@ -100,11 +132,20 @@ async function run() {
 						programmeOfficerFirstName: 'Albert',
 						programmeOfficerLastName: 'Einstien',
 						programmeOfficerEmail: 'gateway3.officer@test.com',
-						completionDate: new Date('2026-12-01T12:00:00.000Z')
+						submissions: {
+							createMany: {
+								data: [
+									options?.gateway3Submission ?? {
+										decision: undefined,
+										completionDate: undefined
+									}
+								]
+							}
+						}
 					}
 				},
 				examinationInfo: {
-					create: {
+					create: options?.examination ?? {
 						expectedSubmissionForExaminationDate: now,
 						submissionForExaminationDate: new Date('2026-09-01T12:00:00.000Z'),
 						examiningInspector1: 'inspector-1',
@@ -124,13 +165,24 @@ async function run() {
 						qaInspector1: 'inspector-1',
 						qaInspector2: 'inspector-2',
 						qaInspector3: 'inspector-3',
-						planPauseStartDate: new Date('2026-12-04T12:00:00.000Z'),
-						planPauseEndDate: new Date('2026-12-05T12:00:00.000Z'),
 						withdrawnDate: new Date('2026-12-06T12:00:00.000Z'),
-						isSound: true,
+						isSound: 'sound',
 						soundUnsoundDate: new Date('2026-12-07T12:00:00.000Z'),
 						adoptionDate: new Date('2026-12-08T12:00:00.000Z'),
-						approvedForCILDate: new Date('2026-12-09T12:00:00.000Z')
+						approvedForCILDate: new Date('2026-12-09T12:00:00.000Z'),
+						planPauseHistory: {
+							createMany: {
+								data: [
+									{
+										createdAt: new Date('2026-12-04T12:00:00.000Z'),
+										planPauseDate: new Date('2026-12-04T12:00:00.000Z'),
+										planPauseStartDetails: 'Case paused for some reason',
+										planPauseEndDate: new Date('2026-12-05T12:00:00.000Z'),
+										planPauseEndDetails: 'Case unpaused for some reason'
+									}
+								]
+							}
+						}
 					}
 				},
 				caseHistories: {
@@ -141,6 +193,7 @@ async function run() {
 				}
 			}
 		});
+		return { planTitle: seededCase.planTitle, reference: seededCase.reference };
 	} catch (error) {
 		console.error(error);
 		throw error;
@@ -149,4 +202,6 @@ async function run() {
 	}
 }
 
-run();
+if (import.meta.main) {
+	seedCy();
+}

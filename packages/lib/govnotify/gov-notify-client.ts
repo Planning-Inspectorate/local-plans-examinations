@@ -1,6 +1,13 @@
 import { NotifyClient } from 'notifications-node-client';
 import type { Logger } from 'pino';
-import type { GovNotifyOptions, TemplateIds, AuthCodePersonalisation } from './types.ts';
+import { NotifyError } from './notify-error.ts';
+import type { GovNotifyOptions, TemplateIds, AuthCodePersonalisation, NotifyEmail } from './types.ts';
+
+type NotifyEmailListResponse = {
+	data: {
+		notifications?: NotifyEmail[];
+	};
+};
 
 export class GovNotifyClient {
 	readonly notifyClient: NotifyClient;
@@ -13,8 +20,17 @@ export class GovNotifyClient {
 		this.#templateIds = templateIds;
 	}
 
-	async sendAuthCode(email: string, personalisation: AuthCodePersonalisation): Promise<void> {
-		await this.sendEmail(this.#templateIds.authCode!, email, { personalisation });
+	async sendAuthCode(email: string, personalisation: AuthCodePersonalisation, reference?: string): Promise<void> {
+		const templateId = this.#templateIds.authCode;
+
+		if (!templateId) {
+			throw new Error('Auth code template ID is not configured');
+		}
+
+		await this.sendEmail(templateId, email, {
+			personalisation,
+			...(reference && { reference })
+		});
 	}
 
 	async sendEmail(templateId: string, emailAddress: string, options: GovNotifyOptions): Promise<void> {
@@ -22,13 +38,18 @@ export class GovNotifyClient {
 			this.logger.info(`dispatching email template: ${templateId}`);
 			await this.notifyClient.sendEmail(templateId, emailAddress, options);
 		} catch (error) {
-			const message = error instanceof Error ? error.message : String(error);
-			const hasNotifyErrors = error instanceof Error && (error as any).response?.data?.errors;
-			this.logger.error({ error, templateId }, 'failed to dispatch email');
-			if (hasNotifyErrors) {
-				this.logger.error({ message: (error as any).response.data.errors }, 'received from Notify API');
-			}
-			throw new Error(`email failed to dispatch: ${message}`, { cause: error });
+			const notifyError = NotifyError.from(error);
+			this.logger.error(
+				{
+					templateId,
+					kind: notifyError.kind,
+					status: notifyError.status,
+					reason: notifyError.reason,
+					errors: notifyError.errors
+				},
+				'failed to dispatch email'
+			);
+			throw notifyError;
 		}
 	}
 
@@ -37,11 +58,26 @@ export class GovNotifyClient {
 			this.logger.info(`fetching notification by ID: ${notificationId}`);
 			return (await this.notifyClient.getNotificationById(notificationId)) as { data: any };
 		} catch (error) {
-			const message = error instanceof Error ? error.message : String(error);
+			const notifyError = NotifyError.from(error);
 			this.logger.error({ error, notificationId }, 'failed to fetch notification by ID');
-			throw new Error(`failed to fetch notification: ${message}`, {
-				cause: error
-			});
+			throw notifyError;
+		}
+	}
+
+	async getEmailNotificationsByReference(reference: string): Promise<NotifyEmail[]> {
+		try {
+			this.logger.info(`fetching email notifications by reference: ${reference}`);
+			const response = (await this.notifyClient.getNotifications(
+				'email',
+				undefined,
+				reference
+			)) as NotifyEmailListResponse;
+
+			return response.data.notifications ?? [];
+		} catch (error) {
+			const notifyError = NotifyError.from(error);
+			this.logger.error({ error, reference }, 'failed to fetch email notifications by reference');
+			throw notifyError;
 		}
 	}
 }

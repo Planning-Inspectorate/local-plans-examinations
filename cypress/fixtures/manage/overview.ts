@@ -1,24 +1,30 @@
 export const planTitle = {
-	row: 'Plan title',
+	row: 'Title',
 	path: 'plan-title',
 	value: 'Cypress Test Plan',
 	display: 'Cypress Test Plan',
 	updatedValue: 'Updated Cypress Test Plan'
 } as const;
 
+export const seededCaseNotes = [
+	{ text: 'General Kenobi!', metadata: '3 August 2026 at 01:00 by General Grievous' },
+	{ text: 'Hello there', metadata: '2 August 2026 at 01:00 by Obi Wan' }
+] as const;
+
 export const planType = {
-	row: 'Plan type',
+	row: 'Type',
 	path: 'plan-type',
-	display: 'Local Plan',
+	display: 'Local plan',
 	updatedValue: 'other',
 	updatedDisplay: 'Other'
 } as const;
 
 export const localPlanningAuthority = {
-	row: 'Local Planning Authority',
+	row: 'Planning authorities',
 	path: 'local-planning-authority',
 	lpa1Value: 'Local Planning Authority 1',
-	lpa2Value: 'Local Planning Authority 2'
+	lpa2Value: 'Local Planning Authority 2',
+	lpa3Value: 'Local Planning Authority 3'
 } as const;
 
 export const caseOfficer = {
@@ -28,7 +34,7 @@ export const caseOfficer = {
 } as const;
 
 export const planBand = {
-	row: 'Plan band',
+	row: 'Band',
 	path: 'plan-band',
 	heading: 'What is the plan band?',
 	display: 'Not started'
@@ -42,12 +48,26 @@ export const contactDetails = {
 		firstName: 'Updated',
 		lastName: 'Contact',
 		email: 'updated.contact@example.com',
-		phone: '02079460001'
+		phone: '02079460001',
+		lpaContact: {
+			value: 'lpaContact',
+			label: 'Local Planning Authority 1'
+		}
+	},
+	seededContact1: {
+		firstName: 'Jane',
+		lastName: 'Smith',
+		email: 'jane@lpa.gov.uk',
+		phone: '01234567890',
+		lpaContact: {
+			value: 'lpaContact',
+			label: 'Local Planning Authority 1'
+		}
 	}
 } as const;
 
 export const programmeOfficer = {
-	row: 'Programme Officer details',
+	row: 'Programme officer',
 	path: 'programme-officer',
 	heading: 'Programme Officer details',
 	fieldFirstName: 'programmeOfficerFirstName',
@@ -85,7 +105,7 @@ export const assessorGateway3 = {
 	row: 'Assessor Gateway 3',
 	path: 'assessor-gateway-3',
 	heading: 'Who is the Gateway 3 assessor?',
-	field: 'assessorGateway3'
+	field: 'gateway3AssessorName'
 } as const;
 
 export const examiningInspector1 = {
@@ -132,18 +152,33 @@ export const qaInspector3 = {
 	field: 'qaInspector3'
 } as const;
 
+export const deleteCaseReason = {
+	row: 'Reason for deletion',
+	path: 'delete-case-reason',
+	heading: 'Why are you deleting this case?',
+	field: 'deleteCaseWhy',
+	value: 'Created in error',
+	updatedValue: 'Duplicate case',
+	requiredMessage: 'Enter a reason for deleting this case'
+} as const;
+
+export const deleteCaseConfirmation = {
+	heading: 'Are you sure you want to delete this case?',
+	body: 'This will mark the case as deleted. It will no longer appear in the system, but it will still be available for audit purposes.',
+	caseDetailsHeading: 'Case details',
+	successMessage: /Case PLAN-\d+ deleted/
+} as const;
+
 export const overviewExpectedAnswers = [
 	{ row: planTitle.row, display: planTitle.display },
 	{ row: planType.row, display: planType.display },
 	{ row: caseOfficer.row, display: caseOfficer.display },
 	{ row: planBand.row, display: planBand.display }
 ];
+export const overviewDetailsRows = [planTitle, planType, planBand, localPlanningAuthority, caseOfficer];
+
 export const overviewSummaryRows = [
-	{ row: planTitle.row },
-	{ row: planType.row },
-	{ row: caseOfficer.row },
-	{ row: planBand.row },
-	{ row: localPlanningAuthority.row },
+	...overviewDetailsRows,
 	{ row: contactDetails.row },
 	{ row: programmeOfficer.row },
 	{ row: examinationWebsite.row },

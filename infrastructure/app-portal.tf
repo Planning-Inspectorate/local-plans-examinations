@@ -7,7 +7,7 @@ locals {
 
 module "app_portal" {
   #checkov:skip=CKV_TF_1: Use of commit hash are not required for our Terraform modules
-  source = "github.com/Planning-Inspectorate/infrastructure-modules.git//modules/node-app-service?ref=1.54"
+  source = "github.com/Planning-Inspectorate/infrastructure-modules.git//modules/node-app-service?ref=1.57"
 
   resource_group_name = azurerm_resource_group.primary.name
   location            = module.primary_region.location
@@ -78,11 +78,16 @@ module "app_portal" {
     BLOB_STORE_CONTAINER   = azurerm_storage_container.local_planning_documents.name
 
     #Gov Notify
-    GOV_NOTIFY_API_KEY               = local.key_vault_refs["localplans-gov-notify-api-key"]
-    GOV_NOTIFY_AUTH_CODE_TEMPLATE_ID = var.gov_notify.templates.auth_id
+    GOV_NOTIFY_API_KEY                    = local.key_vault_refs["localplans-gov-notify-api-key"]
+    GOV_NOTIFY_AUTH_CODE_TEMPLATE_ID      = var.gov_notify.templates.auth_id
+    GOV_NOTIFY_GW2_SUBMISSION_TEMPLATE_ID = var.gov_notify.templates.gw2_submission_id
+    LOCAL_PLANS_TEAM_EMAIL                = "enquiries@planninginspectorate.gov.uk"
 
     # Microsoft Clarity tracking id (optional)
     CLARITY_ID = var.clarity_id
+
+    # Google Analytics measurement id (optional)
+    GOOGLE_ANALYTICS_ID = var.google_analytics_id
 
     # retries
     RETRY_MAX_ATTEMPTS = "3"
@@ -101,6 +106,9 @@ module "app_portal" {
     MANAGED_REDIS_URL       = local.managed_redis_url
     REDIS_CONNECTION_STRING = local.key_vault_refs["redis-connection-string"]
     SESSION_SECRET          = local.key_vault_refs["session-secret-portal"]
+
+    # ODW
+    ODW_SERVICE_BUS_NAME = var.odw_config == null ? null : var.odw_config.service_bus_name
   }
 
   providers = {
@@ -136,6 +144,7 @@ resource "azurerm_role_assignment" "app_web_staging_documents_contributor" {
   role_definition_name = "Storage Blob Data Contributor"
   principal_id         = module.app_portal.staging_principal_id
 }
+
 
 # sessions
 resource "random_password" "web_session_secret" {

@@ -5,6 +5,9 @@
 {% from "govuk/components/table/macro.njk" import govukTable %}
 {% from "govuk/components/button/macro.njk" import govukButton %}
 {% from "govuk/components/notification-banner/macro.njk" import govukNotificationBanner %}
+{% from "views/layouts/workshop-details.njk" import workshopDetails %}
+{% from "views/layouts/hearing-details.njk" import hearingDetails %}
+{% from "views/layouts/overview-section-formatters/exam/pause-section-formatter.njk" import pauseDetails %}
 
 {% block backLink %}
   <nav aria-label="Back">
@@ -18,14 +21,29 @@
 {% endblock %}
 
 {% block pageContent %}
-  {% if alertMessage %}
-    {{ govukNotificationBanner({
-      type: alertMessageStatus,
-      text: alertMessage
-    }) }}
+  {% if alerts %}
+    {% for alert in alerts %}
+      {{ govukNotificationBanner(alert) }}
+    {% endfor %}
+  {% endif %}
+  {% if virusErrorSummary and virusErrorSummary.length %}
+      {{ govukErrorSummary({
+          titleText: "There is a problem",
+          errorList: virusErrorSummary,
+          attributes: { "data-cy": "virus-detected-banner" }
+      }) }}
+  {% endif %}
+  {% if virusScanInProgress %}
+      {{ govukNotificationBanner({
+          titleText: "Important",
+          html: '<p class="govuk-notification-banner__heading">Virus scan in progress</p><p class="govuk-body">Refresh the page to see if the scan has finished</p>',
+          attributes: { "data-cy": "virus-scan-in-progress-banner" }
+      }) }}
   {% endif %}
   <span class="govuk-caption-l">{{ reference }}</span>
   <h1 class="govuk-heading-l">{{ planTitle }}</h1>
+
+  {% include "../layouts/components/status-tag.njk" %}
 
 {{ govukServiceNavigation({
   navigation: navigation,
@@ -33,7 +51,8 @@
   attributes: {
     "id": "service-navigation",
     "data-cy": "service-navigation"
-  }
+  },
+  classes: "govuk-!-margin-top-6"
 }) }}
 
 {% if currentSection == "case-history" %}
@@ -42,8 +61,9 @@
 
   {% set rows = [] %}
   {% for history in currentCase.caseHistories %}
+    {% set historyDateFormat = 'd MMM yyyy, HH:mm' if 'hearing set up' in (history.event | lower) else 'd MMM yyyy' %}
     {% set row = [
-      { text: history.date | date("d MMM yyyy"), attributes: { "data-cy": "case-history-date" } },
+      { text: history.date | date(historyDateFormat), attributes: { "data-cy": "case-history-date" } },
       { text: history.event, attributes: { "data-cy": "case-history-event" } },
       { text: history.username, attributes: { "data-cy": "case-history-user" } }
     ] %}
@@ -53,10 +73,10 @@
   {{ govukTable({
     head: [
       {
-        text: "Date"
+        text: "Timestamp"
       },
       {
-        text: "Event"
+        text: "Activity"
       },
       {
         text: "User"
@@ -74,29 +94,104 @@
           <div class="govuk-grid-column-full">
               {% for section in summaryListData.sections %}
                   {% set formattedRows = [] %}
+                  {% set caseNote = null %}
+                  {% set miqsRow = [] %}
                   {% for row in section.list.rows %}
                     {% if row %}
-                      {% if row.actions.items[0].text == "Answer" %}
-                        {% set formattedRow = {
-                          key: row.key, 
-                          value: row.value, 
-                          actions: {items: [{href: row.actions.items[0].href, text: "Add"}]} 
-                        } %}
+                      {% if "Case notes" in row.key.text %} {# Dynamic forms does not allow html in the key, so handle the case notes separately#}
+                        {% set caseNote = row.value.html %}
+                        {% set formattedRow = null %}
                       {% else %}
-                        {% set formattedRow = {
-                          key: row.key, 
-                          value: row.value, 
-                          actions: row.actions
-                        } %}
+                        {% if row.actions.items[0].text == "Answer" %}
+                          {% set formattedRow = {
+                            key: row.key, 
+                            value: row.value, 
+                            actions: {items: [{href: row.actions.items[0].href, text: "Add"}]} 
+                          } %}
+                        {% else %}
+                          {% set formattedRow = {
+                            key: row.key, 
+                            value: row.value, 
+                            actions: row.actions
+                          } %}
+                        {% endif %}
                       {% endif %}
-                    {% set _ = formattedRows.push(formattedRow) %}
+                      {% if formattedRow %}
+                        {% if section.heading == 'Hearings' and row.key.text == 'MIQs' %}
+                          {% set _ = miqsRow.push(formattedRow) %}
+                        {% else %}
+                          {% set _ = formattedRows.push(formattedRow) %}
+                        {% endif %}
+                      {% endif %}
                     {% endif %}
                   {% endfor %}
-                  {% if section.list.rows.length %}
-                    <h2 class="govuk-heading-l">{{ section.heading }}</h2>
-                    {{ govukSummaryList({
-                          rows: formattedRows
-                      }) }}
+
+                  <h2 class="govuk-heading-l">{{ section.heading }}</h2>
+
+                  {% if caseNote %}<h2 class="govuk-heading-s govuk-!-margin-bottom-2">Case Notes</h2>{{ caseNote | safe }}{% endif %}
+
+                  {% if section.heading == 'Workshop'%}
+                    {% if section.list.rows.length %}
+                      {{ govukSummaryList({
+                            rows: formattedRows
+                        })
+                      }}
+                    {% endif %}
+
+                    {{ workshopDetails(journeyResponse.answers, reference) }}
+                    <a href="/case/{{ reference }}/gateway-2/set-up-workshop/workshop/gateway-2-workshop-date-and-time-{{ (journeyResponse.answers.workshops | length) + 1 }}" class="govuk-link" data-cy="set-up-workshop">Set up workshop</a>
+                    <p></p>
+                  {% elif section.heading == 'Pause examination' %}
+                      {{ pauseDetails(journeyResponse.answers, reference) }}
+                  {% elif section.heading == 'Hearings'%}
+                    {{ hearingDetails(journeyResponse.answers, reference) }}
+                    <a href="/case/{{ reference }}/examination/set-up-hearing/hearing/examination-hearing-date-and-time-{{ (journeyResponse.answers.hearings | length) + 1 }}" class="govuk-link" data-cy="add-hearing">Add hearing</a>
+                    <p></p>
+                    {% if miqsRow.length %}
+                      {{ govukSummaryList({ rows: miqsRow }) }}
+                    {% endif %}
+                  {% else %}
+                    {% if section.list.rows.length %}
+                      {{ govukSummaryList({
+                            rows: formattedRows,
+                            attributes: { "data-cy": "overview-details" } if section.heading == 'Overview' else {}
+                        })
+                      }}
+                    {% endif %}
+                    {% if assessorLink and (section.heading == 'Gateway 2' or section.heading == 'Gateway 3') %}
+                      <section data-cy="assessors-section">
+                        <h2 class="govuk-heading-l govuk-!-margin-bottom-5">Assessors</h2>
+                        {% if assessors and assessors.length %}
+                          {% set assessorRows = [] %}
+                          {% for assessor in assessors %}
+                            {% set _ = assessorRows.push({
+                              key: { text: 'Assessor ' + assessor.number },
+                              value: { text: assessor.name },
+                              actions: {
+                                items: [{
+                                  href: assessor.removeLink,
+                                  text: 'Remove',
+                                  visuallyHiddenText: 'assessor ' + assessor.number,
+                                  attributes: { 'data-cy': 'remove-assessor-' + assessor.number }
+                                }]
+                              }
+                            }) %}
+                            {% set _ = assessorRows.push({
+                              key: { text: 'Assessor ' + assessor.number + ' appointed' },
+                              value: { text: assessor.appointedDate }
+                            }) %}
+                          {% endfor %}
+                          {{ govukSummaryList({
+                                rows: assessorRows,
+                                attributes: { 'data-cy': 'assessors-list' }
+                            })
+                          }}
+                        {% endif %}
+                        <p class="govuk-body">
+                          <a href="{{ assessorLink }}" class="govuk-link" data-cy="add-assessor">Add assessor</a>
+                        </p>
+                      </section>
+                    {% endif %}
                   {% endif %}
               {% endfor %}
           </div>

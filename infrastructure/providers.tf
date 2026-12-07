@@ -11,8 +11,12 @@ terraform {
       source  = "hashicorp/azurerm"
       version = "> 4"
     }
+    azapi = {
+      source  = "Azure/azapi"
+      version = "~> 1.0"
+    }
   }
-  required_version = ">= 1.11.0, < 1.16.0"
+  required_version = ">= 1.11.0, < 1.17.0"
 }
 
 provider "azurerm" {
@@ -30,5 +34,12 @@ provider "azurerm" {
   alias           = "front_door"
   subscription_id = var.front_door_config.use_tooling == true ? var.tooling_config.subscription_id : null
 
+  features {}
+}
+
+provider "azurerm" {
+  alias                           = "odw"
+  subscription_id                 = try(var.odw_config.subscription_id, null)
+  resource_provider_registrations = "none"
   features {}
 }

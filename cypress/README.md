@@ -12,11 +12,13 @@ The tests run against real local app instances:
 
 Run these commands from the repo root.
 
-1. Install Node 22 and Docker.
-2. Install dependencies:
+1. Install Node 24.18 or later and Docker Desktop.
+
+2. Make sure your branch is up to date:
 
    ```bash
-   npm i
+   git fetch origin
+   git pull --rebase
    ```
 
 3. Create local env files from the examples:
@@ -27,7 +29,13 @@ Run these commands from the repo root.
    cp apps/portal/.env.example apps/portal/.env
    ```
 
-4. For local back office testing, set `AUTH_DISABLED` in `apps/manage/.env` depending on what you're testing:
+4. Install dependencies:
+
+   ```bash
+   npm ci
+   ```
+
+5. For local back office testing, set `AUTH_DISABLED` in `apps/manage/.env` depending on what you're testing:
 
    - **Most manual and automated tests**: leave auth disabled, no sign-in required:
 
@@ -36,26 +44,28 @@ Run these commands from the repo root.
      ```
 
    - **Testing user sign-in specifically** (for example, confirming a user's name is recorded against a case): enable real sign-in and populate the `AUTH_*` fields with real values:
-   (`AUTH_CLIENT_ID`, 
-   `AUTH_CLIENT_SECRET`, 
-   `AUTH_TENANT_ID`, 
-   `AUTH_GROUP_APPLICATION_ACCESS`, 
-   `ENTRA_GROUP_ID_CASE_OFFICERS`, 
-   `ENTRA_GROUP_ID_INSPECTORS`) 
+     (`AUTH_CLIENT_ID`, `AUTH_CLIENT_SECRET`, `AUTH_TENANT_ID`, `AUTH_GROUP_APPLICATION_ACCESS`, `ENTRA_GROUP_ID_CASE_OFFICERS`, `ENTRA_GROUP_ID_INSPECTORS`)
 
      ```text
      AUTH_DISABLED=false
      ```
 
-5. Start SQL Server and apply migrations:
+6. Start the local Docker services:
 
    ```bash
-   docker compose up -d mssql
-   npm run db-generate
-   npm run db-migrate-dev
+   docker compose pull
+   docker compose up -d
    ```
 
-6. Start the app you want to test in a separate terminal:
+7. Apply migrations and seed Cypress test data:
+
+   ```bash
+   npm run db-migrate-dev
+   npm run db-clear
+   node packages/database/src/seed/seed-cy.ts
+   ```
+
+8. Start the app you want to test in a separate terminal:
 
    ```bash
    npm run dev --workspace=local-plans-manage
@@ -68,6 +78,16 @@ Run these commands from the repo root.
    ```
 
 If you change env values, restart the relevant app before rerunning tests.
+
+If Prisma says a migration was modified after it was applied, reset the local database and seed it again:
+
+```bash
+npm run db-reset
+npm run db-clear
+node packages/database/src/seed/seed-cy.ts
+```
+
+Only use `db-reset` against your local development database.
 
 ## Running tests
 
@@ -104,7 +124,20 @@ The target app is controlled by `TEST_TARGET` in `cypress.config.ts`. If no targ
 
 Reports are written to `cypress/reports`.
 
-Accessibility checks use `cypress-axe` on a small set of Manage and Portal pages. The checks only run the WCAG A/AA tags. Passing these tests does not prove the service is fully compliant - it just helps catch issues axe can spot. The external audit still covers the wider checks.
+## Test environment smoke
+
+The scheduled Test smoke pipeline runs selected specs tagged `environment-smoke` against the deployed Test apps:
+
+```bash
+npm run cy:manage:test-smoke
+npm run cy:portal:test-smoke
+```
+
+The same Manage and Portal smoke jobs run automatically after a successful deployment to Test.
+
+Use shared auth/data helpers for environment-specific setup so specs stay close to the normal user journeys. Environment smoke tests must only clean up records they create; `clearDb` is disabled in this mode to protect shared Test data.
+
+Accessibility checks use `cypress-axe` on a small set of Manage and Portal pages. The checks only run the WCAG A/AA tags. Axe will not catch every accessibility issue. For example, a repeated `Add` link can pass if it has text, even if a screen reader user would not know what it adds. Passing these tests does not prove the service is fully compliant - it just helps catch issues axe can spot. The external audit still covers the wider checks.
 
 If axe finds a new violation, treat it like any other failing quality gate. 
 
@@ -122,7 +155,6 @@ Some Cypress specs also seed data through Cypress tasks, for example:
 
 - `seedDb`: creates case data for tests such as case overview
 - `seedCase`: creates a portal case without an OTP
-- `seedOtp`: creates portal login data and returns an OTP for the test
 - `clearDb`: clears the database between tests that need a clean state
 
 Journey tests should prefer creating data through the UI where that is the behaviour under test.
@@ -165,23 +197,19 @@ Use the folders by intent:
 - `fixtures`: reusable test data
 - `support`: Cypress commands and global setup
 
+Local Portal tests use `portalLogin()` to seed the existing six fixture cases and sign in through real email/OTP HTTP requests before opening My plans. The seed runs directly in the Cypress task process instead of starting npm/Node seed commands for each test. Each test still gets its own authenticated session; database resets are unchanged.
+
+Login journey, OTP content, OTP validation and the full sign-in-to-submission journey continue to use the UI helpers `startPortalOtpLogin()` and `completePortalLogin()`. Their full seed retains the different-owner cases used by the My plans isolation check. Deployed environment-smoke login is unchanged.
+
 ### File uploads (Azurite)
 
-Portal document upload screens store files in Azure Blob Storage. Locally this is emulated with [Azurite]
-
-Install it globally:
+Portal document upload screens store files in Azure Blob Storage. Locally this is emulated with Azurite from Docker Compose.
 
 ```bash
-npm install -g azurite
+docker compose up -d azurite
 ```
 
-Then run it in a separate terminal before testing uploads:
-
-```bash
-azurite --skipApiVersionCheck
-```
-
-Azurite creates local files (`AzuriteConfig`, `__azurite_db_*__.json`, `__blobstorage__/`) into whichever directory you run it from — these are gitignored.
+Azurite data is stored under `tmp/azurite-data` by default and is gitignored.
 
 ## Pipeline
 
@@ -196,6 +224,16 @@ It runs on PRs and main when relevant files change, including:
 - pipeline, Docker and package files
 
 Older PR runs are cancelled when a new commit is pushed.
+
+PR selection follows the app folders and the service folders under `cypress` (for example, `e2e/manage`, `page-objects/manage`, `fixtures/manage` and `flows/manage`):
+
+- Manage changes run Manage and cross-service checks.
+- Portal changes run Portal and cross-service checks.
+- Cross-service test/helper changes run cross-service checks only.
+- Shared Cypress files, packages/database, dependencies and E2E pipeline configuration run all three suites.
+- Markdown-only changes do not run E2E checks on PRs.
+
+Main, merge-queue, scheduled and manual runs keep full coverage for the pipeline's configured targets. Files moved between service folders select both the old and new services.
 
 The pipeline uses `.azure/pipelines/steps/run-local-e2e.yml` as the shared runner for Manage, Portal and cross-service E2E. The runner is given a target and then:
 
@@ -215,7 +253,7 @@ The accessibility specs live under the existing Manage and Portal Cypress folder
 
 The PR/main E2E pipeline also runs the small cross-service suite through the same runner. Cross-service starts both Manage and Portal against the same database and checks service-level behaviour across the app boundary.
 
-Tests are split across two shards so the E2E feedback comes back quicker.
+Manage and Portal tests are split across three shards so the E2E feedback comes back quicker. Accessibility checks run once on shard 1; cross-service tests run in their own job.
 
 The dedicated cross-service E2E pipeline also runs `cypress/e2e/cross-service/**/*`. This is for scheduled/manual service-level checks, not for repeating the full Manage and Portal UI suites.
 
@@ -231,5 +269,13 @@ npm run dev --workspace=local-plans-portal
 ```
 
 If migrations cannot reach SQL Server, wait a few seconds after `docker compose up -d mssql` and rerun `npm run db-migrate-dev`.
+
+If migrations say your local database needs to be reset:
+
+```bash
+npm run db-reset
+npm run db-clear
+node packages/database/src/seed/seed-cy.ts
+```
 
 If Notify is not part of the test you are running, keep `GOV_NOTIFY_DISABLED=true` locally to avoid noisy email errors.

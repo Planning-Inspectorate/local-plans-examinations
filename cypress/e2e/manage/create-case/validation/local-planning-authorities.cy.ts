@@ -8,11 +8,11 @@ const loadCreateCaseData = () => cy.fixture<CreateCaseData>('manage/create-case.
 
 describe('Create a case - Local Planning Authorities', () => {
 	it('requires at least one Local Planning Authority before continuing', { tags: ['regression'] }, () => {
-		localPlanningAuthoritiesPage.visitAndSubmitForValidation('You must add at least one Local Planning Authority');
+		localPlanningAuthoritiesPage.visitAndSubmitForValidation('You need to add a planning authority');
 	});
 
 	it('shows validation when no Local Planning Authority is selected', { tags: ['regression'] }, () => {
-		selectLocalPlanningAuthorityPage.visitForNewItemAndSubmitForValidation('Select a Local Planning Authority');
+		selectLocalPlanningAuthorityPage.visitForNewItemAndSubmitForValidation('You need to select a planning authority');
 	});
 
 	it(
@@ -53,6 +53,17 @@ describe('Create a case - Local Planning Authorities', () => {
 			localPlanningAuthoritiesPage.addLocalPlanningAuthority(firstLpa);
 			localPlanningAuthoritiesPage.addLocalPlanningAuthority(secondLpa);
 			localPlanningAuthoritiesPage.changeLocalPlanningAuthority(updatedLpa, 2);
+			localPlanningAuthoritiesPage.verifyLocalPlanningAuthorityListed(updatedLpa);
+
+			localPlanningAuthoritiesPage.removeListItem(2);
+			localPlanningAuthoritiesPage.verifyHeading('Remove local planning authority');
+			cy.get('[data-cy="button-back"]')
+				.should('have.length', 1)
+				.and('be.visible')
+				.and('contain.text', 'Cancel')
+				.click();
+			localPlanningAuthoritiesPage.verifyLoaded();
+			localPlanningAuthoritiesPage.verifyLocalPlanningAuthorityListed(firstLpa);
 			localPlanningAuthoritiesPage.verifyLocalPlanningAuthorityListed(updatedLpa);
 
 			localPlanningAuthoritiesPage.removeLocalPlanningAuthority(2);

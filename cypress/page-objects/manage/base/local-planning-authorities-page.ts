@@ -20,7 +20,7 @@ export class LocalPlanningAuthoritiesBasePage extends BasePage {
 	}
 
 	verifyLocalPlanningAuthoritiesList() {
-		this.verifyHeading('Local Planning Authorities');
+		this.verifyHeading('Planning authorities');
 		this.addListItemButton.should('be.visible');
 		this.verifySaveAndContinueVisible();
 	}
@@ -51,7 +51,7 @@ export class LocalPlanningAuthoritiesBasePage extends BasePage {
 		this.removeListItem(index);
 		this.verifyHeading('Remove local planning authority');
 		this.saveAndContinue();
-		this.verifyLoaded();
+		this.verifyAfterLocalPlanningAuthoritySave();
 	}
 
 	verifyLocalPlanningAuthorityListed(lpa: SelectAnswer) {

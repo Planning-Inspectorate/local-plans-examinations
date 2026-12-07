@@ -1,5 +1,3 @@
-import type { DateAnswer } from '../types/date.ts';
-
 export class BasePage {
 	private readonly path?: string | RegExp;
 
@@ -52,12 +50,28 @@ export class BasePage {
 		return cy.get('main');
 	}
 
+	get notificationBanner() {
+		return cy.get('.govuk-notification-banner');
+	}
+
+	get virusScanInProgressBanner() {
+		return cy.getByData('virus-scan-in-progress-banner');
+	}
+
+	get virusDetectedBanner() {
+		return cy.getByData('virus-detected-banner');
+	}
+
 	get saveAndContinueButton() {
 		return cy.getByData('button-save-and-continue');
 	}
 
 	get backLink() {
 		return cy.getByData('back-link');
+	}
+
+	get cancelButton() {
+		return cy.getByData('button-cancel');
 	}
 
 	get addListItemButton() {
@@ -76,6 +90,28 @@ export class BasePage {
 		return cy.get('[data-cy="service-navigation"], .govuk-service-navigation');
 	}
 
+	get header() {
+		return cy.get('.govuk-header');
+	}
+
+	get footer() {
+		return cy.get('.govuk-footer, .pins-footer');
+	}
+
+	verifyHeader(title: string, href: string) {
+		const assertion = typeof href === 'string' ? 'eq' : 'match';
+		this.header.should('be.visible').and('contain.text', title);
+		this.header.find('a').should('have.attr', 'href').and(assertion, href);
+	}
+
+	verifyFooter(title: string, href?: string) {
+		const assertion = typeof href === 'string' ? 'eq' : 'match';
+		this.footer.should('be.visible').and('contain.text', title);
+		if (href) {
+			this.footer.find('a[href^="tel:"]').should('have.attr', 'href').and(assertion, href);
+		}
+	}
+
 	summaryRow(key: string) {
 		return cy.contains('.govuk-summary-list__key', key).parent('.govuk-summary-list__row');
 	}
@@ -92,34 +128,6 @@ export class BasePage {
 		return this.summaryRowActions(key).find('a');
 	}
 
-	dateInput(fieldName: string, part: keyof DateAnswer) {
-		return cy.get(`[name="${fieldName}-${part}"], [name="${fieldName}_${part}"]`);
-	}
-
-	verifyDateInputsVisible(fieldName: string) {
-		this.dateInput(fieldName, 'day').should('be.visible');
-		this.dateInput(fieldName, 'month').should('be.visible');
-		this.dateInput(fieldName, 'year').should('be.visible');
-	}
-
-	verifyDateInputValues(fieldName: string, date: DateAnswer) {
-		this.dateInput(fieldName, 'day').should('have.value', date.day);
-		this.dateInput(fieldName, 'month').should('have.value', date.month);
-		this.dateInput(fieldName, 'year').should('have.value', date.year);
-	}
-
-	enterDateAnswer(fieldName: string, date: DateAnswer) {
-		this.dateInput(fieldName, 'day').clearAndWrite(date.day);
-		this.dateInput(fieldName, 'month').clearAndWrite(date.month);
-		this.dateInput(fieldName, 'year').clearAndWrite(date.year);
-	}
-
-	clearDateInputs(fieldName: string) {
-		this.dateInput(fieldName, 'day').clear();
-		this.dateInput(fieldName, 'month').clear();
-		this.dateInput(fieldName, 'year').clear();
-	}
-
 	verifySummaryRowContains(key: string, ...values: string[]) {
 		values.forEach((value) => {
 			this.summaryRowValue(key).should('contain.text', value);
@@ -130,6 +138,24 @@ export class BasePage {
 		const assertion = typeof href === 'string' ? 'eq' : 'match';
 
 		link.should('be.visible').should('have.attr', 'href').and(assertion, href);
+	}
+
+	verifySummaryRowValueLinkHref(key: string, href: string | RegExp) {
+		const assertion = typeof href === 'string' ? 'eq' : 'match';
+
+		this.summaryRowValue(key).find('a').should('be.visible').should('have.attr', 'href').and(assertion, href);
+	}
+
+	verifyFileDownload(link: Cypress.Chainable, fileName: string) {
+		link
+			.should('be.visible')
+			.invoke('attr', 'href')
+			.then((href) => cy.request({ url: String(href), encoding: 'binary' }))
+			.then(({ status, headers, body }) => {
+				expect(status).to.equal(200);
+				expect(headers['content-disposition']).to.include('attachment').and.include(fileName);
+				cy.fixture(`files/${fileName}`, 'binary').should('equal', body);
+			});
 	}
 
 	listItemRemoveLink(index = 1) {
@@ -150,6 +176,31 @@ export class BasePage {
 
 	verifyHeading(text: string) {
 		this.pageHeading.should('be.visible').and('contain.text', text);
+	}
+
+	verifyNotificationBanner(message: string) {
+		this.notificationBanner.should('be.visible').and('contain.text', message);
+	}
+
+	verifyVirusScanInProgressBanner() {
+		this.virusScanInProgressBanner
+			.should('be.visible')
+			.and('contain.text', 'Virus scan in progress')
+			.and('contain.text', 'Refresh the page to see if the scan has finished');
+	}
+
+	verifyVirusDetectedBanner(fileName: string) {
+		this.virusDetectedBanner
+			.should('be.visible')
+			.and('contain.text', `${fileName} contains a virus. Remove the file and upload a different version.`);
+	}
+
+	verifyNotificationBannerAbsent(message: string) {
+		this.mainContent.should('not.contain.text', message);
+	}
+
+	verifyNotificationBannerLink(text: string, href: string) {
+		this.notificationBanner.contains('a', text).should('be.visible').and('have.attr', 'href', href);
 	}
 
 	verifyBackLink(href?: string | RegExp) {
@@ -176,6 +227,15 @@ export class BasePage {
 
 	goBack() {
 		this.backLink.should('be.visible').click();
+	}
+
+	cancelChanges() {
+		this.cancelButton
+			.should('be.visible')
+			.and('match', 'a.govuk-link[href]')
+			.and('not.have.attr', 'href', '')
+			.and('not.have.class', 'govuk-button')
+			.click();
 	}
 
 	addListItem() {
@@ -258,14 +318,21 @@ export class BasePage {
 		this.errorSummaryList.should('contain.text', linkText);
 	}
 
+	serviceNavigationLink(item: string) {
+		return this.serviceNavigation
+			.find('a')
+			.filter((_, link) => link.textContent?.trim() === item)
+			.first();
+	}
+
 	verifyServiceNavigation(...links: string[]) {
 		links.forEach((link) => {
-			this.serviceNavigation.contains('a', link).should('be.visible');
+			this.serviceNavigationLink(link).should('be.visible');
 		});
 	}
 
 	openServiceNavigationItem(item: string) {
-		this.serviceNavigation.contains('a', item).should('be.visible').click();
+		this.serviceNavigationLink(item).should('be.visible').click();
 	}
 
 	verifyCaption(reference: string) {
@@ -287,117 +354,54 @@ export class BasePage {
 		}
 	}
 
-	enterSmartLookUp(inputFieldID: string, listBoxID: string, input: string) {
-		cy.get(`input[id="${inputFieldID}"]`).clearAndWrite(input);
-		cy.get(`[id="${listBoxID}"]`).contains('[role="option"]', input).should('be.visible').click();
-	}
-
-	smartLookUpPopulated(fieldID: string, item: string) {
-		return cy.get(`input[id="${fieldID}"]`).should('have.value', item);
-	}
-
-	dragAndDropFile(fileName: string, chooseFilesButtonField: string) {
-		cy.get(`#${chooseFilesButtonField}`).selectFile(`cypress/fixtures/files/${fileName}`, {
-			action: 'drag-drop'
-		});
-	}
-
-	removeFile(fileName: string) {
-		cy.contains('.govuk-summary-list', fileName).find("[data-cy='remove-file-button']").should('be.visible').click();
-	}
-
-	verifyFileUploaded(...fileNames: string[]) {
-		fileNames.forEach((fileName) => {
-			cy.get('.govuk-summary-list__value').should('contain', fileName);
-		});
-	}
-
-	verifyFileNotUploaded(fileName: string) {
-		this.mainContent.should('not.contain.text', fileName);
-	}
-
-	verifyDateInputValidationError(fieldName: string, dateInput: DateAnswer, errorMessage: string) {
-		this.enterDateAnswer(fieldName, dateInput);
-		this.saveAndContinue();
-		this.verifyErrorSummaryContains(errorMessage);
-	}
-
-	fileInput(fieldName: string) {
-		return cy.get(`#${fieldName}-input`);
-	}
-
-	chooseFilesButton(fieldName: string) {
-		return cy.get(`#${fieldName}`);
-	}
-
-	uploadStatusText(fieldName: string) {
-		return this.chooseFilesButton(fieldName).find('.govuk-file-upload-button__status');
-	}
-
-	chooseFilesButtonLabel(fieldName: string) {
-		return this.chooseFilesButton(fieldName).find('.govuk-file-upload-button__pseudo-button');
-	}
-
-	dropInstructionText(fieldName: string) {
-		return this.chooseFilesButton(fieldName).find('.govuk-file-upload-button__instruction');
-	}
-
-	get uploadFilesButton() {
-		return cy.getByData('upload-files-button');
-	}
-
-	get saveAndReturnButton() {
-		return cy.getByData('save-and-return-button');
-	}
-
-	get hintText() {
-		return cy.getByData('file-requirements-hint');
-	}
-
-	get uploadForm() {
-		return cy.getByData('upload-form');
-	}
-
-	clickUploadFiles() {
-		this.uploadFilesButton.should('be.visible').click();
-	}
-
-	verifyUploadFormVisible() {
-		this.uploadForm.should('be.visible');
-	}
-
-	verifyUploadFilesButtonVisible() {
-		this.uploadFilesButton.should('be.visible');
-	}
-
-	uploadFile(fieldName: string, fileNames: string | string[]) {
-		const files = Array.isArray(fileNames) ? fileNames : [fileNames];
-		this.fileInput(fieldName).selectFile(
-			files.map((fileName) => `cypress/fixtures/files/${fileName}`),
-			{ force: true }
-		);
-	}
-
-	verifyFileFormatHintText(text: string) {
-		this.hintText.should('have.text', text);
-	}
-
-	verifySaveAndReturnButton() {
-		this.saveAndReturnButton.should('be.visible').and('have.attr', 'type', 'submit');
-	}
-
-	saveAndReturn() {
-		this.saveAndReturnButton.should('be.visible').click();
-	}
-
 	verifyCaptionL(text: string) {
 		cy.get('.govuk-caption-l').should('be.visible').and('contain.text', text);
 	}
 
-	verifyNoFileChosen(fieldName: string) {
-		this.chooseFilesButton(fieldName).should('be.visible');
-		this.uploadStatusText(fieldName).should('have.text', 'No file chosen');
-		this.chooseFilesButtonLabel(fieldName).should('contain.text', 'Choose files');
-		this.dropInstructionText(fieldName).should('contain.text', 'or drop files');
+	verifyTableHeaders(table: Cypress.Chainable, headers: string[]) {
+		table.within(() => {
+			headers.forEach((header) => {
+				cy.contains('th', header).should('be.visible');
+			});
+		});
+	}
+
+	verifyTableRows(table: Cypress.Chainable, rows: string[][]) {
+		table.within(() => {
+			rows.forEach(([key, ...values]) => {
+				const row = cy.contains('tr', key);
+				row.should('be.visible');
+				values.forEach((value) => row.should('contain.text', value));
+			});
+		});
+	}
+
+	get pagination() {
+		return cy.get('.govuk-pagination');
+	}
+
+	get nextPageLink() {
+		return this.pagination.find('.govuk-pagination__next a');
+	}
+
+	get previousPageLink() {
+		return this.pagination.find('.govuk-pagination__prev a');
+	}
+
+	openNextPage() {
+		this.nextPageLink.should('be.visible').and('contain.text', 'Next').click();
+	}
+
+	openPreviousPage() {
+		this.previousPageLink.should('be.visible').and('contain.text', 'Previous').click();
+	}
+
+	verifyNoPreviousPageLink() {
+		this.pagination.find('.govuk-pagination__prev').should('not.exist');
+	}
+
+	verifyCurrentPage(page: number) {
+		this.verifySearch(`?page=${page}`);
+		this.pagination.find('[aria-current="page"]').should('contain.text', String(page));
 	}
 }

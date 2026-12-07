@@ -1,6 +1,6 @@
 import { Client } from '@microsoft/microsoft-graph-client';
 import { EntraClient } from './entra.ts';
-import type { GroupMember } from './entra.ts';
+import type { GroupMember, UserName } from './entra.ts';
 import type { MapCache } from '@planning-inspectorate/core/util';
 
 export type InitEntraClient = (session: AuthSession) => CachedEntraClient | null;
@@ -64,6 +64,10 @@ export class CachedEntraClient {
 		return members;
 	}
 
+	async getUserName(userId: string): Promise<UserName> {
+		return this.#client.getUserName(userId);
+	}
+
 	async getUserDisplayName(userId: string): Promise<string> {
 		let user = this.#userCache.get(userId);
 		if (user) {
@@ -72,5 +76,10 @@ export class CachedEntraClient {
 		user = await this.#client.getUserDisplayName(userId);
 		this.#userCache.set(userId, user);
 		return user;
+	}
+
+	async getUserEmailFromId(userId: string): Promise<string> {
+		const email = await this.#client.getUserEmailFromId(userId);
+		return email;
 	}
 }

@@ -9,14 +9,14 @@ import { buildTestPlans, mockPlan, mockApplicationDoc } from '../../types.ts';
 function initialiseTest(plans?: unknown[]) {
 	const nunjucks = configureNunjucks();
 	const mockRes = { render: mock.fn((view, data) => nunjucks.render(view, data)) };
-	const mockReq = { session: {} };
+	const mockReq = { session: { authenticatedEmail: 'user@example.com' } };
 	const logger = mockLogger();
 	const mockService = {
 		logger,
 		getPlans: mock.fn(async () => plans ?? buildTestPlans())
 	};
 	const landingPage = buildLandingPage(mockService);
-	return { landingPage, mockRes, mockReq, nunjucks, logger };
+	return { landingPage, mockRes, mockReq, mockService, nunjucks, logger };
 }
 
 describe('landing page', () => {
@@ -29,35 +29,55 @@ describe('landing page', () => {
 		assert.strictEqual(mockRes.render.mock.calls[0].arguments[0], 'views/landing-page/view.njk');
 	});
 
-	it('should render title and caption correctly', async () => {
-		const { landingPage, mockRes, mockReq } = initialiseTest();
+	it('should request plans for the authenticated email', async () => {
+		const { landingPage, mockRes, mockService, mockReq } = initialiseTest();
+
 		await assert.doesNotReject(() => landingPage(mockReq, mockRes));
 
-		const [view, data] = mockRes.render.mock.calls[0].arguments;
-
-		const expectedTitle = 'My plans';
-		const expectedCaption = 'Southampton City Council';
-
-		assert.strictEqual(data.pageTitle, expectedTitle, `Expected ${expectedTitle} instead got ${data.pageTitle}`);
-		assert.strictEqual(
-			data.pageCaption,
-			expectedCaption,
-			`Expected ${expectedCaption} instead got ${data.pageCaption}`
-		);
+		assert.strictEqual(mockService.getPlans.mock.calls[0].arguments[0], 'user@example.com');
 	});
 
-	it('should render plan data from service', async () => {
+	it('should render title and dynamic local planning authority caption', async () => {
 		const plans = [
-			mockPlan({ refNum: 'PLAN-001', leadLPA: 'Southampton', title: 'East plan', documents: [mockApplicationDoc()] })
+			mockPlan({
+				refNum: 'PLAN-001',
+				leadLPA: 'Dynamic Borough Council',
+				title: 'East plan',
+				documents: [mockApplicationDoc()]
+			})
 		];
-		const { landingPage, mockRes, mockReq } = initialiseTest(plans);
+		const { landingPage, mockRes, mockReq, nunjucks } = initialiseTest(plans);
 		await assert.doesNotReject(() => landingPage(mockReq, mockRes));
 
 		const [view, data] = mockRes.render.mock.calls[0].arguments;
+		const html = nunjucks.render(view, data);
 
-		const refNum = data.plans[0][0].html.match(/>([^<]+)</)?.[1];
+		const expectedTitle = 'My plans';
+		const expectedCaption = 'Dynamic Borough Council';
 
-		assert.deepStrictEqual(refNum, 'PLAN-001', `Expected PLAN-001 instead got ${refNum}`);
+		assert.strictEqual(data.pageTitle, expectedTitle, `Expected ${expectedTitle} instead got ${data.pageTitle}`);
+		assert.strictEqual(data.pageCaption, expectedCaption);
+		assert.ok(html.includes(`<span class="govuk-caption-xl">${expectedCaption}</span>`));
+	});
+
+	it('should render reference, title and type in the same order as the table headings', async () => {
+		const localPlan = mockPlan({
+			refNum: 'PLAN-001',
+			title: 'East plan',
+			type: { id: 'local-plan', displayName: 'Local Plan', displayOrder: 1 }
+		});
+		const { landingPage, mockRes, mockReq } = initialiseTest([localPlan]);
+		await assert.doesNotReject(() => landingPage(mockReq, mockRes));
+
+		const viewModel = mockRes.render.mock.calls[0].arguments[1];
+		assert.deepStrictEqual(viewModel.plans, [
+			[
+				{ html: '<a class="govuk-link" data-cy="plan-link" href="/manage-local-plans/PLAN-001">PLAN-001</a>' },
+				{ text: 'East plan' },
+				{ text: 'Local Plan' }
+			]
+		]);
+		assert.strictEqual(viewModel.noPlansFlag, false);
 	});
 
 	it('should warn if no plans found and display No plans available', async () => {
@@ -89,13 +109,7 @@ describe('landing page', () => {
 			(match) => match[1]
 		);
 
-		const expectedHeadings = [
-			'Reference number',
-			'Lead local planning authority',
-			'Plan title',
-			'Current stage',
-			'Status'
-		];
+		const expectedHeadings = ['Reference', 'Title', 'Type'];
 
 		assert.deepStrictEqual(headings, expectedHeadings, `Expected ${expectedHeadings} instead got "${headings}"`);
 	});
@@ -124,6 +138,7 @@ describe('landing page', () => {
 		const html = nunjucks.render(view, data);
 
 		assert.deepStrictEqual(logger.warn.mock.calls[0].arguments, [{ planRef: 'PLAN-BAD' }, 'Invalid plan']);
+		assert.strictEqual(data.pageCaption, 'Southampton');
 		assert.ok(!html.includes('PLAN-BAD'), 'expected invalid plan to be filtered out');
 		assert.ok(html.includes('PLAN-GOOD'), 'expected valid plan to be rendered');
 	});
@@ -146,35 +161,20 @@ describe('landing page', () => {
 		}
 	});
 
-	it('should render correct status tags', async () => {
-		const { landingPage, mockRes, mockReq, nunjucks } = initialiseTest();
-		await assert.doesNotReject(() => landingPage(mockReq, mockRes));
+	for (const planType of [
+		{ id: 'local-plan', displayName: 'Local Plan', displayOrder: 1 },
+		{ id: 'other', displayName: 'Other', displayOrder: 2 }
+	]) {
+		it(`should render the ${planType.displayName} type as text`, async () => {
+			const { landingPage, mockRes, mockReq, nunjucks } = initialiseTest([mockPlan({ type: planType })]);
+			await assert.doesNotReject(() => landingPage(mockReq, mockRes));
 
-		const [view, data] = mockRes.render.mock.calls[0].arguments;
-		const html = nunjucks.render(view, data);
-
-		const targetTags = [
-			{ className: 'govuk-tag govuk-tag--green', text: 'Ready to start' },
-			{ className: 'govuk-tag govuk-tag--blue', text: 'In progress' },
-			{ className: 'govuk-tag govuk-tag--yellow', text: 'With PINS' },
-			{ className: 'govuk-tag govuk-tag--red', text: 'Action required' },
-			{ className: 'govuk-tag govuk-tag--grey', text: 'Invalid' },
-			{ className: 'govuk-body', text: 'Completed' }
-		];
-
-		for (const plan of data.plans) {
-			const rawTagClass = plan[4].html.match(/"([^"]+)"/)?.[1]; // 4 for last cell - where tag should be
-			const rawTagText = plan[4].html.match(/>([^<]+)</)?.[1];
-
-			assert.ok(
-				targetTags.some((tag) => tag.className === rawTagClass && tag.text === rawTagText),
-				`Expected one of ${targetTags} but got ${rawTagClass}, ${rawTagText}`
-			);
-
-			assert.ok(
-				html.includes(`<strong class="${rawTagClass}">${rawTagText}</strong>`),
-				`expected <strong class="${rawTagClass}">${rawTagText}</strong>`
-			);
-		}
-	});
+			const [view, viewModel] = mockRes.render.mock.calls[0].arguments;
+			const renderedHtml = nunjucks.render(view, viewModel);
+			assert.strictEqual(viewModel.plans[0][2].text, planType.displayName);
+			assert.ok(renderedHtml.includes(planType.displayName));
+			assert.ok(!renderedHtml.includes('[object Object]'));
+			assert.ok(!renderedHtml.includes('<strong class="govuk-tag'));
+		});
+	}
 });

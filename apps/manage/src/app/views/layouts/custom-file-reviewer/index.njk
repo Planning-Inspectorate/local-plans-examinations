@@ -1,0 +1,30 @@
+{% extends layoutTemplate %}
+{% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+
+{% block before_content %}
+	{% if backLink %}
+		<a href="{{ backLink }}" class="govuk-back-link" data-cy="back-link">Back</a>
+	{% endif %}
+	{% if errorSummary %}
+		{{ govukErrorSummary({
+			titleText: "There is a problem",
+			errorList: errorSummary
+		}) }}
+	{% endif %}
+{% endblock before_content %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+      <div class="govuk-grid-column-full">
+        <span class="govuk-caption-l">{{ reference }}</span>
+        <h1 class="govuk-heading-l">{{ question.question }}</h1>
+        {% for group in documentGroups %}
+          <h2 class="govuk-heading-m">
+            {{ group.category | capitalize }} documents
+          </h2>
+
+          {{ govukSummaryList({ rows: group.rows }) }}
+        {% endfor %}
+      </div>
+  </div>
+{% endblock content %}

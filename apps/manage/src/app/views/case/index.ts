@@ -2,36 +2,43 @@ import {
 	addCaseNavigation,
 	buildGetJourneyMiddleware,
 	updateCaseField,
-	type UpdateFunction,
-	updateGateway1,
-	updateGateway2,
-	updateGateway3,
-	updateExamination,
 	getDeleteCase,
+	getDeleteWorkshop,
+	postDeleteWorkshop,
+	getDeleteHearing,
+	postDeleteHearing,
 	postMarkAsDeleteCase,
 	type UploadDocumentRequest,
 	fileUploadQuestionConfigs,
-	fileUploadQuestionUrls,
 	type FileUploadQuestion,
 	getRouteQuestionUrl,
 	fileUploaderCaseSessionKey,
 	buildCheckReportMiddleware,
+	buildRemoveDocumentConfirmMiddleware,
 	downloadDocument,
 	getParam,
 	issueGateway2Report,
+	issueExaminationReport,
 	issueGateway1SLA,
+	issueGateway3Document,
 	redirectToFileUploaderQuestion,
-	handleMulterFileSizeError
+	redirectToChecks,
+	confirmExaminationInspectorAppointment,
+	preprocessQuestionProperties,
+	handleMulterFileSizeError,
+	journeyFileUploadQuestionConfigs,
+	issueMiqs,
+	issueGateway2WorkshopDocuments,
+	issueGateway2Document
 } from './controller.ts';
-import {
-	type IRouter,
-	type NextFunction,
-	type Response,
-	type Request,
-	Router as createRouter,
-	type RequestHandler
-} from 'express';
+import { type SaveController } from './save/save-controller.ts';
+import { Gateway1SaveController } from './save/gateway-1-save-controller.ts';
+import { Gateway2SaveController } from './save/gateway-2-save-controller.ts';
+import { Gateway3SaveController } from './save/gateway-3-save-controller.ts';
+import { ExaminationSaveController } from './save/examination-save-controller.ts';
+import { type IRouter, type Request, Router as createRouter, type RequestHandler } from 'express';
 import type { ManageService } from '#service';
+import * as authSession from '@planning-inspectorate/core/auth';
 import {
 	buildGetJourney,
 	buildList,
@@ -40,22 +47,25 @@ import {
 	validate,
 	validationErrorHandler,
 	type Journey,
-	type JourneyResponse
+	JourneyResponse,
+	buildGetJourneyResponseFromSession,
+	clearDataFromSession,
+	saveDataToSession
 } from '@planning-inspectorate/dynamic-forms';
-import { questions } from './questions.ts';
+import { questions, getQuestions } from './questions.ts';
 import {
 	createOverviewJourney,
 	createGateway1Journey,
 	createGateway2Journey,
+	createGateway2WorkshopJourney,
 	createGateway3Journey,
 	createExaminationJourney,
-	GATEWAY_1_JOURNEY_ID,
-	GATEWAY_2_JOURNEY_ID,
-	GATEWAY_3_JOURNEY_ID,
-	OVERVIEW_JOURNEY_ID,
-	EXAMINATION_JOURNEY_ID
+	createExaminationHearingJourney,
+	createExaminationPauseJourney,
+	createGateway3ReportJourney,
+	createTimetableJourney,
+	createDeleteCaseJourney
 } from './journey.ts';
-import { buildCaseOfficerOptions, buildInspectorOptions } from '../../util/options-helper.ts';
 import multer from 'multer';
 import {
 	createFileUploaderDeleteController,
@@ -64,9 +74,33 @@ import {
 	type UploadedFile
 } from '@pins/local-plans-lib/forms/custom-components/file-uploader/index.ts';
 import { DocumentUtil } from '@pins/local-plans-lib/util/documents.ts';
-import { loadLpaOptions } from '../../lib/load-lpa-options.ts';
-import { asyncHandler } from '@planning-inspectorate/core/util';
 import lusca from 'lusca';
+import { COMMON_CONSTS, questionPrefix } from '../../classes/common-consts.ts';
+import { asyncHandler } from '@planning-inspectorate/core/util';
+import type { Response, NextFunction } from 'express';
+import { loadLpaOptions } from '../../util/options-helper.ts';
+import {
+	saveLastQuestionUrl,
+	setBackLinkFromSession,
+	setAsEditingFromCya,
+	shouldReturnToCya
+} from '../create-a-case/index.ts';
+import { OverviewTabHandler } from './overview-data-handlers/overview-tab-handler.ts';
+import { Gateway1TabHandler } from './overview-data-handlers/gateway-1-tab-handler.ts';
+import { Gateway2TabHandler } from './overview-data-handlers/gateway-2-tab-handler.ts';
+import { Gateway3TabHandler } from './overview-data-handlers/gateway-3-tab-handler.ts';
+import { ExaminationTabHandler } from './overview-data-handlers/examination-tab-handler.ts';
+import type { OverviewPageLoadHandler } from './overview-data-handlers/overview-page-load-handler.ts';
+import { sortByDateColumn } from '#util/util.ts';
+import { Gateway3SubmissionHandler } from './overview-data-handlers/gateway-3-submission-handler.ts';
+import { ExaminationPauseHandler } from './overview-data-handlers/examination-pause-handler.ts';
+import { createFileSubmitUploadController } from '@pins/local-plans-lib/forms/custom-components/file-uploader/upload-controller.ts';
+import { pushAlertToSession } from '../../util/alert.ts';
+import { TimetableSaveController } from './save/timetable-save-controller.ts';
+import { EXAMINATION_STATUS_ID } from '@pins/local-plans-database/src/seed/static-data/ids/index.ts';
+import { TimetableTabHandler } from './overview-data-handlers/timetable-tab-handler.ts';
+import { sendGw2WorkshopSetUpNotifyEmail } from '../../notify/notify-helper.ts';
+import { registerAssessorJourney } from './assessor.ts';
 
 type JourneyFactory = (req: Request, response: JourneyResponse, questions: Record<string, any>) => Journey;
 
@@ -81,71 +115,471 @@ interface CaseJourneyConfig {
 	path: string;
 	journeyId: string;
 	createJourney: JourneyFactory;
+	pageLoadHandler: new () => OverviewPageLoadHandler;
 	supportsManageList?: boolean;
 	supportsFileUpload?: boolean;
-	updateFunction?: UpdateFunction;
+	redirectToTaskListOnSuccess?: boolean;
+	saveController?: new (...args: any[]) => SaveController;
+}
+
+function registerGateway2WorkshopJourney(
+	router: IRouter,
+	service: ManageService,
+	config: CaseJourneyConfig,
+	updateCase: ReturnType<typeof updateCaseField>
+): void {
+	const { createJourney } = config;
+
+	const buildLpaOptions = asyncHandler(async (_req: Request, _res: Response, next: NextFunction) => {
+		questions.lpa.options = await loadLpaOptions(service, true);
+
+		next();
+	});
+
+	const getWorkshopJourneyResponse = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+		const reference = getParam(req.params.reference);
+
+		const caseRecord = await service.db.case.findUnique({
+			where: { reference },
+			select: {
+				id: true,
+				planTitle: true
+			}
+		});
+
+		if (!caseRecord) {
+			return res.status(404).render('views/errors/404.njk');
+		}
+
+		const gateway2Data = await service.db.gateway2Info.findUnique({
+			where: {
+				caseId: caseRecord.id
+			},
+			include: {
+				workshops: true
+			}
+		});
+
+		res.locals.planTitle = caseRecord.planTitle;
+		res.locals.reference = reference;
+
+		const journeyResponse = new JourneyResponse(COMMON_CONSTS.GATEWAY_2_WORKSHOP_JOURNEY_ID, '', gateway2Data);
+
+		res.locals.journeyResponse = journeyResponse;
+		if (!res.locals.backLink) {
+			res.locals.backLink = req.baseUrl + '/gateway-2';
+		}
+
+		next();
+	});
+
+	const completeWorkshopAndSendEmail = asyncHandler(async (req: Request, res: Response) => {
+		const reference = getParam(req.params.reference);
+		const answers = res.locals.journeyResponse?.answers ?? {};
+
+		const account = authSession.getAccount(req.session);
+		const currentUser = account?.name ?? 'Unknown';
+		//reqCopy.params.question = `check-your-answers-${workshopId}`;
+		await new Gateway2SaveController(service, req, reference).prepareAndSave({});
+		await updateCaseField(service);
+
+		await service.db.case.update({
+			where: { reference },
+			data: {
+				caseHistories: {
+					create: {
+						event: 'Workshop set up',
+						username: currentUser
+					}
+				}
+			}
+		});
+		pushAlertToSession(req, 'success', 'Workshop set up');
+
+		// Send notification to LPA (from the contact details) and Inspector (GW2 assessor)
+		await sendGw2WorkshopSetUpNotifyEmail(service, req, reference, answers);
+
+		if (req.session.lastQuestionUrl) {
+			delete req.session.lastQuestionUrl;
+		}
+		if (req.session) {
+			delete req.session.answers;
+		}
+
+		res.redirect(`/case/${encodeURIComponent(reference)}/gateway-2`);
+	});
+
+	const getJourney = buildGetJourney((req, journeyResponse) => createJourney(req, journeyResponse, questions));
+
+	router.get(
+		'/gateway-2/set-up-workshop/check-your-answers-*workshopId',
+		buildLpaOptions,
+		getWorkshopJourneyResponse,
+		getJourney,
+		setBackLinkFromSession,
+		setAsEditingFromCya,
+		buildList({ notificationPreviewTemplate: 'gateway-2-report' })
+	);
+
+	router.post(
+		'/gateway-2/set-up-workshop/check-your-answers-*workshopId',
+		buildLpaOptions,
+		getWorkshopJourneyResponse,
+		getJourney,
+		saveLastQuestionUrl,
+		completeWorkshopAndSendEmail
+	);
+	router.get('/gateway-2/set-up-workshop/delete-*workshopId', getDeleteWorkshop());
+	router.post('/gateway-2/set-up-workshop/delete-*workshopId', postDeleteWorkshop(service));
+
+	router.get(
+		'/gateway-2/set-up-workshop/:section/:question',
+		buildLpaOptions,
+		getWorkshopJourneyResponse,
+		getJourney,
+		setBackLinkFromSession,
+		question
+	);
+
+	router.post(
+		'/gateway-2/set-up-workshop/:section/:question',
+		buildLpaOptions,
+		getWorkshopJourneyResponse,
+		getJourney,
+		validate,
+		validationErrorHandler,
+		saveLastQuestionUrl,
+		redirectAfterCyaEdit(updateCase)
+	);
+}
+
+function registerExaminationHearingJourney(
+	router: IRouter,
+	service: ManageService,
+	config: CaseJourneyConfig,
+	updateCase: ReturnType<typeof updateCaseField>
+): void {
+	const { createJourney } = config;
+
+	const buildLpaOptions = asyncHandler(async (_req: Request, _res: Response, next: NextFunction) => {
+		const loaded = await loadLpaOptions(service, false);
+
+		if (loaded.length > 0) {
+			questions.lpa.options = [{ value: '', text: '' }, ...loaded];
+		}
+
+		next();
+	});
+
+	const getHearingJourneyResponse = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+		const reference = getParam(req.params.reference);
+
+		const caseRecord = await service.db.case.findUnique({
+			where: { reference },
+			select: {
+				id: true,
+				planTitle: true
+			}
+		});
+
+		if (!caseRecord) {
+			return res.status(404).render('views/errors/404.njk');
+		}
+
+		const examinationData = await service.db.examinationInfo.findUnique({
+			where: {
+				caseId: caseRecord.id
+			},
+			include: {
+				hearings: true
+			}
+		});
+
+		res.locals.planTitle = caseRecord.planTitle;
+		res.locals.reference = reference;
+
+		const journeyResponse = new JourneyResponse(COMMON_CONSTS.EXAMINATION_HEARING_JOURNEY_ID, '', examinationData);
+
+		res.locals.journeyResponse = journeyResponse;
+
+		next();
+	});
+
+	const completeHearing = asyncHandler(async (req: Request, res: Response) => {
+		const reference = getParam(req.params.reference);
+		const hearingNumber = Number(getParam(req.params.hearingId));
+		const hearing = sortByDateColumn(res.locals.journeyResponse.answers.hearings, 'createdDate')[hearingNumber - 1];
+
+		const account = authSession.getAccount(req.session);
+		const currentUser = account?.name ?? 'Unknown';
+		await new ExaminationSaveController(service, req, reference).prepareAndSave({});
+		await updateCaseField(service);
+
+		await service.db.case.update({
+			where: { reference },
+			data: {
+				caseHistories: {
+					create: {
+						event: `${hearing.hearingLocationType} hearing set up`,
+						username: currentUser
+					}
+				}
+			}
+		});
+		pushAlertToSession(req, 'success', 'Hearing created');
+
+		if (req.session.lastQuestionUrl) {
+			delete req.session.lastQuestionUrl;
+		}
+		if (req.session) {
+			delete req.session.answers;
+		}
+
+		res.redirect(`/case/${encodeURIComponent(reference)}/examination`);
+	});
+
+	const getJourney = buildGetJourney((req, journeyResponse) => createJourney(req, journeyResponse, questions));
+
+	router.get(
+		'/examination/set-up-hearing/check-your-answers-*hearingId',
+		buildLpaOptions,
+		getHearingJourneyResponse,
+		getJourney,
+		setBackLinkFromSession,
+		setAsEditingFromCya,
+		buildList({ notificationPreviewTemplate: 'gateway-2-report' })
+	);
+
+	router.post(
+		'/examination/set-up-hearing/check-your-answers-*hearingId',
+		buildLpaOptions,
+		getHearingJourneyResponse,
+		getJourney,
+		saveLastQuestionUrl,
+		completeHearing
+	);
+
+	router.get('/examination/set-up-hearing/delete-*hearingId', getDeleteHearing());
+	router.post('/examination/set-up-hearing/delete-*hearingId', postDeleteHearing(service));
+
+	router.get(
+		'/examination/set-up-hearing/:section/:question',
+		buildLpaOptions,
+		getHearingJourneyResponse,
+		getJourney,
+		setBackLinkFromSession,
+		question
+	);
+
+	router.post(
+		'/examination/set-up-hearing/:section/:question',
+		buildLpaOptions,
+		getHearingJourneyResponse,
+		getJourney,
+		validate,
+		validationErrorHandler,
+		saveLastQuestionUrl,
+		redirectAfterCyaEdit(updateCase)
+	);
+}
+
+export function redirectAfterCyaEdit(updateCase: any, save = buildSave) {
+	return (req: any, res: Response, next: NextFunction) => {
+		let returnToCya = shouldReturnToCya(req, req.session.editingFromCheckAnswers === true);
+		if (req.params.question) {
+			if (
+				req.params.question.startsWith('examination-hearing-duration-') ||
+				req.params.question.startsWith('examination-hearing-end-date-')
+			) {
+				returnToCya = false;
+				res.locals.redirectToExamination = true;
+			} else {
+				if (
+					(req.params.question.startsWith('examination-hearing-location-type-') && returnToCya == true) ||
+					(req.params.question.startsWith('gateway-2-location-type-') && returnToCya == true)
+				) {
+					returnToCya = false;
+					req.session.editingFromCheckAnswers = false;
+				}
+			}
+			const answer = Object.values(req.body).find((value) => value === 'yes' || value === 'no');
+			if (req.session.returnToCyaAfterAnswer == true) {
+				//returns to CYA after answering instead of going back though flow
+				req.session.returnToCyaAfterAnswer = false;
+				returnToCya = true;
+				req.session.editingFromCheckAnswers = true;
+			} else {
+				if (questionPrefix.some((q) => req.params.question.startsWith(q)) && returnToCya === true) {
+					if (answer == 'yes') {
+						// known question (e.g. examinationHearingRemoteMeetingLinkKnown) that needs answering
+						returnToCya = false;
+						req.session.editingFromCheckAnswers = false;
+						req.session.returnToCyaAfterAnswer = true;
+					} else if (answer == 'no') {
+						// known question (e.g. examinationHearingRemoteMeetingLinkKnown) that does not need answering
+						returnToCya = true;
+						req.session.editingFromCheckAnswers = true;
+					} else {
+						// type question (e.g. examinationHearingLocationType)
+						returnToCya = false;
+						req.session.editingFromCheckAnswers = false;
+					}
+				}
+			}
+		}
+		save(updateCase, returnToCya)(req, res, next);
+	};
 }
 
 /** To add a new route, add a new object here **/
 const CASE_JOURNEYS: CaseJourneyConfig[] = [
 	{
-		path: 'overview',
-		journeyId: OVERVIEW_JOURNEY_ID,
+		path: COMMON_CONSTS.OVERVIEW,
+		journeyId: COMMON_CONSTS.OVERVIEW_JOURNEY_ID,
 		createJourney: createOverviewJourney,
+		pageLoadHandler: OverviewTabHandler,
 		supportsManageList: true,
 		supportsFileUpload: false,
-		updateFunction: undefined
+		redirectToTaskListOnSuccess: true,
+		saveController: undefined
 	},
 	{
-		path: 'gateway-1',
-		journeyId: GATEWAY_1_JOURNEY_ID,
+		path: COMMON_CONSTS.GATEWAY_1_JOURNEY_ID,
+		journeyId: COMMON_CONSTS.GATEWAY_1_JOURNEY_ID,
 		createJourney: createGateway1Journey,
+		pageLoadHandler: Gateway1TabHandler,
 		supportsManageList: true,
 		supportsFileUpload: true,
-		updateFunction: updateGateway1
+		redirectToTaskListOnSuccess: true,
+		saveController: Gateway1SaveController
 	},
 	{
-		path: 'gateway-2',
-		journeyId: GATEWAY_2_JOURNEY_ID,
+		path: COMMON_CONSTS.GATEWAY_2_JOURNEY_ID,
+		journeyId: COMMON_CONSTS.GATEWAY_2_JOURNEY_ID,
 		createJourney: createGateway2Journey,
+		pageLoadHandler: Gateway2TabHandler,
 		supportsManageList: true,
 		supportsFileUpload: true,
-		updateFunction: updateGateway2
+		redirectToTaskListOnSuccess: true,
+		saveController: Gateway2SaveController
 	},
 	{
-		path: 'gateway-3',
-		journeyId: GATEWAY_3_JOURNEY_ID,
+		path: 'gateway-2/set-up-workshop',
+		journeyId: COMMON_CONSTS.GATEWAY_2_WORKSHOP_JOURNEY_ID,
+		createJourney: createGateway2WorkshopJourney,
+		pageLoadHandler: Gateway2TabHandler,
+		supportsManageList: false,
+		supportsFileUpload: false,
+		redirectToTaskListOnSuccess: true,
+		saveController: Gateway2SaveController
+	},
+	{
+		path: COMMON_CONSTS.GATEWAY_3_JOURNEY_ID,
+		journeyId: COMMON_CONSTS.GATEWAY_3_JOURNEY_ID,
 		createJourney: createGateway3Journey,
-		updateFunction: updateGateway3
+		pageLoadHandler: Gateway3TabHandler,
+		supportsFileUpload: true,
+		redirectToTaskListOnSuccess: true,
+		saveController: Gateway3SaveController
 	},
 	{
-		path: 'examination',
-		journeyId: EXAMINATION_JOURNEY_ID,
+		path: 'gateway-3-report',
+		journeyId: COMMON_CONSTS.GATEWAY_3_REPORT_JOURNEY_ID,
+		createJourney: createGateway3ReportJourney,
+		pageLoadHandler: Gateway3SubmissionHandler,
+		supportsFileUpload: true,
+		redirectToTaskListOnSuccess: true,
+		saveController: Gateway3SaveController
+	},
+	{
+		path: COMMON_CONSTS.EXAMINATION_JOURNEY_ID,
+		journeyId: COMMON_CONSTS.EXAMINATION_JOURNEY_ID,
 		createJourney: createExaminationJourney,
+		pageLoadHandler: ExaminationTabHandler,
+		supportsManageList: true,
+		supportsFileUpload: true,
+		redirectToTaskListOnSuccess: true,
+		saveController: ExaminationSaveController
+	},
+	{
+		path: COMMON_CONSTS.EXAMINATION_PAUSE_JOURNEY_ID,
+		journeyId: COMMON_CONSTS.EXAMINATION_PAUSE_JOURNEY_ID,
+		createJourney: createExaminationPauseJourney,
+		pageLoadHandler: ExaminationPauseHandler,
+		supportsManageList: false,
+		supportsFileUpload: false,
+		redirectToTaskListOnSuccess: false,
+		saveController: ExaminationSaveController
+	},
+	{
+		path: 'examination/set-up-hearing',
+		journeyId: COMMON_CONSTS.EXAMINATION_HEARING_JOURNEY_ID,
+		createJourney: createExaminationHearingJourney,
+		pageLoadHandler: ExaminationTabHandler,
 		supportsManageList: true,
 		supportsFileUpload: false,
-		updateFunction: updateExamination
+		saveController: ExaminationSaveController
+	},
+	{
+		path: 'examination/set-up-hearing',
+		journeyId: COMMON_CONSTS.EXAMINATION_HEARING_JOURNEY_ID,
+		createJourney: createExaminationHearingJourney,
+		pageLoadHandler: ExaminationTabHandler,
+		supportsManageList: true,
+		supportsFileUpload: false,
+		saveController: ExaminationSaveController
+	},
+	{
+		path: COMMON_CONSTS.TIMETABLE_JOURNEY_ID,
+		journeyId: COMMON_CONSTS.TIMETABLE_JOURNEY_ID,
+		createJourney: createTimetableJourney,
+		pageLoadHandler: TimetableTabHandler,
+		redirectToTaskListOnSuccess: true,
+		saveController: TimetableSaveController
 	}
 ];
 
-const CASE_JOURNEY_MAP = Object.fromEntries(CASE_JOURNEYS.map((elem) => [elem.path, elem.updateFunction]));
+const CASE_JOURNEY_MAP = Object.fromEntries(CASE_JOURNEYS.map((elem) => [elem.path, elem.saveController]));
 
 export function caseRouter(service: ManageService): IRouter {
-	console.log('Building case router');
 	const router = createRouter({ mergeParams: true });
 	const updateCase = updateCaseField(service);
 
 	router.use(addCaseNavigation());
 
+	const workshopConfig = CASE_JOURNEYS.find(
+		(config) => config.journeyId === COMMON_CONSTS.GATEWAY_2_WORKSHOP_JOURNEY_ID
+	);
+
+	if (workshopConfig) {
+		registerGateway2WorkshopJourney(router, service, workshopConfig, updateCase);
+	}
+
+	const hearingConfig = CASE_JOURNEYS.find(
+		(config) => config.journeyId === COMMON_CONSTS.EXAMINATION_HEARING_JOURNEY_ID
+	);
+	if (hearingConfig) {
+		registerExaminationHearingJourney(router, service, hearingConfig, updateCase);
+	}
+
+	registerAssessorJourney(router, service, 'gateway-2');
+	registerAssessorJourney(router, service, 'gateway-3');
+
+	registerAssessorJourney(router, service, 'gateway-2');
+	registerAssessorJourney(router, service, 'gateway-3');
+
 	for (const config of CASE_JOURNEYS) {
+		if (
+			config.journeyId === COMMON_CONSTS.GATEWAY_2_WORKSHOP_JOURNEY_ID ||
+			config.journeyId === COMMON_CONSTS.EXAMINATION_HEARING_JOURNEY_ID
+		) {
+			continue;
+		}
+
 		registerCaseJourney(router, service, config, updateCase);
 	}
 
-	/**
-	 * Delete case
-	 */
-	router.get('/delete-case', getDeleteCase(service));
-	router.post('/delete-case', postMarkAsDeleteCase(service));
+	registerDeleteCaseJourney(router, service);
 
 	router.get('/download-case-document/:documentId', downloadDocument(service));
 
@@ -158,22 +592,25 @@ function registerCaseJourney(
 	config: CaseJourneyConfig,
 	updateCase: ReturnType<typeof updateCaseField>
 ): void {
-	const { path, journeyId, createJourney, supportsManageList, supportsFileUpload } = config;
+	const {
+		path,
+		journeyId,
+		createJourney,
+		pageLoadHandler,
+		supportsManageList,
+		supportsFileUpload,
+		redirectToTaskListOnSuccess
+	} = config;
 
-	const buildLpaOptions = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-		const loaded = await loadLpaOptions(service);
-		if (loaded.length > 0) {
-			questions.lpa.options = [{ value: '', text: '' }, ...loaded];
-		}
-
+	const resolveQuestions = asyncHandler(async (req: Request, _res: Response, next: NextFunction) => {
+		await getQuestions(service, req);
 		next();
 	});
-
 	const getJourney = buildGetJourney((req, journeyResponse) => createJourney(req, journeyResponse, questions));
-	const getJourneyResponse = buildGetJourneyMiddleware(service, journeyId);
+	const getJourneyResponse = buildGetJourneyMiddleware(service, journeyId, pageLoadHandler);
 
 	const fileUploadMiddleware = fileUploaderQuestionMiddleware({
-		questionUrls: fileUploadQuestionUrls,
+		questionUrls: (journeyFileUploadQuestionConfigs[journeyId] ?? []).map((elem) => elem.url),
 		sessionKey: fileUploaderCaseSessionKey
 	});
 
@@ -185,9 +622,8 @@ function registerCaseJourney(
 	router.get(
 		`/${path}`,
 		getJourneyResponse,
-		buildCaseOfficerOptions(service, questions),
-		buildInspectorOptions(service, questions),
-		buildLpaOptions,
+		preprocessQuestionProperties(service, journeyId, questions),
+		resolveQuestions,
 		getJourney,
 		fileUploadMiddleware,
 		buildList()
@@ -197,9 +633,8 @@ function registerCaseJourney(
 	router.get(
 		questionPath,
 		getJourneyResponse,
-		buildCaseOfficerOptions(service, questions),
-		buildInspectorOptions(service, questions),
-		buildLpaOptions,
+		preprocessQuestionProperties(service, journeyId, questions),
+		resolveQuestions,
 		getJourney,
 		fileUploadMiddleware,
 		question
@@ -209,25 +644,60 @@ function registerCaseJourney(
 	router.get(
 		`/${path}/:section/:question/check`,
 		getJourneyResponse,
-		buildCaseOfficerOptions(service, questions),
-		buildInspectorOptions(service, questions),
 		buildCheckReportMiddleware(service, journeyId),
 		question
 	);
+
 	router.post(`/${path}/report/:question/check`, issueGateway2Report(service, journeyId));
+	router.post(`/${path}/workshop/:question/check`, issueGateway2WorkshopDocuments(service, journeyId));
+	router.post(`/${path}/hearings/:question/check`, issueMiqs(service, journeyId));
 	router.post(`/${path}/gateway-1/:question/check`, issueGateway1SLA(service, journeyId));
+	router.post(`/${path}/gateway-2/:question/check`, issueGateway2Document(service, journeyId));
+	router.post(`/${path}/outcome/:question/check`, issueExaminationReport(service, journeyId));
+	router.post(
+		`/${path}/inspectors/${questions.examiningInspectorAppointmentDate.url}/check`,
+		confirmExaminationInspectorAppointment(service, journeyId)
+	);
+	router.post(`/${path}/report/:question/check`, issueGateway2Report(service, journeyId));
+	router.post(`/${path}/gateway-2/gateway-2/:question/check`, issueGateway2Document(service, journeyId));
+	router.post(`/${path}/gateway-3-submission-*submissionId/:question/check`, issueGateway3Document(service));
 
 	// Save answer
 	router.post(
 		questionPath,
 		getJourneyResponse,
-		buildCaseOfficerOptions(service, questions),
-		buildInspectorOptions(service, questions),
-		buildLpaOptions,
+		resolveQuestions,
 		getJourney,
 		validate,
 		validationErrorHandler,
-		buildSave(updateCase, true)
+		(req, res, next) => {
+			const answers = res.locals.journeyResponse?.answers;
+			const continueToReportUpload = shouldContinueToReportUpload(
+				journeyId,
+				req.params.section,
+				req.params.question,
+				req.query.returnTo,
+				answers
+			);
+			if (isReportCheckPageEdit(journeyId, req.params.section, req.params.question, req.query.returnTo)) {
+				// If the user is editing from the examination report submission check page, override the task list URL to return to the check page.
+				res.locals.journey.taskListUrl = `${req.baseUrl}/${path}/outcome/${questions.examinationReport.url}/check?returnTo=check`;
+			}
+			if (
+				journeyId === COMMON_CONSTS.EXAMINATION_JOURNEY_ID &&
+				(req.params.question === questions.examiningInspectorAppointmentDate.url ||
+					(req.query.returnTo === 'check' &&
+						[
+							questions.examiningInspector1.url,
+							questions.examiningInspector2.url,
+							questions.examiningInspector3.url,
+							questions.examiningInspectorAppointmentDate.url
+						].includes(String(req.params.question))))
+			) {
+				res.locals.journey.taskListUrl = `${req.baseUrl}/${path}/inspectors/${questions.examiningInspectorAppointmentDate.url}/check`;
+			}
+			buildSave(updateCase, redirectToTaskListOnSuccess && !continueToReportUpload)(req, res, next);
+		}
 	);
 	if (supportsFileUpload) {
 		const fileUploaderStorage = () => service.createFileStorage(journeyId);
@@ -242,25 +712,39 @@ function registerCaseJourney(
 						sessionKey: fileUploaderCaseSessionKey,
 						destination: (req) => {
 							const request = req as UploadDocumentRequest;
+							const caseReference = getRoutePlanReference(req);
 							return {
-								folderPath: `${request.currentCase?.id ?? req.params.planReference}/${questionConfig.url}`,
+								folderPath: `${request.currentCase?.id ?? caseReference}/${questionConfig.url}`,
 								metadata: {
 									journeyId: journeyId,
 									caseId: request.currentCase?.id,
-									caseReference: req.params.planReference,
+									caseReference,
 									fieldName: questionConfig.fieldName,
 									documentSetFolderName: questionConfig.url
 								}
 							};
 						},
 						onFilesChange: async ({ req, uploadedFiles }) => {
-							await DocumentUtil.saveDocuments(service, req, questionConfig.url, uploadedFiles);
+							const existingDocuments = await DocumentUtil.findExistingDocuments({
+								service,
+								documentSetFolderName: questionConfig.url,
+								request: req
+							});
+							await DocumentUtil.saveDocumentsOverride({
+								service,
+								request: req,
+								documentSetFolderName: questionConfig.url,
+								temporaryUploadedFiles: uploadedFiles,
+								existingDocuments,
+								isTemp: true
+							});
 							syncUploadAnswer(journeyId, req, questionConfig.fieldName, uploadedFiles);
 							logFileUploaded(service, req, questionConfig, uploadedFiles);
 							// Call update functions directly because updateCaseField causes the dynamic forms to consume the request
-							const saveFunction = CASE_JOURNEY_MAP[journeyId];
-							if (saveFunction) {
-								saveFunction(service.db, {}, getParam(req.params.reference), questionConfig.url);
+							const saveController = CASE_JOURNEY_MAP[journeyId];
+							if (saveController) {
+								//reqCopy.params.question = questionConfig.url;
+								await new saveController(service, req, getParam(req.params.reference)).prepareAndSave({});
 							}
 						},
 						onUploadError: ({ req, errors, error }) => logUploadFailed(service, req, questionConfig, { errors, error }),
@@ -280,10 +764,43 @@ function registerCaseJourney(
 						question: questionConfig,
 						storage: fileUploaderStorage,
 						sessionKey: fileUploaderCaseSessionKey,
-						onFilesChange: async ({ req, uploadedFiles }) => {
-							await DocumentUtil.saveDocuments(service, req, questionConfig.url, uploadedFiles);
+						onFilesChange: async ({ req, uploadedFiles, fileId }) => {
+							const existingDocuments = await DocumentUtil.findExistingDocuments({
+								service,
+								request: req,
+								documentSetFolderName: questionConfig.url
+							});
+							await DocumentUtil.deleteDocuments({
+								service,
+								temporaryUploadedFiles: uploadedFiles,
+								fileId,
+								existingDocuments
+							});
 							syncUploadAnswer(journeyId, req, questionConfig.fieldName, uploadedFiles);
 							logDocumentDeleted(service, req, questionConfig, uploadedFiles);
+							if (questionConfig.url === COMMON_CONSTS.EXAMINATION_REPORT_QUESTION) {
+								pushAlertToSession(req, 'success', 'Document removed');
+							}
+							const caseId = (req as UploadDocumentRequest).currentCase?.id;
+							if (
+								caseId &&
+								uploadedFiles.length === 0 &&
+								questionConfig.url === COMMON_CONSTS.EXAMINATION_REPORT_QUESTION
+							) {
+								if (req.body?.returnToManage === 'true') {
+									delete req.session.examinationReportReturnToManage;
+								}
+								await service.db.examinationInfo.updateMany({
+									where: { caseId },
+									data: {
+										status: EXAMINATION_STATUS_ID.IN_EXAMINATION,
+										isSound: null,
+										soundUnsoundDate: null,
+										adoptionDate: null,
+										approvedForCILDate: null
+									}
+								});
+							}
 						},
 						onDeleteError: ({ req, fileId, error }) =>
 							logDocumentDeleteFailed(service, req, questionConfig, fileId, error),
@@ -292,10 +809,48 @@ function registerCaseJourney(
 				])
 			)
 		);
+
+		const onSubmitDocumentRoute = buildFileUploadRouteHandler(
+			new Map(
+				fileUploadQuestionConfigs.map((questionConfig) => [
+					questionConfig.url,
+					createFileSubmitUploadController({
+						fieldName: questionConfig.fieldName,
+						question: questionConfig,
+						storage: fileUploaderStorage,
+						sessionKey: fileUploaderCaseSessionKey,
+						onSubmit: async ({ req, uploadedFiles }) => {
+							await DocumentUtil.updateTemporaryDocumentToPermanent(service, uploadedFiles);
+							const existingDocuments = await DocumentUtil.findExistingDocuments({
+								service,
+								documentSetFolderName: questionConfig.url,
+								request: req
+							});
+							await DocumentUtil.restoreDocuments({
+								service,
+								temporaryUploadedFiles: uploadedFiles,
+								existingDocuments
+							});
+							await DocumentUtil.deleteDocuments({
+								service,
+								temporaryUploadedFiles: uploadedFiles,
+								existingDocuments
+							});
+						},
+						redirect: (req, options) => redirectToChecks(req, path, options)
+					})
+				])
+			)
+		);
+
+		router.get(
+			`/${path}/:section/:question/remove/:fileId`,
+			getJourneyResponse,
+			buildRemoveDocumentConfirmMiddleware(journeyId)
+		);
 		router.post(
 			`${questionPath}/upload-documents`,
 			getJourneyResponse,
-			buildCaseOfficerOptions(service, questions),
 			getJourney,
 			upload.array('files[]'),
 			// Lusca CSRF check performed after Multer handles the multipart/form-data
@@ -303,11 +858,21 @@ function registerCaseJourney(
 			uploadDocumentRoute,
 			handleMulterFileSizeError
 		);
+
 		router.post(
-			`${questionPath}/delete-document/:fileId`,
+			`${questionPath}/upload-documents/submit`,
 			getJourneyResponse,
-			buildCaseOfficerOptions(service, questions),
 			getJourney,
+			upload.array('files[]'),
+			// Lusca CSRF check performed after Multer handles the multipart/form-data
+			lusca.csrf(),
+			onSubmitDocumentRoute,
+			handleMulterFileSizeError
+		);
+
+		router.post(
+			`${questionPath}/delete-document/*fileId`,
+			getJourneyResponse,
 			deleteDocumentRoute,
 			handleMulterFileSizeError
 		);
@@ -329,6 +894,38 @@ function buildFileUploadRouteHandler(handlersByQuestionUrl: Map<string, RequestH
 
 		return handler(req, res, next);
 	};
+}
+
+/**
+ * Decides whether saving the Plan outcome (aka isSound) question should send the user on to the examination report file uploader
+ * rather than back to the examination tab.
+ *
+ * Returns true only when ALL of the following hold:
+ * - the journey is the examination journey
+ * - the section is `outcome` and the question being saved is the plan outcome question
+ * - the user is not editing from the check answers page (`returnTo=check`), where saving should return to that page
+ * - no examination report has been uploaded yet
+ */
+export function shouldContinueToReportUpload(
+	journeyId: string,
+	section: any,
+	question: any,
+	returnTo: any,
+	answers: Record<string, any> | undefined
+): boolean {
+	const isPlanOutcome =
+		journeyId === COMMON_CONSTS.EXAMINATION_JOURNEY_ID && section === 'outcome' && question === questions.isSound.url;
+	const reportUploaded = Array.isArray(answers?.examinationReport) && answers.examinationReport.length > 0;
+	return isPlanOutcome && returnTo !== 'check' && !reportUploaded;
+}
+
+export function isReportCheckPageEdit(journeyId: string, section: any, question: any, returnTo: any): boolean {
+	return (
+		journeyId === COMMON_CONSTS.EXAMINATION_JOURNEY_ID &&
+		section === 'outcome' &&
+		[questions.isSound.url, questions.soundUnsoundDate.url].includes(String(question)) &&
+		returnTo === 'check'
+	);
 }
 
 /**
@@ -411,11 +1008,7 @@ function logUploadCleanupFailed(
 }
 
 function getRoutePlanReference(req: Request): string | undefined {
-	const planReference = Array.isArray(req.params.planReference)
-		? req.params.planReference[0]
-		: req.params.planReference;
-
-	return planReference || undefined;
+	return getParam(req.params.reference) || undefined;
 }
 
 function uploadLogContext(req: Request, questionConfig: FileUploadQuestion) {
@@ -474,4 +1067,57 @@ function getOrCreateRecord(container: Record<string, unknown>, key: string): Rec
 	const value: Record<string, unknown> = {};
 	container[key] = value;
 	return value;
+}
+
+function registerDeleteCaseJourney(router: IRouter, service: ManageService): void {
+	const journeyId = COMMON_CONSTS.DELETE_CASE_JOURNEY_ID;
+	const firstQuestionPath = `/delete-case/${COMMON_CONSTS.DELETE_CASE_REASON}`;
+
+	const getJourneyResponse = buildGetJourneyResponseFromSession(journeyId);
+	const resolveQuestions = asyncHandler(async (req: Request, _res: Response, next: NextFunction) => {
+		await getQuestions(service, req);
+		next();
+	});
+	const getJourney = buildGetJourney((req, journeyResponse) =>
+		createDeleteCaseJourney(req, journeyResponse, questions)
+	);
+
+	const setDeleteCaseSection = (req: Request, _res: Response, next: NextFunction) => {
+		req.params.section = COMMON_CONSTS.DELETE_CASE_SECTION;
+		next();
+	};
+
+	router.get('/delete-case', (req, res) => {
+		clearDataFromSession({ req, journeyId });
+		res.redirect(req.baseUrl + firstQuestionPath);
+	});
+
+	router.get(
+		'/delete-case/check',
+		getJourneyResponse,
+		resolveQuestions,
+		getJourney,
+		getDeleteCase(service),
+		buildList()
+	);
+	router.post('/delete-case/check', getJourneyResponse, resolveQuestions, getJourney, postMarkAsDeleteCase(service));
+
+	router.get(
+		'/delete-case/:question',
+		setDeleteCaseSection,
+		getJourneyResponse,
+		resolveQuestions,
+		getJourney,
+		question
+	);
+	router.post(
+		'/delete-case/:question',
+		setDeleteCaseSection,
+		getJourneyResponse,
+		resolveQuestions,
+		getJourney,
+		validate,
+		validationErrorHandler,
+		buildSave(saveDataToSession, true)
+	);
 }

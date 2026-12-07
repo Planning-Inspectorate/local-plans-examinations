@@ -5,9 +5,12 @@ import {
 	gateway2CoverLetterPage,
 	localPlanTimetablePage,
 	noticeOfIntentionToCommenceLocalPlanPage,
-	subsequentWorkTowardsDraftPlanPage
-} from '../../../../page-objects/portal/gw2-application/gateway-2-uploads.page.ts';
+	evidenceOnEngagementPage,
+	planContentPage,
+	evidenceAndProgressPage
+} from '../../../../page-objects/portal/gw2-application/gateway-2-uploads-page.ts';
 import type { PlanDetailsFixture } from '../../../../fixtures/portal/types.ts';
+import { gateway2UploadAnswers } from 'cypress/fixtures/portal/gateway-2-uploads.ts';
 
 const loadPlanDetails = () => cy.fixture<PlanDetailsFixture>('portal/plan-details.json');
 
@@ -16,21 +19,13 @@ describe('Gateway 2 document upload page content', () => {
 		portalLogin();
 	});
 
+	after(() => cy.task('clearDb'));
+
 	it('Verifying page content for the covering letter upload page', { tags: ['regression'] }, () => {
 		loadPlanDetails().then((plan) => {
 			const page = gateway2CoverLetterPage;
 			openGateway2DocumentUploadPage(plan, page);
-			gateway2CoverLetterPage.verifyLoaded();
-			gateway2CoverLetterPage.verifyBackLink(gateway2ApplicationPage.pathFor(plan.urlReference));
-			gateway2CoverLetterPage.verifyServiceNavigation('Guidance', 'Account settings', 'Manage users');
-			gateway2CoverLetterPage.verifyMainContains('Drag and drop or choose files');
-			gateway2CoverLetterPage.verifyNoFileChosen();
-			gateway2CoverLetterPage.verifyUploadFormVisible();
-			gateway2CoverLetterPage.verifyFileFormatHintText(
-				'Each file must be a PDF, DOC, DOCX, PPT, PPTX, XLS, XLSX, MSG, JPG, JPEG, PNG, TIF or TIFF and smaller than 250MB. The total size of your uploaded files must be smaller than 1GB.'
-			);
-			gateway2CoverLetterPage.verifyUploadFilesButtonVisible();
-			gateway2CoverLetterPage.verifySaveAndReturnButton();
+			page.verifyPageContent(gateway2ApplicationPage.pathFor(plan.urlReference));
 		});
 	});
 
@@ -38,17 +33,7 @@ describe('Gateway 2 document upload page content', () => {
 		loadPlanDetails().then((plan) => {
 			const page = localPlanTimetablePage;
 			openGateway2DocumentUploadPage(plan, page);
-			localPlanTimetablePage.verifyLoaded();
-			localPlanTimetablePage.verifyBackLink(gateway2ApplicationPage.pathFor(plan.urlReference));
-			localPlanTimetablePage.verifyServiceNavigation('Guidance', 'Account settings', 'Manage users');
-			localPlanTimetablePage.verifyMainContains('Drag and drop or choose files');
-			localPlanTimetablePage.verifyNoFileChosen();
-			localPlanTimetablePage.verifyUploadFormVisible();
-			localPlanTimetablePage.verifyFileFormatHintText(
-				'Each file must be a PDF, DOC, DOCX, PPT, PPTX, XLS, XLSX, MSG, JPG, JPEG, PNG, TIF or TIFF and smaller than 250MB. The total size of your uploaded files must be smaller than 1GB.'
-			);
-			localPlanTimetablePage.verifyUploadFilesButtonVisible();
-			localPlanTimetablePage.verifySaveAndReturnButton();
+			page.verifyPageContent(gateway2ApplicationPage.pathFor(plan.urlReference));
 		});
 	});
 
@@ -56,35 +41,37 @@ describe('Gateway 2 document upload page content', () => {
 		loadPlanDetails().then((plan) => {
 			const page = noticeOfIntentionToCommenceLocalPlanPage;
 			openGateway2DocumentUploadPage(plan, page);
-			noticeOfIntentionToCommenceLocalPlanPage.verifyLoaded();
-			noticeOfIntentionToCommenceLocalPlanPage.verifyBackLink(gateway2ApplicationPage.pathFor(plan.urlReference));
-			noticeOfIntentionToCommenceLocalPlanPage.verifyServiceNavigation('Guidance', 'Account settings', 'Manage users');
-			noticeOfIntentionToCommenceLocalPlanPage.verifyMainContains('Drag and drop or choose files');
-			noticeOfIntentionToCommenceLocalPlanPage.verifyNoFileChosen();
-			noticeOfIntentionToCommenceLocalPlanPage.verifyUploadFormVisible();
-			noticeOfIntentionToCommenceLocalPlanPage.verifyFileFormatHintText(
-				'Each file must be a PDF, DOC, DOCX, PPT, PPTX, XLS, XLSX, MSG, JPG, JPEG, PNG, TIF or TIFF and smaller than 250MB. The total size of your uploaded files must be smaller than 1GB.'
-			);
-			noticeOfIntentionToCommenceLocalPlanPage.verifyUploadFilesButtonVisible();
-			noticeOfIntentionToCommenceLocalPlanPage.verifySaveAndReturnButton();
+			page.verifyPageContent(gateway2ApplicationPage.pathFor(plan.urlReference));
 		});
 	});
 
-	it('Verifying page content for the subsequent work towards a draft plan', { tags: ['regression'] }, () => {
+	it('Verifying page content for the evidence on engagement', { tags: ['regression'] }, () => {
 		loadPlanDetails().then((plan) => {
-			const page = subsequentWorkTowardsDraftPlanPage;
+			const page = evidenceOnEngagementPage;
 			openGateway2DocumentUploadPage(plan, page);
-			subsequentWorkTowardsDraftPlanPage.verifyLoaded();
-			subsequentWorkTowardsDraftPlanPage.verifyBackLink(gateway2ApplicationPage.pathFor(plan.urlReference));
-			subsequentWorkTowardsDraftPlanPage.verifyServiceNavigation('Guidance', 'Account settings', 'Manage users');
-			subsequentWorkTowardsDraftPlanPage.verifyMainContains('Drag and drop or choose files');
-			subsequentWorkTowardsDraftPlanPage.verifyNoFileChosen();
-			subsequentWorkTowardsDraftPlanPage.verifyUploadFormVisible();
-			subsequentWorkTowardsDraftPlanPage.verifyFileFormatHintText(
-				'Each file must be a PDF, DOC, DOCX, PPT, PPTX, XLS, XLSX, MSG, JPG, JPEG, PNG, TIF or TIFF and smaller than 250MB. The total size of your uploaded files must be smaller than 1GB.'
+			page.verifyPageContent(gateway2ApplicationPage.pathFor(plan.urlReference));
+		});
+	});
+
+	it('Verifying page content for the plan content', { tags: ['regression'] }, () => {
+		loadPlanDetails().then((plan) => {
+			const page = planContentPage;
+			openGateway2DocumentUploadPage(plan, page);
+			page.verifyPageContent(
+				gateway2ApplicationPage.pathFor(plan.urlReference),
+				gateway2UploadAnswers.planContent.guidanceText
 			);
-			subsequentWorkTowardsDraftPlanPage.verifyUploadFilesButtonVisible();
-			subsequentWorkTowardsDraftPlanPage.verifySaveAndReturnButton();
+		});
+	});
+
+	it('Verifying page content for the evidence and progress', { tags: ['regression'] }, () => {
+		loadPlanDetails().then((plan) => {
+			const page = evidenceAndProgressPage;
+			openGateway2DocumentUploadPage(plan, page);
+			page.verifyPageContent(
+				gateway2ApplicationPage.pathFor(plan.urlReference),
+				gateway2UploadAnswers.evidenceAndProgress.guidanceText
+			);
 		});
 	});
 });

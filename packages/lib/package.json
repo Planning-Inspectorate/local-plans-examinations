@@ -11,13 +11,14 @@
   "dependencies": {
     "@azure/identity": "*",
     "@azure/msal-node": "*",
-    "@azure/storage-blob": "^12.33.0",
+    "@azure/storage-blob": "^12.34.0",
+    "@azure/service-bus": "^7.10.0",
     "@pins/local-plans-database": "*",
     "@redis/entraid": "*",
     "connect-redis": "*",
     "cookie-parser": "*",
     "express-session": "*",
-    "notifications-node-client": "*",
+    "notifications-node-client": "^8.5.0",
     "pino": "*",
     "pino-pretty": "*",
     "redis": "*"

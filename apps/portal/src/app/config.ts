@@ -11,12 +11,17 @@ export type Config = ConfigWithBlob & {
 	govNotify: {
 		disabled: boolean;
 		apiKey: string;
+		localPlansTeamEmail: string;
 		templateIds: {
 			authCode: string;
+			gw2Submission: string;
 		};
 	};
 	// Microsoft Clarity tracking id (optional, set via CLARITY_ID)
 	clarityId?: string;
+	// Google Analytics measurement id (optional, set via GOOGLE_ANALYTICS_ID)
+	googleAnalyticsId?: string;
+	appName: 'portal';
 };
 
 // cache the config
@@ -46,12 +51,16 @@ export function loadConfig(): Config {
 		GOV_NOTIFY_DISABLED,
 		GOV_NOTIFY_API_KEY,
 		GOV_NOTIFY_AUTH_CODE_TEMPLATE_ID,
+		GOV_NOTIFY_GW2_SUBMISSION_TEMPLATE_ID,
+		LOCAL_PLANS_TEAM_EMAIL,
 		BLOB_STORE_CONTAINER,
 		BLOB_STORE_CONNECTION_STRING,
 		BLOB_STORE_ACCOUNT_URL,
 		CLARITY_ID,
+		GOOGLE_ANALYTICS_ID,
 		ENVIRONMENT,
-		OTP_BYPASS_CODE
+		OTP_BYPASS_CODE,
+		ODW_SERVICE_BUS_NAME
 	} = process.env;
 
 	const buildConfig = loadBuildConfig();
@@ -67,6 +76,8 @@ export function loadConfig(): Config {
 		if (!GOV_NOTIFY_API_KEY) throw new Error('GOV_NOTIFY_API_KEY must be a non-empty string');
 		if (!GOV_NOTIFY_AUTH_CODE_TEMPLATE_ID)
 			throw new Error('GOV_NOTIFY_AUTH_CODE_TEMPLATE_ID must be a non-empty string');
+		if (!GOV_NOTIFY_GW2_SUBMISSION_TEMPLATE_ID)
+			throw new Error('GOV_NOTIFY_GW2_SUBMISSION_TEMPLATE_ID must be a non-empty string');
 	}
 
 	let httpPort = 8080;
@@ -120,12 +131,20 @@ export function loadConfig(): Config {
 		govNotify: {
 			disabled: notifyDisabled,
 			apiKey: GOV_NOTIFY_API_KEY || '',
+			localPlansTeamEmail: LOCAL_PLANS_TEAM_EMAIL || '',
 			templateIds: {
-				authCode: GOV_NOTIFY_AUTH_CODE_TEMPLATE_ID || ''
+				authCode: GOV_NOTIFY_AUTH_CODE_TEMPLATE_ID || '',
+				gw2Submission: GOV_NOTIFY_GW2_SUBMISSION_TEMPLATE_ID || ''
 			}
 		},
 		// Microsoft Clarity id for analytics tracking (optional)
-		clarityId: CLARITY_ID || undefined
+		clarityId: CLARITY_ID || undefined,
+		// Google Analytics measurement id for analytics tracking (optional)
+		googleAnalyticsId: GOOGLE_ANALYTICS_ID || undefined,
+		appName: 'portal',
+		odw: {
+			odwServiceBusName: ODW_SERVICE_BUS_NAME
+		}
 	};
 
 	return config;

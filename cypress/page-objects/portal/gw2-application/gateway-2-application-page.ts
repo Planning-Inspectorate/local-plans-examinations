@@ -1,9 +1,11 @@
 import { PortalPlanBasePage } from '../base/portal-plan-page.ts';
+import { gateway2ApplicationDocuments, gateway2SubmittedPlan } from '../../../fixtures/portal/gateway-2-uploads.ts';
 
-const gateway2SubmissionRows = ['Gateway 2 covering letter', 'Local plan timetable', 'Project initiation document'];
+const gateway2SubmissionRows = ['Gateway 2 cover letter', 'Local plan timetable', 'Project initiation document'];
 const gateway2SubmissionHeading = 'Gateway 2 submission';
+const readyToSubmitGateway2Heading = 'Ready to submit for Gateway 2';
 const notAddedStatus = 'Not added';
-const submitButtonText = 'Submit for Gateway 2 assessment';
+const submitButtonText = 'Submit';
 
 export class Gateway2ApplicationPage extends PortalPlanBasePage {
 	constructor() {
@@ -30,17 +32,72 @@ export class Gateway2ApplicationPage extends PortalPlanBasePage {
 		return cy.getByData('consultation-documents-table');
 	}
 
-	get additionalDocumentsTable() {
-		return cy.getByData('additional-documents-table');
+	get planContentEvidenceBackgroundTable() {
+		return cy.getByData('plan-content,-evidence-and-background-table');
 	}
 
-	get workshopPreferencesTable() {
-		return cy.getByData('workshop-preferences-table');
+	get workshopDetailsTable() {
+		return cy.getByData('gateway-2-workshop-section');
+	}
+
+	get checkTheGuidanceLink() {
+		return cy.get('.govuk-inset-text .govuk-link');
+	}
+
+	get readyToSubmitHeading() {
+		return cy.contains('h2', readyToSubmitGateway2Heading);
 	}
 
 	verifyLoaded() {
 		super.verifyLoaded();
 		this.verifyHeading(gateway2SubmissionHeading);
+	}
+
+	verifySectionText(table: Cypress.Chainable, text: string) {
+		table.prev('p.govuk-body').should('be.visible').and('contain.text', text);
+	}
+
+	verifyProceduralDocuments() {
+		this.verifyDocumentSection(
+			this.proceduralDocumentsTable,
+			'Procedural Documents',
+			gateway2ApplicationDocuments.procedural
+		);
+		this.verifySectionText(
+			this.proceduralDocumentsTable,
+			'You should aim to include all these documents in your submission. Your assessor may request them if not submitted. They should be final versions except where drafts are specified.'
+		);
+	}
+
+	verifyConsultationDocuments() {
+		this.verifyDocumentSection(
+			this.consultationDocumentsTable,
+			'Consultation Documents',
+			gateway2ApplicationDocuments.consultation
+		);
+		this.verifySectionText(
+			this.consultationDocumentsTable,
+			'You should aim to include all these documents in your submission. Your assessor may request them if not submitted. They should be final versions.'
+		);
+	}
+
+	verifyCheckTheGuidanceLink() {
+		this.checkTheGuidanceLink
+			.should('be.visible')
+			.and('contain.text', 'check the guidance')
+			.and('have.attr', 'href', `/guidance`);
+	}
+
+	verifyPlanContentEvidenceBackgroundDocuments() {
+		this.verifyDocumentSection(
+			this.planContentEvidenceBackgroundTable,
+			'Plan content, evidence and background',
+			gateway2ApplicationDocuments.planContentEvidenceBackground
+		);
+		this.verifySectionText(
+			this.planContentEvidenceBackgroundTable,
+			'You should include any available documents that will form part of your local plan and show progress towards completion. You can also include a link to any digital materials that are published publicly online. You should also include your latest policies map. These can all be in draft form.'
+		);
 	}
 
 	// Cross-service tests start in Manage, so these Portal assertions need to run inside cy.origin().
@@ -61,7 +118,7 @@ export class Gateway2ApplicationPage extends PortalPlanBasePage {
 					cy.contains('tr', row).should('be.visible').and('contain.text', notAddedStatus);
 				});
 
-				cy.contains('button', submitButtonText).should('be.visible');
+				cy.get('[data-cy="submit-gateway-2"]').should('be.visible').and('contain.text', submitButtonText);
 			}
 		);
 	}
@@ -76,64 +133,68 @@ export class Gateway2ApplicationPage extends PortalPlanBasePage {
 	verifySubmitGateway2AssessmentButton() {
 		this.submitGateway2AssessmentButton
 			.should('be.visible')
-			.and('contain.text', 'Submit for Gateway 2 assessment')
+			.and('contain.text', 'Submit')
 			.and('have.attr', 'type', 'submit');
+		this.readyToSubmitHeading
+			.should('be.visible')
+			.next('p.govuk-body')
+			.should('contain.text', 'You cannot make any changes after submission.');
 	}
 
-	verifyTableHeaders(table: Cypress.Chainable, headers: string[]) {
-		table.within(() => {
-			headers.forEach((header) => {
-				cy.contains('th', header).should('be.visible');
-			});
-		});
+	verifySubmissionData(todayDisplay: string, submitterEmail: string) {
+		cy.getByData('submission-copy')
+			.should('be.visible')
+			.invoke('text')
+			.should('match', /^Your application was submitted on .+ at \d{2}:\d{2} by .+$/)
+			.and('include', todayDisplay)
+			.and('include', submitterEmail);
 	}
 
-	verifyTableRows(table: Cypress.Chainable, rows: { document: string; status: string; addCy: string }[]) {
+	verifySubmittedApplication(submittedDate: string, submitterEmail: string) {
+		this.verifyLoaded();
+		this.verifySubmissionData(submittedDate, submitterEmail);
+		this.verifyDocumentRowContains(
+			this.proceduralDocumentsTable,
+			'Gateway 2 cover letter',
+			gateway2SubmittedPlan.coveringLetter
+		);
+		this.verifyDocumentRowContains(
+			this.proceduralDocumentsTable,
+			'Local plan timetable',
+			...gateway2SubmittedPlan.timetableFiles
+		);
+		this.verifyNoAddOrChangeLinks();
+		this.verifySubmitGateway2ButtonNotShown();
+	}
+
+	verifyNoAddOrChangeLinks() {
+		cy.get('[data-cy^="add-"]').should('not.exist');
+		cy.contains('a', 'Change').should('not.exist');
+	}
+
+	verifySubmitGateway2ButtonNotShown() {
+		this.submitGateway2AssessmentButton.should('not.exist');
+	}
+
+	verifyWorkshopData(table: Cypress.Chainable, rows: string[][]) {
 		table.within(() => {
-			rows.forEach(({ document, status, addCy }) => {
-				const row = cy.contains('tr', document);
+			this.verifySubHeading('Workshop');
+			rows.forEach(([key, ...values]) => {
+				const row = cy.contains('.govuk-summary-list__row', key);
 				row.should('be.visible');
-				row.should('contain.text', status);
-				cy.getByData(addCy).should('be.visible');
+				values.forEach((value) => row.should('contain.text', value));
 			});
 		});
 	}
 
-	verifyDocumentRowContains(table: Cypress.Chainable, document: string, ...fileNames: string[]) {
-		table.within(() => {
-			const row = cy.contains('tr', document);
-			fileNames.forEach((fileName) => {
-				row.should('contain.text', fileName);
-			});
-			if (fileNames.length > 1) {
-				row.find('ul.govuk-list--bullet li').should('have.length', fileNames.length);
-			}
-		});
-	}
-
-	verifyDocumentDownloadLink(table: Cypress.Chainable, document: string, fileName: string) {
-		table.within(() => {
-			const row = cy.contains('tr', document);
-			row
-				.contains('a', fileName)
-				.should('be.visible')
-				.invoke('attr', 'href')
-				.then((href) => {
-					cy.request(href as string).then((response) => {
-						expect(response.status).to.equal(200);
-						expect(response.headers['content-disposition']).to.include('attachment');
-						expect(response.headers['content-disposition']).to.include(fileName);
-					});
-				});
-		});
-	}
-
-	verifyTableRowsInOrder(table: Cypress.Chainable, documents: string[]) {
-		table.within(() => {
-			cy.get('tbody tr').should('have.length', documents.length);
-			documents.forEach((document, index) => {
-				cy.get('tbody tr').eq(index).should('contain.text', document);
-			});
+	verifyRemoteWorkshopWithoutDocuments(meetingLink: string) {
+		this.verifyWorkshopData(this.workshopDetailsTable, [
+			['Format', 'Remote'],
+			['Meeting link', meetingLink]
+		]);
+		this.workshopDetailsTable.within(() => {
+			cy.contains('.govuk-summary-list__key', /^(Venue|Documents)$/).should('not.exist');
+			this.verifySummaryRowValueLinkHref('Meeting link', meetingLink);
 		});
 	}
 }

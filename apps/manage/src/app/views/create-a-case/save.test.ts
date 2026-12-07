@@ -20,6 +20,12 @@ describe('buildSaveController', () => {
 				gateway2Info: { create: gateway2Create },
 				gateway3Info: { create: gateway3Create },
 				examinationInfo: { create: examinationCreate },
+				authority: {
+					findMany: mock.fn(async () => [
+						{ pinsCode: 'lpa-1', name: 'LPA A' },
+						{ pinsCode: 'lpa-2', name: 'LPA B' }
+					])
+				},
 				$transaction: mock.fn(async (cb: any) => {
 					const tx = {
 						case: { create: caseCreate },
@@ -38,7 +44,9 @@ describe('buildSaveController', () => {
 				info: mock.fn(),
 				warn: mock.fn(),
 				error: mock.fn()
-			}
+			},
+			localPlansTeamEmail: 'team@email.co.uk',
+			getEntraClient: mock.fn()
 		};
 
 		mockRequest = {
@@ -52,7 +60,7 @@ describe('buildSaveController', () => {
 					answers: {
 						caseOfficer: 'John Doe',
 						planTitle: 'Development Plan 2024',
-						planType: 'Local Plan',
+						planType: 'local-plan',
 						email: 'contact@lpa.gov.uk',
 						reference: '',
 						checkLpas: [{ lpa: 'lpa-1' }, { lpa: 'lpa-2' }],
@@ -91,7 +99,7 @@ describe('buildSaveController', () => {
 
 		assert.strictEqual(caseData.caseOfficer, 'John Doe');
 		assert.strictEqual(caseData.planTitle, 'Development Plan 2024');
-		assert.strictEqual(caseData.planType, 'Local Plan');
+		assert.strictEqual(caseData.planType, 'local-plan');
 		assert.ok(caseData.reference.startsWith('PLAN-'));
 
 		assert.ok(caseData.lpas);
@@ -103,6 +111,36 @@ describe('buildSaveController', () => {
 		assert.strictEqual(caseData.contacts.create.length, 2);
 
 		assert.strictEqual(mockService.notifyClient.sendEmail.mock.callCount(), 2);
+		assert.deepStrictEqual(mockService.notifyClient.sendEmail.mock.calls[0].arguments, [
+			'template-123',
+			'jane@lpa.gov.uk',
+			{
+				personalisation: {
+					portalLoginURL: 'http://localhost:3000/login',
+					plan_ref: caseData.reference,
+					authority_name: 'LPA A, LPA B',
+					plan_type: 'Local Plan',
+					contact_info: 'team@email.co.uk',
+					team_email_address: 'team@email.co.uk'
+				},
+				reference: `create-case:${caseData.reference}`
+			}
+		]);
+		assert.deepStrictEqual(mockService.notifyClient.sendEmail.mock.calls[1].arguments, [
+			'template-123',
+			'bob@lpa.gov.uk',
+			{
+				personalisation: {
+					portalLoginURL: 'http://localhost:3000/login',
+					plan_ref: caseData.reference,
+					authority_name: 'LPA A, LPA B',
+					plan_type: 'Local Plan',
+					contact_info: 'team@email.co.uk',
+					team_email_address: 'team@email.co.uk'
+				},
+				reference: `create-case:${caseData.reference}`
+			}
+		]);
 
 		assert.strictEqual(mockResponse.render.mock.callCount(), 1);
 		assert.strictEqual(mockResponse.render.mock.calls[0].arguments[0], 'views/layouts/success.njk');
