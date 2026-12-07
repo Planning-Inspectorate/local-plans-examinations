@@ -96,8 +96,12 @@ function dayKeyFromBody(body: Record<string, unknown>, fieldName: string): numbe
 	const day = Number(body[`${fieldName}_day`]);
 	const month = Number(body[`${fieldName}_month`]);
 	const year = Number(body[`${fieldName}_year`]);
-	if (!Number.isInteger(day) || !Number.isInteger(month) || !Number.isInteger(year)) return undefined;
-	if (day < 1 || month < 1 || year < 1) return undefined;
+	if (!Number.isInteger(day) || !Number.isInteger(month) || !Number.isInteger(year)) {
+		return undefined;
+	}
+	if (day < 1 || month < 1 || year < 1) {
+		return undefined;
+	}
 	return year * 10000 + month * 100 + day;
 }
 
