@@ -19,6 +19,12 @@ export default class DateRangeValidator extends BaseValidator {
 		this.opts = opts;
 	}
 
+	/**
+	 * Validates that a submitted date range field is in the expected order relative to its paired start or end field.
+	 *
+	 * @param questionObj Object containing the field name to validate.
+	 * @return An express-validator validation chain for the submitted day field.
+	 */
 	validate(questionObj: { fieldName: string }) {
 		const fieldName = questionObj.fieldName;
 		const { base, suffix } = splitRepeatSuffix(fieldName);
@@ -48,11 +54,29 @@ export default class DateRangeValidator extends BaseValidator {
 	}
 }
 
+/**
+ * Splits a field name into its base portion and a trailing repeat suffix.
+ *
+ * @param fieldName - The field name to inspect for a trailing repeat suffix in the form `-number`.
+ * @return An object containing the base field name and the extracted suffix, or an empty suffix when none is present.
+ */
 function splitRepeatSuffix(fieldName: string): { base: string; suffix: string } {
 	const match = /^(.*?)(-\d+)$/.exec(fieldName);
 	return match ? { base: match[1], suffix: match[2] } : { base: fieldName, suffix: '' };
 }
 
+/**
+ * Creates a numeric day key from day, month, and year values in a request body.
+ *
+ * Reads values from properties named using the provided field name prefix:
+ * `${fieldName}_day`, `${fieldName}_month`, and `${fieldName}_year`.
+ * Returns `undefined` when any value is not an integer or when day, month,
+ * or year is less than 1.
+ *
+ * @param body Object containing the day, month, and year values.
+ * @param fieldName Prefix used to locate the date component fields.
+ * @return A numeric day key in `YYYYMMDD` format, or `undefined` if the date components are invalid.
+ */
 function dayKeyFromBody(body: Record<string, unknown>, fieldName: string): number | undefined {
 	const day = Number(body[`${fieldName}_day`]);
 	const month = Number(body[`${fieldName}_month`]);
@@ -62,6 +86,12 @@ function dayKeyFromBody(body: Record<string, unknown>, fieldName: string): numbe
 	return year * 10000 + month * 100 + day;
 }
 
+/**
+ * Converts an answer value to a numeric day key in YYYYMMDD format.
+ *
+ * @param value - The value to convert, expected to be a Date or a value that can be parsed as a date.
+ * @return The numeric day key, or undefined when the value is empty or cannot be parsed as a valid date.
+ */
 function dayKeyFromAnswer(value: unknown): number | undefined {
 	if (value === null || value === undefined || value === '') return undefined;
 	const date = value instanceof Date ? value : new Date(String(value));
