@@ -853,7 +853,7 @@ function registerCaseJourney(
 		);
 
 		router.get(
-			`/${path}/:section/:question/remove/:fileId`,
+			`/${path}/:section/:question/remove/*fileId`,
 			getJourneyResponse,
 			buildRemoveDocumentConfirmMiddleware(journeyId)
 		);

@@ -643,7 +643,7 @@ export function buildRemoveDocumentConfirmMiddleware(journeyId: string): AsyncRe
 	return async (req, res) => {
 		const section = getParam(req.params.section);
 		const questionUrl = getParam(req.params.question);
-		const fileId = getParam(req.params.fileId);
+		const fileId = Array.isArray(req.params.fileId) ? req.params.fileId.join('/') : getParam(req.params.fileId);
 		const caseReference = getParam(req.params.reference);
 		const questionConfig = fileUploadQuestionConfigs.find((question) => question.url == questionUrl);
 		const file = questionConfig
