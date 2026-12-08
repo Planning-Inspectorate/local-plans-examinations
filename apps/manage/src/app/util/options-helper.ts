@@ -36,14 +36,16 @@ export async function loadInspectorOptions(service: ManageService, req: Request,
 	const inspectors = entraClient ? await entraClient.listAllGroupMembers(service.entraGroupIds.inspectors) : [];
 
 	const optionsMap = [{ value: '', text: '' }, ...inspectors.map((m) => ({ value: m.id, text: m.displayName }))];
-	for (const field of EXAMINING_INSPECTOR_FIELDS) {
-		questions[field].options = optionsMap;
+	for (const field of [
+		...EXAMINING_INSPECTOR_FIELDS,
+		'gateway2AssessorsName',
+		'assessorGateway2',
+		'gateway3AssessorsName',
+		'assessorGateway3',
+		'qaInspectorName'
+	]) {
+		if (questions[field]) questions[field].options = optionsMap;
 	}
-
-	questions.gateway2AssessorsName.options = optionsMap;
-	questions.assessorGateway2.options = optionsMap;
-	questions.gateway3AssessorsName.options = optionsMap;
-	questions.assessorGateway3.options = optionsMap;
 }
 
 /**

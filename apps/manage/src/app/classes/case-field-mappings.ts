@@ -4,12 +4,6 @@ import { COMMON_CONSTS } from './common-consts.ts';
 export type CaseRelation =
 	typeof COMMON_CONSTS.GATEWAY_2_INFO | typeof COMMON_CONSTS.GATEWAY_3_INFO | typeof COMMON_CONSTS.EXAMINATION_INFO;
 
-export const QA_INSPECTOR_FIELDS = [
-	'qaInspector1',
-	'qaInspector2',
-	'qaInspector3'
-] as const satisfies readonly (keyof CaseOverviewInput)[];
-
 export const EXAMINING_INSPECTOR_FIELDS = [
 	'examiningInspector1',
 	'examiningInspector2',
@@ -33,10 +27,7 @@ export const FIELD_RELATIONS: Partial<
 	examinationWebsite: { relation: COMMON_CONSTS.EXAMINATION_INFO },
 	examiningInspector1: { relation: COMMON_CONSTS.EXAMINATION_INFO },
 	examiningInspector2: { relation: COMMON_CONSTS.EXAMINATION_INFO },
-	examiningInspector3: { relation: COMMON_CONSTS.EXAMINATION_INFO },
-	qaInspector1: { relation: COMMON_CONSTS.EXAMINATION_INFO },
-	qaInspector2: { relation: COMMON_CONSTS.EXAMINATION_INFO },
-	qaInspector3: { relation: COMMON_CONSTS.EXAMINATION_INFO }
+	examiningInspector3: { relation: COMMON_CONSTS.EXAMINATION_INFO }
 };
 
 /** Contact/LPA answers are not nested inside of a Case, and are saved via their own DB calls. */

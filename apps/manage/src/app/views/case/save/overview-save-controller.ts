@@ -12,6 +12,8 @@ import {
 import { EXAMINATION_STATUS_ID } from '@pins/local-plans-database/src/seed/static-data/ids/index.ts';
 import { syncPortalExaminationWebsite } from '../../../util/examination-website.ts';
 
+const LEGACY_QA_INSPECTOR_FIELDS = new Set(['qaInspector1', 'qaInspector2', 'qaInspector3']);
+
 export class OverviewSaveController extends SaveController {
 	protected async prepareData(answers: Record<string, any>) {
 		return this.trimStringValues(answers as CaseOverviewInput);
@@ -134,7 +136,12 @@ export class OverviewSaveController extends SaveController {
 		const nestedData: Partial<Record<CaseRelation, Record<string, unknown>>> = {};
 
 		for (const [key, value] of Object.entries(answers)) {
-			if (value === undefined || CONTACT_LPA_FIELDS.has(key as keyof CaseOverviewInput)) continue;
+			if (
+				value === undefined ||
+				CONTACT_LPA_FIELDS.has(key as keyof CaseOverviewInput) ||
+				LEGACY_QA_INSPECTOR_FIELDS.has(key)
+			)
+				continue;
 
 			const mapping = FIELD_RELATIONS[key as keyof CaseOverviewInput];
 			if (!mapping) {

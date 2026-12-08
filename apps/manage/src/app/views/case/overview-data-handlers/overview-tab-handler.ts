@@ -8,6 +8,7 @@ import { OverviewSaveController } from '../save/overview-save-controller.ts';
 import * as authSession from '@planning-inspectorate/core/auth';
 import { consumeAlertsFromSession } from '../../../util/alert.ts';
 import { resolveExaminationWebsite } from '../../../util/examination-website.ts';
+import { buildQaInspectorTabLocals } from '../qa-inspector-helper.ts';
 
 type OverviewData = NonNullable<Awaited<ReturnType<typeof getOverviewData>>>;
 
@@ -26,9 +27,6 @@ export function mapOverviewDataToAnswers(overviewData: OverviewData): Record<str
 			examinationInfo: overviewData.examinationInfo,
 			gateway3Info: overviewData.gateway3Info
 		}),
-		qaInspector1: overviewData.examinationInfo?.qaInspector1,
-		qaInspector2: overviewData.examinationInfo?.qaInspector2,
-		qaInspector3: overviewData.examinationInfo?.qaInspector3,
 		checkLpas: overviewData.lpas.map((lpa) => ({
 			id: lpa.lpaCode,
 			lpa: lpa.lpaCode
@@ -61,6 +59,17 @@ export class OverviewTabHandler extends OverviewPageLoadHandler {
 
 		const journeyResponse = new JourneyResponse(journeyId, '', mapOverviewDataToAnswers(overviewData));
 		res.locals.journeyResponse = journeyResponse;
+		Object.assign(
+			res.locals,
+			await buildQaInspectorTabLocals(
+				service.db,
+				reference,
+				service,
+				req,
+				'overview',
+				overviewData.examinationInfo?.qaInspectors ?? []
+			)
+		);
 		res.locals.currentCase = overviewData;
 		res.locals.baseUrl = `/case/${encodeURIComponent(reference)}`;
 		res.locals.currentSection = (req.query?.section as string) ?? '';

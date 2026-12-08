@@ -434,7 +434,7 @@ describe('updateCaseField', () => {
 					programmeOfficerFirstName: 'Pat',
 					examinationWebsite: 'https://example.com',
 					examiningInspector1: 'Insp One',
-					qaInspector1: 'QA One'
+					qaInspector1: 'legacy value that must not be written'
 				}
 			});
 
@@ -453,7 +453,7 @@ describe('updateCaseField', () => {
 			assert.equal(args.data.gateway3Info.upsert.create.programmeOfficerFirstName, 'Pat');
 			assert.equal(args.data.examinationInfo.upsert.create.examinationWebsite, 'https://example.com');
 			assert.equal(args.data.examinationInfo.upsert.create.examiningInspector1, 'Insp One');
-			assert.equal(args.data.examinationInfo.upsert.create.qaInspector1, 'QA One');
+			assert.equal(args.data.examinationInfo.upsert.create.qaInspector1, undefined);
 			assert.ok(args.data.examinationInfo.upsert.create.examiningInspectorAppointmentDate instanceof Date);
 			assert.deepEqual(service.db.examinationInfo.updateMany.mock.calls[0].arguments[0], {
 				where: {
@@ -1148,17 +1148,26 @@ describe('buildGetJourneyMiddleware', () => {
 					lpaCode: 'E60000001'
 				}
 			],
-			examinationInfo: [
-				{
-					examiningInspector1: 'Inspector Goole',
-					examiningInspector2: 'Inspector gadget',
-					examiningInspector3: null,
-					examinationWebsite: 'some website',
-					qaInspector1: 'Inspector Goole',
-					qaInspector2: 'Inspector Goolish',
-					qaInspector3: 'Inspector Goolishish'
-				}
-			],
+			examinationInfo: {
+				examiningInspector1: 'Inspector Goole',
+				examiningInspector2: 'Inspector gadget',
+				examiningInspector3: null,
+				examinationWebsite: 'some website',
+				qaInspectors: [
+					{
+						id: 'qa-inspector-1',
+						name: 'Inspector Goole',
+						appointmentDate: new Date('2026-12-08T00:00:00.000Z'),
+						createdDate: new Date('2026-12-08T00:00:00.000Z')
+					},
+					{
+						id: 'qa-inspector-2',
+						name: 'Inspector Goolish',
+						appointmentDate: null,
+						createdDate: new Date('2026-12-08T00:00:01.000Z')
+					}
+				]
+			},
 			notes: [
 				{
 					text: 'some note',
@@ -1216,9 +1225,7 @@ describe('buildGetJourneyMiddleware', () => {
 						examiningInspector3: true,
 						examinationWebsite: true,
 						examinationWebsiteUrl: true,
-						qaInspector1: true,
-						qaInspector2: true,
-						qaInspector3: true
+						qaInspectors: true
 					}
 				},
 				notes: true
@@ -1253,17 +1260,26 @@ describe('buildGetJourneyMiddleware', () => {
 			}
 		]);
 
-		assert.deepEqual(ctx.res.locals.journeyResponse.answers.examinationInfo, [
-			{
-				examiningInspector1: 'Inspector Goole',
-				examiningInspector2: 'Inspector gadget',
-				examiningInspector3: null,
-				examinationWebsite: 'some website',
-				qaInspector1: 'Inspector Goole',
-				qaInspector2: 'Inspector Goolish',
-				qaInspector3: 'Inspector Goolishish'
-			}
-		]);
+		assert.deepEqual(ctx.res.locals.journeyResponse.answers.examinationInfo, {
+			examiningInspector1: 'Inspector Goole',
+			examiningInspector2: 'Inspector gadget',
+			examiningInspector3: null,
+			examinationWebsite: 'some website',
+			qaInspectors: [
+				{
+					id: 'qa-inspector-1',
+					name: 'Inspector Goole',
+					appointmentDate: new Date('2026-12-08T00:00:00.000Z'),
+					createdDate: new Date('2026-12-08T00:00:00.000Z')
+				},
+				{
+					id: 'qa-inspector-2',
+					name: 'Inspector Goolish',
+					appointmentDate: null,
+					createdDate: new Date('2026-12-08T00:00:01.000Z')
+				}
+			]
+		});
 		assert.deepEqual(ctx.res.locals.journeyResponse.answers.notes, [
 			{
 				text: 'some note',

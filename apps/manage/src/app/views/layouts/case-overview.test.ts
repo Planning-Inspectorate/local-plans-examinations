@@ -195,6 +195,31 @@ describe('case-overview.njk assessors block', () => {
 	});
 });
 
+describe('case-overview.njk QA inspectors block', () => {
+	it('uses the QaInspector collection on the Overview tab', () => {
+		const qaInspectorLink =
+			'/case/someCaseReference/examination/qa-inspector/qa-inspector/who-is-the-qa-inspector?returnTo=overview';
+		const removeLink = '/case/someCaseReference/examination/qa-inspector/remove/inspector-id?returnTo=overview';
+		const html = configureNunjucks().render('views/layouts/case-overview.njk', {
+			planTitle: 'somePlan',
+			reference: 'someCaseReference',
+			journeyResponse: { answers: { workshops: [], hearings: [] } },
+			summaryListData: {
+				sections: [{ heading: 'Contacts', list: { rows: [] } }]
+			},
+			qaInspectorLink,
+			qaInspectors: [{ number: 1, name: 'John Doe', appointedDate: 'Not provided', removeLink }]
+		});
+
+		assert.match(html, />QA inspectors<\/h3>/);
+		assert.match(html, /QA inspector 1\s*<\/dt>/);
+		assert.ok(html.includes('John Doe'));
+		assert.ok(html.includes('Not provided'));
+		assert.ok(html.includes(`href="${removeLink}"`));
+		assert.ok(html.includes(`href="${qaInspectorLink}"`));
+	});
+});
+
 describe('remove-assessor.njk', () => {
 	it('asks for confirmation with the assessor name and ways back to the tab', () => {
 		const html = configureNunjucks().render('views/layouts/remove-assessor.njk', {

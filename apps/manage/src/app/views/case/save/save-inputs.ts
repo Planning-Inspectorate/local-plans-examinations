@@ -22,9 +22,6 @@ export interface CaseOverviewInput extends SaveInput {
 	examiningInspector1?: string;
 	examiningInspector2?: string;
 	examiningInspector3?: string;
-	qaInspector1?: string;
-	qaInspector2?: string;
-	qaInspector3?: string;
 	//programme Officer for gateway 3
 	programmeOfficerFirstName?: string;
 	programmeOfficerLastName?: string;
@@ -100,9 +97,6 @@ export interface ExaminationInput extends SaveInput {
 	factCheckActualDate?: Date;
 	factCheckReceivedBackFromLPADate?: Date;
 	finalReportIssueDate?: Date;
-	qaInspector1?: string;
-	qaInspector2?: string;
-	qaInspector3?: string;
 	withdrawnDate?: Date;
 	isSound?: string;
 	soundUnsoundDate?: Date;

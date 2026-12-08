@@ -656,6 +656,39 @@ describe('QA inspector journey', () => {
 
 		assert.equal(journey.journeyTemplate, 'views/layouts/qa-inspector-question.njk');
 	});
+
+	it('returns to check answers when editing from the check page', () => {
+		const request = {
+			baseUrl: '/case/LP-TEST-001',
+			params: { reference: 'LP-TEST-001', section: 'qa-inspector', question: 'who-is-the-qa-inspector' },
+			query: { returnTo: 'check' },
+			session: {}
+		} as unknown as Request;
+		const journey = createQaInspectorJourney(
+			request,
+			new JourneyResponse(COMMON_CONSTS.QA_INSPECTOR_JOURNEY_ID, '', {}),
+			questions
+		);
+
+		assert.equal(journey.getBackLink({ params: request.params }), '/case/LP-TEST-001/examination/qa-inspector/check');
+	});
+
+	it('returns to the overview when adding an inspector from the overview page', () => {
+		const request = {
+			baseUrl: '/case/LP-TEST-001',
+			params: { reference: 'LP-TEST-001', section: 'qa-inspector', question: 'who-is-the-qa-inspector' },
+			query: { returnTo: 'overview' },
+			session: {}
+		} as unknown as Request;
+		const journey = createQaInspectorJourney(
+			request,
+			new JourneyResponse(COMMON_CONSTS.QA_INSPECTOR_JOURNEY_ID, '', {}),
+			questions
+		);
+
+		assert.equal(journey.getBackLink({ params: request.params }), '/case/LP-TEST-001/overview');
+		assert.equal(journey.taskListUrl, '/case/LP-TEST-001/examination/qa-inspector/check?returnTo=overview');
+	});
 });
 
 describe('assessor journeys', () => {

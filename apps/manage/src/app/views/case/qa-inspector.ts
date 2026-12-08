@@ -12,17 +12,20 @@ import {
 } from '@planning-inspectorate/dynamic-forms';
 import { COMMON_CONSTS } from '../../classes/common-consts.ts';
 import { getParam, updateCaseHistory } from './controller.ts';
-import { questions } from './questions.ts';
+import { getQuestions, questions } from './questions.ts';
 import { createQaInspectorJourney } from './journey.ts';
 import { formatDateToString } from '../../util/date.ts';
 import { pushAlertToSession } from '../../util/alert.ts';
 import {
 	addQaInspector,
+	appendQaInspectorReturnTo,
 	clearQaInspectorDraft,
 	getQaInspectorDraft,
 	getQaInspectorUrls,
+	getQaInspectorReturnTo,
 	getQaInspectors,
 	removeQaInspector,
+	resolveQaInspectorDisplayName,
 	setQaInspectorDraft
 } from './qa-inspector-helper.ts';
 import { escapeHtml } from './assessor-helper.ts';
@@ -34,6 +37,10 @@ type InspectorCase = { id: string; planTitle: string | null };
 
 function getCurrentUser(req: Request): string {
 	return authSession.getAccount(req.session)?.name ?? 'Unknown';
+}
+
+function getOverviewUrl(reference: string): string {
+	return `/case/${encodeURIComponent(reference)}/overview`;
 }
 
 export function registerQaInspectorJourney(router: IRouter, service: ManageService): void {
@@ -49,6 +56,11 @@ export function registerQaInspectorJourney(router: IRouter, service: ManageServi
 		res.locals.planTitle = caseRecord.planTitle;
 		res.locals.reference = reference;
 		res.locals.inspectorCase = caseRecord;
+		next();
+	});
+
+	const resolveQuestions = asyncHandler(async (req: Request, _res: Response, next: NextFunction) => {
+		await getQuestions(service, req);
 		next();
 	});
 
@@ -86,8 +98,10 @@ export function registerQaInspectorJourney(router: IRouter, service: ManageServi
 	const getConfirm = asyncHandler(async (req: Request, res: Response) => {
 		const reference = getParam(req.params.reference);
 		const urls = getQaInspectorUrls(reference);
+		const returnTo = getQaInspectorReturnTo(req.query?.returnTo);
 		const draft = getQaInspectorDraft(req, reference);
-		if (!draft?.name) return res.redirect(urls.questionUrl);
+		if (!draft?.name) return res.redirect(appendQaInspectorReturnTo(urls.questionUrl, returnTo));
+		const qaInspectorDisplayName = await resolveQaInspectorDisplayName(service, req, draft.name);
 		if (!draft.appointedDate) {
 			draft.appointedDate = new Date().toISOString();
 			setQaInspectorDraft(req, reference, draft);
@@ -97,15 +111,19 @@ export function registerQaInspectorJourney(router: IRouter, service: ManageServi
 			journeyId: COMMON_CONSTS.QA_INSPECTOR_JOURNEY_ID,
 			section: COMMON_CONSTS.QA_INSPECTOR_SECTION,
 			titleHeading: 'Confirm QA inspector details',
-			backLink: draft.lastEdited === 'date' ? urls.dateUrl : urls.questionUrl,
+			backLink: appendQaInspectorReturnTo(draft.lastEdited === 'date' ? urls.dateUrl : urls.questionUrl, returnTo),
 			answersToReview: [
-				{ name: 'QA inspector', value: escapeHtml(draft.name), url: urls.questionUrl },
+				{
+					name: 'QA inspector',
+					value: escapeHtml(qaInspectorDisplayName),
+					url: appendQaInspectorReturnTo(urls.questionUrl, 'check')
+				},
 				{
 					name: 'Date appointed',
 					value: draft.appointedDate
 						? formatDateToString(new Date(draft.appointedDate))
 						: formatDateToString(new Date()),
-					url: urls.dateUrl
+					url: appendQaInspectorReturnTo(urls.dateUrl, 'check')
 				}
 			],
 			submitButtonText: 'Save and continue'
@@ -115,62 +133,71 @@ export function registerQaInspectorJourney(router: IRouter, service: ManageServi
 	const postConfirm = asyncHandler(async (req: Request, res: Response) => {
 		const reference = getParam(req.params.reference);
 		const urls = getQaInspectorUrls(reference);
+		const returnTo = getQaInspectorReturnTo(req.query?.returnTo);
 		const draft = getQaInspectorDraft(req, reference);
-		if (!draft?.name) return res.redirect(urls.questionUrl);
+		if (!draft?.name) return res.redirect(appendQaInspectorReturnTo(urls.questionUrl, returnTo));
 		const caseRecord = res.locals.inspectorCase as InspectorCase;
+		const qaInspectorDisplayName = await resolveQaInspectorDisplayName(service, req, draft.name);
 		await addQaInspector(service.db, caseRecord.id, {
 			name: draft.name,
 			appointmentDate: draft.appointedDate ? new Date(draft.appointedDate) : new Date()
 		});
 		clearQaInspectorDraft(req, reference);
 		await updateCaseHistory(service, req, service.db, { qaInspectorName: null }, {}, reference, getCurrentUser(req), {
-			qaInspectorName: `QA inspector ${draft.name} added`
+			qaInspectorName: `QA inspector ${qaInspectorDisplayName} added`
 		});
 		pushAlertToSession(req, 'success', 'QA inspector added');
-		res.redirect(urls.tabUrl);
+		res.redirect(returnTo === 'overview' ? getOverviewUrl(reference) : urls.tabUrl);
 	});
 
 	const getRemove = asyncHandler(async (req: Request, res: Response) => {
 		const reference = getParam(req.params.reference);
 		const urls = getQaInspectorUrls(reference);
+		const returnTo = getQaInspectorReturnTo(req.query?.returnTo);
+		const returnUrl = returnTo === 'overview' ? getOverviewUrl(reference) : urls.tabUrl;
 		const caseRecord = res.locals.inspectorCase as InspectorCase;
 		const inspector = (await getQaInspectors(service.db, caseRecord.id)).find(
 			(item) => item.id === getParam(req.params.qaInspectorId)
 		);
-		if (!inspector) return res.redirect(urls.tabUrl);
+		if (!inspector) return res.redirect(returnUrl);
+		const qaInspectorDisplayName = await resolveQaInspectorDisplayName(service, req, inspector.name);
 		res.render(REMOVE_TEMPLATE, {
 			reference,
-			qaInspectorName: inspector.name,
+			qaInspectorName: qaInspectorDisplayName,
 			qaInspectorValue: inspector.name,
-			backLink: urls.tabUrl,
-			cancelLink: urls.tabUrl,
-			formAction: `${urls.removeUrl}/${encodeURIComponent(inspector.id)}`
+			backLink: returnUrl,
+			cancelLink: returnUrl,
+			formAction: appendQaInspectorReturnTo(`${urls.removeUrl}/${encodeURIComponent(inspector.id)}`, returnTo)
 		});
 	});
 
 	const postRemove = asyncHandler(async (req: Request, res: Response) => {
 		const reference = getParam(req.params.reference);
 		const urls = getQaInspectorUrls(reference);
+		const returnTo = getQaInspectorReturnTo(req.query?.returnTo);
+		const returnUrl = returnTo === 'overview' ? getOverviewUrl(reference) : urls.tabUrl;
 		const caseRecord = res.locals.inspectorCase as InspectorCase;
 		const inspectorId = getParam(req.params.qaInspectorId);
 		const inspector = (await getQaInspectors(service.db, caseRecord.id)).find((item) => item.id === inspectorId);
-		if (!inspector || String(req.body?.qaInspector ?? '') !== inspector.name) return res.redirect(urls.tabUrl);
+		if (!inspector || String(req.body?.qaInspector ?? '') !== inspector.name) return res.redirect(returnUrl);
+		const qaInspectorDisplayName = await resolveQaInspectorDisplayName(service, req, inspector.name);
 		await removeQaInspector(service.db, caseRecord.id, inspectorId);
 		await updateCaseHistory(service, req, service.db, { qaInspectorName: null }, {}, reference, getCurrentUser(req), {
-			qaInspectorName: `QA inspector ${inspector.name} removed`
+			qaInspectorName: `QA inspector ${qaInspectorDisplayName} removed`
 		});
 		pushAlertToSession(req, 'success', 'QA inspector removed');
-		res.redirect(urls.tabUrl);
+		res.redirect(returnUrl);
 	});
 
-	router.get(`${basePath}/check`, loadCase, getConfirm);
-	router.post(`${basePath}/check`, loadCase, postConfirm);
-	router.get(`${basePath}/remove/:qaInspectorId`, loadCase, getRemove);
-	router.post(`${basePath}/remove/:qaInspectorId`, loadCase, postRemove);
-	router.get(`${basePath}/:section/:question`, loadCase, getJourneyResponse, getJourney, question);
+	router.get(`${basePath}/check`, loadCase, resolveQuestions, getConfirm);
+	router.post(`${basePath}/check`, loadCase, resolveQuestions, postConfirm);
+	router.get(`${basePath}/remove/:qaInspectorId`, loadCase, resolveQuestions, getRemove);
+	router.post(`${basePath}/remove/:qaInspectorId`, loadCase, resolveQuestions, postRemove);
+	router.get(`${basePath}/:section/:question`, loadCase, resolveQuestions, getJourneyResponse, getJourney, question);
 	router.post(
 		`${basePath}/:section/:question`,
 		loadCase,
+		resolveQuestions,
 		getJourneyResponse,
 		getJourney,
 		validate,

@@ -97,7 +97,8 @@ describe('options-helper', () => {
 		const inspectorQuestions = () => ({
 			examiningInspector1: {} as any,
 			examiningInspector2: {} as any,
-			examiningInspector3: {} as any
+			examiningInspector3: {} as any,
+			qaInspectorName: {} as any
 		});
 
 		it('does nothing when auth is disabled', async () => {
@@ -109,6 +110,7 @@ describe('options-helper', () => {
 			assert.equal(questions.examiningInspector1.options, undefined);
 			assert.equal(questions.examiningInspector2.options, undefined);
 			assert.equal(questions.examiningInspector3.options, undefined);
+			assert.equal(questions.qaInspectorName.options, undefined);
 			assert.equal(getEntraClient.mock.callCount(), 0);
 		});
 
@@ -131,6 +133,7 @@ describe('options-helper', () => {
 			assert.deepEqual(questions.examiningInspector1.options, expected);
 			assert.deepEqual(questions.examiningInspector2.options, expected);
 			assert.deepEqual(questions.examiningInspector3.options, expected);
+			assert.deepEqual(questions.qaInspectorName.options, expected);
 		});
 
 		it('sets only the blank option when there is no Entra client', async () => {
@@ -142,6 +145,7 @@ describe('options-helper', () => {
 			assert.deepEqual(questions.examiningInspector1.options, [blankOption]);
 			assert.deepEqual(questions.examiningInspector2.options, [blankOption]);
 			assert.deepEqual(questions.examiningInspector3.options, [blankOption]);
+			assert.deepEqual(questions.qaInspectorName.options, [blankOption]);
 		});
 	});
 

@@ -67,7 +67,7 @@ export class ExaminationTabHandler extends OverviewPageLoadHandler {
 			journeyResponse.answers[`planPauseEndDate-${i + 1}`] = sortedPauseData[i].planPauseEndDate;
 			journeyResponse.answers[`planPauseEndDetails-${i + 1}`] = sortedPauseData[i].planPauseEndDetails;
 		}
-		Object.assign(res.locals, await buildQaInspectorTabLocals(db, context.reference));
+		Object.assign(res.locals, await buildQaInspectorTabLocals(db, context.reference, service, req));
 		if ((!req.params.question || String(req.params.question) == 'examination-report-manage') && req.method === 'GET') {
 			await this.tryAddPauseStatusBanner(context, journey4Data);
 			consumeAlertsFromSession(req, res);

@@ -306,7 +306,7 @@ model QaInspector {
   examinationInfo   ExaminationInfo @relation(fields: [examinationInfoId], references: [id], onDelete: Cascade)
   examinationInfoId String          @db.UniqueIdentifier
   name              String          @db.NVarChar(1000)
-  appointmentDate   DateTime        @db.DateTime2
+  appointmentDate   DateTime?       @db.DateTime2
   createdDate       DateTime        @default(now())
 
   @@index([examinationInfoId])

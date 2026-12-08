@@ -130,7 +130,10 @@
 
                   {% if caseNote %}<h2 class="govuk-heading-s govuk-!-margin-bottom-2">Case Notes</h2>{{ caseNote | safe }}{% endif %}
 
-                  {% if qaInspectorLink and section.heading == 'QA' %}
+                  {% if qaInspectorLink and (section.heading == 'QA' or section.heading == 'Contacts') %}
+                    {% if section.heading == 'Contacts' %}
+                      <h3 class="govuk-heading-m">QA inspectors</h3>
+                    {% endif %}
                     {% if qaInspectors and qaInspectors.length %}
                       <section data-cy="qa-inspector-section">
                         {% set qaInspectorRows = [] %}

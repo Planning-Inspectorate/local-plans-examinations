@@ -1,4 +1,6 @@
 import type { Request } from 'express';
+import type * as authSession from '@planning-inspectorate/core/auth';
+import type { ManageService } from '#service';
 import type { PrismaClient } from '@pins/local-plans-database/src/client/client.ts';
 import { questions } from './questions.ts';
 import { COMMON_CONSTS } from '../../classes/common-consts.ts';
@@ -9,9 +11,11 @@ const questionsMap = questions as Record<string, any>;
 export type QaInspectorRecord = {
 	id: string;
 	name: string;
-	appointmentDate: Date;
+	appointmentDate: Date | null;
 	createdDate: Date;
 };
+
+export type QaInspectorReturnTo = 'overview' | 'check';
 
 type QaInspectorDraft = {
 	name: string;
@@ -52,6 +56,38 @@ export function getQaInspectorUrls(reference: string) {
 		checkUrl: `${baseUrl}/check`,
 		removeUrl: `${baseUrl}/remove`
 	};
+}
+
+export function appendQaInspectorReturnTo(url: string, returnTo?: QaInspectorReturnTo): string {
+	return returnTo ? `${url}?returnTo=${returnTo}` : url;
+}
+
+export function getQaInspectorReturnTo(value: unknown): QaInspectorReturnTo | undefined {
+	return value === 'overview' || value === 'check' ? value : undefined;
+}
+
+/**
+ * QA inspectors are stored as the selected option value (the Entra user id when auth is enabled).
+ * Resolve that value to the display name used in confirmation pages and examination summaries.
+ */
+export async function resolveQaInspectorDisplayName(
+	service: ManageService,
+	req: Request,
+	inspector: string
+): Promise<string> {
+	const options: { value: string; text: string }[] = questionsMap.qaInspectorName.options ?? [];
+	const option = options.find((item) => item.value === inspector);
+	if (option?.text) return option.text;
+	if (!service.authDisabled) {
+		try {
+			const entraClient = service.getEntraClient(req.session as authSession.SessionWithAuth);
+			const displayName = entraClient ? await entraClient.getUserDisplayName(inspector) : undefined;
+			if (displayName) return displayName;
+		} catch {
+			/* empty */
+		}
+	}
+	return inspector;
 }
 
 export async function getQaInspectors(db: PrismaClient, caseId: string): Promise<QaInspectorRecord[]> {
@@ -95,15 +131,28 @@ export async function removeQaInspector(
 	return inspector;
 }
 
-export async function buildQaInspectorTabLocals(db: PrismaClient, reference: string) {
+export async function buildQaInspectorTabLocals(
+	db: PrismaClient,
+	reference: string,
+	service?: ManageService,
+	req?: Request,
+	returnTo?: QaInspectorReturnTo,
+	inspectorRecords?: QaInspectorRecord[]
+) {
 	const { questionUrl, removeUrl } = getQaInspectorUrls(reference);
-	const caseRecord = await db.case.findUnique({ where: { reference }, select: { id: true } });
-	const inspectors = caseRecord ? await getQaInspectors(db, caseRecord.id) : [];
-	const qaInspectors = inspectors.map((inspector, index) => ({
-		number: index + 1,
-		name: inspector.name,
-		appointedDate: formatDateToString(new Date(inspector.appointmentDate)),
-		removeLink: `${removeUrl}/${encodeURIComponent(inspector.id)}`
-	}));
-	return { qaInspectorLink: questionUrl, qaInspectors };
+	const caseRecord = inspectorRecords
+		? undefined
+		: await db.case.findUnique({ where: { reference }, select: { id: true } });
+	const inspectors = inspectorRecords ?? (caseRecord ? await getQaInspectors(db, caseRecord.id) : []);
+	const qaInspectors = await Promise.all(
+		inspectors.map(async (inspector, index) => ({
+			number: index + 1,
+			name: service && req ? await resolveQaInspectorDisplayName(service, req, inspector.name) : inspector.name,
+			appointedDate: inspector.appointmentDate
+				? formatDateToString(new Date(inspector.appointmentDate))
+				: 'Not provided',
+			removeLink: appendQaInspectorReturnTo(`${removeUrl}/${encodeURIComponent(inspector.id)}`, returnTo)
+		}))
+	);
+	return { qaInspectorLink: appendQaInspectorReturnTo(questionUrl, returnTo), qaInspectors };
 }
