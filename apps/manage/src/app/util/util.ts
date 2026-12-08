@@ -69,3 +69,14 @@ export async function getExaminingInspectorNames(
 		})
 	);
 }
+
+export function getPlanTypeDisplayName(planType: string): string {
+	switch (planType) {
+		case 'local-plan':
+			return 'Local plan';
+		case 'other':
+			return 'Other';
+		default:
+			return planType;
+	}
+}
