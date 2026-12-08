@@ -18,6 +18,15 @@ export function isTestDatabaseConnectionString(connectionString: string) {
 	);
 }
 
+export function isTrainingDatabaseConnectionString(connectionString: string) {
+	const { database, server } = parseSqlConnectionString(connectionString);
+
+	return (
+		server === 'pins-sql-local-plans-primary-training.database.windows.net' &&
+		database === 'pins-sqldb-local-plans-training'
+	);
+}
+
 export function parseSqlConnectionString(connectionString: string) {
 	const values = new Map<string, string>();
 
