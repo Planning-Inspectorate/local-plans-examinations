@@ -1,15 +1,9 @@
-/*
-  Warnings:
-
-  - Added the required column `displayOrder` to the `Contact` table without a default value. This is not possible if the table is not empty.
-
-*/
 BEGIN TRY
 
 BEGIN TRAN;
 
 -- AlterTable
-ALTER TABLE [dbo].[Contact] ADD [displayOrder] INT NOT NULL;
+ALTER TABLE [dbo].[Contact] ADD [displayOrder] INT NOT NULL CONSTRAINT [Contact_displayOrder_df] DEFAULT 1;
 
 COMMIT TRAN;
 

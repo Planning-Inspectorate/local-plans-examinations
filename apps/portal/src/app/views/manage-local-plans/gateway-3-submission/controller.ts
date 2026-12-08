@@ -31,6 +31,7 @@ import {
 	saveGateway3Documents
 } from './documents.ts';
 import { downloadGateway3Document } from './download.ts';
+import { renderSubmissionFailurePage } from '../../static/error/submission-failure.ts';
 import { asyncHandler } from '@planning-inspectorate/core/util';
 import {
 	createFileUploaderDeleteController,
@@ -54,6 +55,7 @@ import {
 } from '#util/gateway-3-submission.ts';
 import { formatDisplayDate } from '#util/date.ts';
 import { DocumentUtil } from '@pins/local-plans-lib/util/documents.ts';
+import { ODWServiceBusDataSender } from '@pins/local-plans-lib/odw/odw-service-bus.ts';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -269,6 +271,7 @@ async function saveGateway3AnswersToDatabase(service: PortalService, req: Reques
 			'Failed to save Gateway 3 answers to the database'
 		);
 	}
+	new ODWServiceBusDataSender(service).sendUpdateMessageSafe({ caseId: caseId }, false, false);
 }
 
 async function markGateway3InProgress(service: PortalService, req: Request) {
@@ -292,6 +295,7 @@ async function markGateway3InProgress(service: PortalService, req: Request) {
 			'Failed to set Gateway 3 status to IN_PROGRESS'
 		);
 	}
+	new ODWServiceBusDataSender(service).sendUpdateMessageSafe({ caseId: caseId }, false, false);
 }
 
 /** Determine whether a saved answer value represents a non-empty answer. */
@@ -817,7 +821,7 @@ export function buildPostDeclarationPage(service: PortalService): RequestHandler
 
 		if (!caseId) {
 			service.logger.error(`No case loaded for Gateway 3 declaration submission ${planReference ?? ''}`);
-			return res.status(500).send('No case found');
+			return renderSubmissionFailurePage(res, { planReference });
 		}
 
 		try {
@@ -848,9 +852,11 @@ export function buildPostDeclarationPage(service: PortalService): RequestHandler
 			]);
 		} catch (error) {
 			service.logger.error({ error }, `Failed to update Gateway 3 submission date for case ${planReference ?? ''}`);
-			return res.status(500).send('Failed to record submission');
+			return renderSubmissionFailurePage(res, { planReference });
 		}
+		new ODWServiceBusDataSender(service).sendUpdateMessageSafe({ caseId: caseId }, false, false);
 
+		res.locals.submissionCompleted = true;
 		return res.redirect(`/manage-local-plans/${encodedPlanReference}/gateway-3-submission/submission-complete`);
 	};
 }

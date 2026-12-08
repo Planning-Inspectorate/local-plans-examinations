@@ -5,9 +5,15 @@ import { seedCy } from '../../packages/database/src/seed/seed-cy.ts';
 import {
 	DOCUMENT_SET_ID,
 	DOCUMENT_SOURCE_SYSTEM_ID,
+	GATEWAY_3_DECISION_ID,
 	VIRUS_CHECK_STATUS_ID
 } from '../../packages/database/src/seed/static-data/ids/index.ts';
-import { gateway3RequiredSubmissionDocuments, type Gateway3SubmissionDocument } from '../fixtures/manage/gateway-3.ts';
+import {
+	gateway3DocumentsAnswer,
+	gateway3RequiredSubmissionDocuments,
+	gateway3Resubmission,
+	type Gateway3SubmissionDocument
+} from '../fixtures/manage/gateway-3.ts';
 
 export type Gateway3SubmissionDocumentsSeedOptions = {
 	documents?: readonly Gateway3SubmissionDocument[];
@@ -15,6 +21,7 @@ export type Gateway3SubmissionDocumentsSeedOptions = {
 	/** Examination website the LPA entered later, in the Portal examination submission */
 	examinationSubmissionWebsiteUrl?: string;
 	submitted?: boolean;
+	resubmission?: boolean;
 };
 
 /**
@@ -26,12 +33,20 @@ export async function seedGateway3SubmissionDocuments({
 	documents = gateway3RequiredSubmissionDocuments,
 	examinationWebsiteUrl,
 	examinationSubmissionWebsiteUrl,
-	submitted = true
+	submitted = true,
+	resubmission = false
 }: Gateway3SubmissionDocumentsSeedOptions = {}) {
 	if (process.env.ENVIRONMENT_SMOKE === 'true') {
 		throw new Error('Gateway 3 submission document seeds are only for the isolated regression database');
 	}
-	const seededCase = await seedCy();
+	const seededCase = await seedCy({
+		gateway3Submission: resubmission
+			? {
+					decision: GATEWAY_3_DECISION_ID.RESUBMISSION_REQUIRED,
+					completionDate: new Date(gateway3Resubmission.reportIssuedDate)
+				}
+			: undefined
+	});
 	const db = newDatabaseClient(loadConfig().db);
 	try {
 		const { id: caseId } = await db.case.findUniqueOrThrow({
@@ -39,8 +54,22 @@ export async function seedGateway3SubmissionDocuments({
 			select: { id: true }
 		});
 
+		if (resubmission) {
+			await db.gateway3Info.update({
+				where: { caseId },
+				data: { submissions: { create: { submittedDate: new Date(gateway3Resubmission.submittedDate) } } }
+			});
+		}
+		const submissionDocuments = resubmission
+			? [
+					...documents,
+					{ documentSetKey: 'G3_DOCUMENT_1', fileName: gateway3DocumentsAnswer.fileName },
+					{ documentSetKey: 'G3_DOCUMENT_2', fileName: gateway3DocumentsAnswer.fileName2 }
+				]
+			: documents;
+
 		// Content checks need document metadata; file transfers remain covered by the portal upload journeys.
-		for (const { documentSetKey, fileName } of documents) {
+		for (const { documentSetKey, fileName } of submissionDocuments) {
 			const documentSetId = DOCUMENT_SET_ID[documentSetKey];
 			if (!documentSetId) {
 				throw new Error(`Unknown Gateway 3 document set "${documentSetKey}"`);
@@ -59,7 +88,10 @@ export async function seedGateway3SubmissionDocuments({
 							fileName,
 							mime: 'application/pdf',
 							size: 1,
-							sourceSystem: DOCUMENT_SOURCE_SYSTEM_ID.FRONT_OFFICE,
+							sourceSystem:
+								documentSetId === DOCUMENT_SET_ID.G3_DOCUMENT_1
+									? DOCUMENT_SOURCE_SYSTEM_ID.BACK_OFFICE
+									: DOCUMENT_SOURCE_SYSTEM_ID.FRONT_OFFICE,
 							virusCheckStatus: VIRUS_CHECK_STATUS_ID.SCANNED
 						}
 					}

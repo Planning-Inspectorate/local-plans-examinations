@@ -10,6 +10,10 @@ To update the schema, follow these steps:
 2. Run `npm run db-migrate-dev` in the root package, this will prompt for a migration name (this can include spaces, they'll be replaced with underscores)
 3. Commit the schema + migration script
 
+## Migration Upgrade Check
+
+For database changes, the E2E pipeline applies the target branch's migrations to a disposable database and runs that version's existing `seedCy`. It then applies the PR's migrations and fails if the upgrade fails. The existing E2E jobs still check migrations on an empty database.
+
 ## Local Database Reset
 
 Run `npm run db-reset-lcl` from the repository root to reset and seed the local database, then install the local-only virus-check trigger. The trigger is deliberately kept outside the Prisma migrations directory so it is not deployed to hosted environments.

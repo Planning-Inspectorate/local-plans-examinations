@@ -1,4 +1,4 @@
-import { portalLogin } from '../../../../flows/portal/login-flow.ts';
+import { portalLoginWithSession, SECOND_TEST_EMAIL } from '../../../../flows/portal/login-flow.ts';
 import type { PlanDetailsFixture } from '../../../../fixtures/portal/types.ts';
 import { examinationDeclarationPage } from '../../../../page-objects/portal/examination/declaration-page.ts';
 import { examinationSubmissionCompletePage } from '../../../../page-objects/portal/examination/examination-submission-complete-page.ts';
@@ -10,7 +10,8 @@ const loadPlanDetails = () => cy.fixture<PlanDetailsFixture>('portal/plan-detail
 describe('Examination Declaration page journeys', () => {
 	beforeEach(() => {
 		cy.task('clearDb');
-		portalLogin();
+		cy.task('seedCase', { contactEmail: SECOND_TEST_EMAIL });
+		portalLoginWithSession(SECOND_TEST_EMAIL);
 		loadPlanDetails().then((plan) => {
 			openSeededExaminationDeclarationPage(plan);
 		});
@@ -30,7 +31,7 @@ describe('Examination Declaration page journeys', () => {
 	});
 
 	it(
-		'Navigates to Examination submission complete page when confirm submission is clicked',
+		'Confirms submission and records the submitting contact rather than the original case email',
 		{ tags: ['smoke'] },
 		() => {
 			loadPlanDetails().then((plan) => {
@@ -38,6 +39,12 @@ describe('Examination Declaration page journeys', () => {
 
 				examinationDeclarationPage.confirmSubmissionButton.click();
 				examinationSubmissionCompletePage.verifyPathForPlan(plan.urlReference);
+				examinationPage.visit(plan.urlReference);
+				examinationPage.verifyLoaded();
+				examinationPage.verifySubmissionData(
+					new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }),
+					SECOND_TEST_EMAIL
+				);
 			});
 		}
 	);

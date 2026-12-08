@@ -2,6 +2,7 @@ import { portalLogin } from '../../../../flows/portal/login-flow.ts';
 import { gateway3ApplicationPage } from '../../../../page-objects/portal/gw3-application/gateway-3-application-page.ts';
 import type { PlanDetailsFixture } from '../../../../fixtures/portal/types.ts';
 import { openSeededGateway3Submission } from '../../../../flows/portal/gateway-3-submission-flow.ts';
+import { examinationWebsite } from '../../../../fixtures/portal/examination-website.ts';
 
 const loadPlanDetails = () => cy.fixture<PlanDetailsFixture>('portal/plan-details.json');
 const today = new Date();
@@ -22,6 +23,12 @@ describe('Gateway 3 application page content after submission', () => {
 			gateway3ApplicationPage.verifyLoaded();
 
 			gateway3ApplicationPage.verifySubmissionData(todayDisplay, 'test@planninginspectorate.gov.uk');
+			gateway3ApplicationPage.verifyWebsiteLink(
+				gateway3ApplicationPage.planContentEvidenceBackgroundTable,
+				examinationWebsite.value
+			);
+
+			gateway3ApplicationPage.verifyHyperlink(examinationWebsite.value);
 
 			gateway3ApplicationPage.verifyDocumentRowContains(
 				gateway3ApplicationPage.planContentEvidenceBackgroundTable,

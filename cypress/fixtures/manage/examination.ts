@@ -70,7 +70,7 @@ export const examinationReport = {
 	fileName2: 'test-document.docx',
 	supportingFileName: 'test-document.docx',
 	receivedDate: '2026-10-01T12:00:00.000Z',
-	receivedDisplay: '1 Oct 2026',
+	receivedDisplay: '1 October 2026',
 	issuedDate: '2026-10-02T12:00:00.000Z',
 	issuedDisplay: '2 October 2026',
 	updatedDate: { day: '3', month: '10', year: '2026' },

@@ -89,7 +89,6 @@ export default class CustomManageListQuestion extends ManageListQuestion {
 	 * returns the formatted answers values to be used to build task list elements
 	 */
 	formatAnswerForSummary(sectionSegment: string, journey: any, answer: { id: string; [k: string]: string }) {
-		console.log('here2', answer);
 		let formattedAnswer = this.notStartedText;
 		if (answer && Array.isArray(answer) && answer.length > 0) {
 			if (this.#showAnswersInSummary) {

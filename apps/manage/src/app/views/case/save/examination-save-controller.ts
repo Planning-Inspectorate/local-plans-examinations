@@ -5,7 +5,10 @@ import { parseDate } from '../../../util/date.ts';
 import type { ExaminationInput } from './save-inputs.ts';
 import { examinationPauseBaseUrls } from '../questions.ts';
 import { COMMON_CONSTS, NUM_EXAMINATION_HEARING_QUESTIONS } from '../../../classes/common-consts.ts';
-import { EXAMINING_INSPECTOR_FIELDS } from '../../../classes/case-field-mappings.ts';
+import {
+	DUPLICATE_EXAMINATION_INSPECTOR_ERROR,
+	EXAMINING_INSPECTOR_FIELDS
+} from '../../../classes/case-field-mappings.ts';
 import { formatDateToString } from '../../../util/date.ts';
 import type { PlanPauseHistory } from '@pins/local-plans-database/src/client/client.ts';
 import { EXAMINATION_STATUS_ID } from '@pins/local-plans-database/src/seed/static-data/ids/index.ts';
@@ -28,6 +31,17 @@ const OUTCOME_TEMPLATES = {
 } as const;
 
 type IsSoundAnswer = keyof typeof OUTCOME_TEMPLATES;
+
+export { DUPLICATE_EXAMINATION_INSPECTOR_ERROR };
+
+export class DuplicateExaminationInspectorError extends Error {
+	public errorSummary: { text: string; href: string }[];
+	constructor(field: ExaminingInspectorField) {
+		super(DUPLICATE_EXAMINATION_INSPECTOR_ERROR);
+		this.name = 'DuplicateExaminationInspectorError';
+		this.errorSummary = [{ text: DUPLICATE_EXAMINATION_INSPECTOR_ERROR, href: `#${field}` }];
+	}
+}
 
 export const PENDING_EXAMINATION_INSPECTOR_NOTIFICATION = 'pendingExaminationInspectorNotification';
 
@@ -144,6 +158,40 @@ export class ExaminationSaveController extends SaveController {
 	}
 
 	/**
+	 * Throws a DuplicateExaminationInspectorError if any submitted examining inspector would then be assigned to the
+	 * case more than once, either because they are already assigned in another slot or because the same inspector
+	 * was submitted for more than one slot. Re-saving an inspector in the slot they already hold is allowed.
+	 *
+	 * This is a server-side backstop. On the inspector question pages the same rule is enforced first by the
+	 * SameAnswerValidator on each examining inspector question, so the error is shown inline against the field:
+	 * an error thrown from here only reaches the error summary, because dynamic-forms' buildSave does not pass
+	 * field errors to the view when saving fails.
+	 * @param answers The trimmed answers being saved
+	 */
+	protected checkForDuplicateInspectors(answers: ExaminationInput) {
+		const submittedFields = EXAMINING_INSPECTOR_FIELDS.filter((field) => String(answers[field] ?? '') !== '');
+		if (submittedFields.length === 0) return;
+
+		// The inspectors that would be assigned once these answers are saved
+		const assignedInspectors: Record<ExaminingInspectorField, string> = Object.fromEntries(
+			EXAMINING_INSPECTOR_FIELDS.map((field) => [
+				field,
+				String((field in answers ? answers[field] : this.previousExaminationInfo?.[field]) ?? '').trim()
+			])
+		) as Record<ExaminingInspectorField, string>;
+
+		for (const field of submittedFields) {
+			const inspector = assignedInspectors[field];
+			const isDuplicate = EXAMINING_INSPECTOR_FIELDS.some(
+				(otherField) => otherField !== field && assignedInspectors[otherField] === inspector
+			);
+			if (isDuplicate) {
+				throw new DuplicateExaminationInspectorError(field);
+			}
+		}
+	}
+
+	/**
 	 * Called after the answers have been written to the database. Compares the answers with the values from
 	 * before the save, so notification work is only triggered when something has actually changed.
 	 */
@@ -214,6 +262,7 @@ export class ExaminationSaveController extends SaveController {
 				update: data,
 				create: { caseId, ...data }
 			});
+			await this.tryToSendMessageToTheODW(answers);
 			return { dataWritten: true, writtenToDB: true };
 		}
 		return await super.prepareAndSave(answers);
@@ -380,7 +429,9 @@ export class ExaminationSaveController extends SaveController {
 				planPauseHistory: pauseDetails
 			};
 		}
-		return this.trimStringValues(answers as ExaminationInput);
+		const trimmedAnswers = this.trimStringValues(answers as ExaminationInput);
+		this.checkForDuplicateInspectors(trimmedAnswers);
+		return trimmedAnswers;
 	}
 	protected saveToSession(answers: ExaminationInput) {
 		const question = String(this.req.params.question);
@@ -495,9 +546,11 @@ export class ExaminationSaveController extends SaveController {
 			);
 		}
 		hearingDetails.splice(hearingIndex, 1);
-		return this.save({
+		const saveResponse = await this.save({
 			hearings: hearingDetails
 		});
+		await this.tryToSendMessageToTheODW({ hearings: true });
+		return saveResponse;
 	}
 
 	protected async saveToDatabase(answers: ExaminationInput) {

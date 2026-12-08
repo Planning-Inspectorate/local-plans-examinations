@@ -27,6 +27,7 @@ import {
 	hearingDateAndTimePage,
 	hearingExpectedDaysPage
 } from '../../../../page-objects/manage/examination/hearing-page.ts';
+import { examiningInspector1 } from 'cypress/fixtures/manage/overview.ts';
 
 describe('Examination validation', () => {
 	beforeEach(() => {
@@ -84,6 +85,15 @@ describe('Examination validation', () => {
 		examiningInspector2Page.verifyValidationError('Input Examining Inspector 2');
 	});
 
+	it('shows an error when Examining Inspector values are duplicated', { tags: ['regression'] }, () => {
+		examinationPage.openActionLinkFor(examiningInspector2.row);
+		examiningInspector2Page.verifyLoaded();
+		examiningInspector2Page.enterLookupAnswer(examiningInspector1.value);
+
+		examiningInspector2Page.verifyLoaded();
+		examiningInspector2Page.verifyValidationError('This inspector has already been assigned to the examination');
+	});
+
 	it('shows errors when the Programme officer required details are blank', { tags: ['regression'] }, () => {
 		examinationPage.openActionLinkFor(programmeOfficer.row);
 		examinationProgrammeOfficerPage.verifyLoaded(
@@ -136,7 +146,7 @@ describe('Examination pause validation', () => {
 		restartDate.verifyLoaded(examinationPause.restartInput);
 		restartDate.clearDate();
 		restartDate.saveAndContinue();
-		restartDate.verifyValidationError('Please enter an input for the restart date');
+		restartDate.verifyValidationError('Please enter a valid date');
 		restartDate.goBack();
 		cy.reload();
 		examinationPage.verifyRestarted();
