@@ -121,10 +121,10 @@ export function buildSubmitEmailPage(service: PortalService): AsyncRequestHandle
 
 			try {
 				await sendAuthCodeNotification(service, sanitisedEmail, {
-					['security_code']: otp,
-					['code_expiry']: '20',
-					['plan_ref']: emailIsAssociatedToACase.reference,
-					['contact_info']: '0303 444 5000'
+					securityCode: otp,
+					codeExpiry: '20',
+					planRef: emailIsAssociatedToACase.reference,
+					contactInfo: '0303 444 5000'
 				});
 			} catch (error) {
 				const reason = error instanceof NotifyError ? error.getReason() : undefined;
@@ -420,10 +420,10 @@ export function buildRequestNewCode(service: PortalService): AsyncRequestHandler
 			});
 
 			await sendAuthCodeNotification(service, email, {
-				['security_code']: otp,
-				['code_expiry']: '20',
-				['plan_ref']: caseRecord?.reference || '',
-				['contact_info']: '0303 444 5000'
+				securityCode: otp,
+				codeExpiry: '20',
+				planRef: caseRecord?.reference || '',
+				contactInfo: '0303 444 5000'
 			});
 
 			logger.info('New OTP requested and sent');
