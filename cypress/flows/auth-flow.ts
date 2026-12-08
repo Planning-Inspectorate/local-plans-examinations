@@ -18,7 +18,14 @@ export function authenticateManageIfRequired() {
 	});
 }
 
+// Portal has no Microsoft sign-in on Training
+function isTrainingEnv() {
+	return Boolean(Cypress.config('baseUrl')?.includes('training'));
+}
+
 export function authenticatePortalIfRequired() {
+	if (isTrainingEnv()) return;
+
 	authenticateWithMicrosoftIfRequired('portal', '/.auth/login/aad?post_login_redirect_uri=/login', {
 		afterMicrosoftLogin: verifyPortalLogin,
 		validate: validatePortalSession
@@ -26,6 +33,11 @@ export function authenticatePortalIfRequired() {
 }
 
 export function authenticatePortalUserIfRequired(completeLogin: () => void, validateLogin: () => void) {
+	if (isTrainingEnv()) {
+		cy.session(['portal-user', Cypress.config('baseUrl')], completeLogin, { validate: validateLogin });
+		return;
+	}
+
 	authenticateWithMicrosoftIfRequired('portal-user', '/.auth/login/aad?post_login_redirect_uri=/', {
 		afterMicrosoftLogin: completeLogin,
 		validate: validateLogin
