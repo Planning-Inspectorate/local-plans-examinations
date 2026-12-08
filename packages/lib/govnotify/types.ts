@@ -15,10 +15,10 @@ export interface NotifyConfig {
 }
 
 export interface AuthCodePersonalisation {
-	security_code: string;
-	code_expiry: string;
-	contact_info: string;
-	plan_ref: string;
+	securityCode: string;
+	codeExpiry: string;
+	contactInfo: string;
+	planRef: string;
 }
 
 export type NotifyEmail = {
