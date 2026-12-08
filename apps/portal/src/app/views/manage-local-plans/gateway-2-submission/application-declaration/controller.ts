@@ -53,7 +53,8 @@ export function buildPostDeclarationPage(service: PortalService): RequestHandler
 							email: true,
 							lpa: { select: { lpaCode: true, lpaName: true } }
 						}
-					}
+					},
+					planType: true
 				}
 			});
 		} catch (error) {
@@ -100,7 +101,7 @@ export function buildPostDeclarationPage(service: PortalService): RequestHandler
 							planRef: reference,
 							['authority_name']: contact.lpa.lpaName || contact.lpa.lpaCode,
 							['contact_info']: govNotify.localPlansTeamEmail,
-							planType: 'plan type',
+							planType: caseRecord.planType,
 							workshopWeekMonday: getWorkshopWeekMonday(submissionDate),
 							teamEmailAddress: 'team email address',
 							teamPhone: 'team phone'

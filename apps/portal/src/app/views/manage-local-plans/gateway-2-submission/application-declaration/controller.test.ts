@@ -66,6 +66,7 @@ function createMockService() {
 				findUnique: async () => {
 					return {
 						id: 'case-1',
+						planType: 'Other',
 						contacts: [
 							{
 								email: 'lpa@example.com',
@@ -163,7 +164,7 @@ describe('buildPostDeclarationPage', () => {
 			planRef: 'PLAN-123456',
 			authority_name: 'Test Planning Authority',
 			contact_info: 'team@email.co.uk',
-			planType: 'plan type',
+			planType: 'Other',
 			workshopWeekMonday: '11 November 2026',
 			teamEmailAddress: 'team email address',
 			teamPhone: 'team phone'
