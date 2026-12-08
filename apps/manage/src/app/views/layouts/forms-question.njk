@@ -26,6 +26,13 @@
             iconFallbackText: "Warning"
         }) }}
     {% endif %}
+    {% if question and question.viewData and question.viewData.pageCaption %}
+      <div class="govuk-grid-row">
+        <div class="govuk-grid-column-two-thirds">
+            <span class="govuk-caption-l">{{ question.viewData.pageCaption }}</span>
+        </div>
+      </div>
+    {% endif %}
     {% block questionCaption %}{% endblock %}
     {% block dynQuestionContent %}{% endblock %}
 {% endblock %}

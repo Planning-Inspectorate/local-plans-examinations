@@ -22,7 +22,9 @@ export default class CustomFileManagerQuestion extends Question {
 		for (const file of Array.isArray(viewModel.answer) ? viewModel.answer : []) {
 			const downloadUrl = `/case/${encodeURIComponent(caseReference)}/download-case-document/${file.metadata?.documentGuid}`;
 			const documentDownloadHtml = fileUploadDownloadFormat(file, downloadUrl);
-			const dateReceivedText = file.dateCreated ? formatDateForDisplay(file.dateCreated) : '';
+			const dateReceivedText = file.dateCreated
+				? formatDateForDisplay(file.dateCreated, { format: 'd MMMM yyyy' })
+				: '';
 			const removeHtml = `<a class="govuk-link" href="${uploadQuestionUrl}/remove/${encodeURIComponent(file.id)}">Remove<span class="govuk-visually-hidden"> ${encodeURIComponent(file.fileName)} + '</span></a>`;
 			dataRows.push([{ html: documentDownloadHtml }, { text: dateReceivedText }, { html: removeHtml }]);
 		}

@@ -6,6 +6,7 @@ import {
 	questionClasses,
 	DateValidator,
 	type BaseQuestionProps,
+	type Question,
 	StringValidator
 } from '@planning-inspectorate/dynamic-forms';
 import { CUSTOM_COMPONENT_CLASSES, CUSTOM_COMPONENTS } from '../layouts/index.ts';
@@ -187,21 +188,22 @@ const gateway3BaseQuestions: Record<string, ManageQuestionConfig> = {
 	gateway3DocumentsCheck: {
 		type: CUSTOM_COMPONENTS.CUSTOM_DOCUMENTS_VIEW,
 		title: 'Documents',
-		question: 'Gateway 3 documents',
+		question: 'Gateway 3, submission 1',
 		fieldName: 'gateway3DocumentSubmission',
 		url: 'gateway-3-review-documents'
 	},
 	gateway3Decision: {
 		type: COMPONENT_TYPES.RADIO,
 		options: [
-			{ value: GATEWAY_3_DECISION_ID.PROCEED_TO_EXAMINATION, text: 'Proceed to examination' },
-			{ value: GATEWAY_3_DECISION_ID.RESUBMISSION_REQUIRED, text: 'Resubmission required' }
+			{ value: GATEWAY_3_DECISION_ID.PROCEED_TO_EXAMINATION, text: 'Ready: proceed to examination' },
+			{ value: GATEWAY_3_DECISION_ID.RESUBMISSION_REQUIRED, text: 'Not ready: resubmission required' }
 		],
-		question: 'What is the outcome of your Gateway 3 decision',
+		question: 'What is the assessment outcome?',
 		fieldName: 'decision', //'decision',
 		url: 'gateway-3-decision',
 		title: 'Gateway 3 decision',
-		validators: [new RequiredValidator('Select a decision')]
+		validators: [new RequiredValidator('Select a decision')],
+		continueButtonText: 'Continue'
 	},
 	gateway3CompletionDate: {
 		type: COMPONENT_TYPES.DATE,
@@ -220,6 +222,9 @@ for (let i = 1; i < NUM_GW3_SUBMISSIONS_QUESTIONS; i++) {
 		const questionConfigCopy = { ...gateway3BaseQuestions[key] };
 		questionConfigCopy.url = `${questionConfigCopy.url}-${i}`;
 		questionConfigCopy.fieldName = `${questionConfigCopy.fieldName}-${i}`;
+		if (key === 'gateway3DocumentsCheck') {
+			questionConfigCopy.question = `Gateway 3, submission ${i}`;
+		}
 		if (questionConfigCopy.type == CUSTOM_COMPONENTS.FILE_UPLOADER) {
 			questionConfigCopy.validators = [
 				new FileUploadRequiredValidator(questionConfigCopy.fieldName, 'Please upload your Gateway 3 report')
@@ -402,15 +407,15 @@ for (let workshopId = 1; workshopId < NUM_GW2_WORKSHOP_QUESTIONS; workshopId++) 
 						fields: [
 							{
 								fieldName: `workshopDate-${workshopId}`,
-								validators: [new DateValidator('Input a valid date')]
+								validators: [new DateValidator('a valid date')]
 							},
 							{
 								fieldName: `workshopTime-${workshopId}_hour`,
-								validators: [new RequiredValidator(' a valid time')]
+								validators: [new RequiredValidator('Enter a valid time')]
 							},
 							{
 								fieldName: `workshopTime-${workshopId}_minute`,
-								validators: [new RequiredValidator(' a valid time')]
+								validators: [new RequiredValidator('Enter a valid time')]
 							}
 						]
 					})
@@ -452,8 +457,14 @@ const examinationPauseBaseQuestions: Record<string, ManageQuestionConfig> = {
 		url: 'examination-pause-start-date',
 		title: 'Examination pause date',
 		validators: [
-			new DateValidator('Input an exam pause start date', undefined, {
-				emptyErrorMessage: 'Please enter an input for the pause start date'
+			// Messages not set here are built from the label (e.g. 'The pause start date month must be between 1 and 12')
+			new DateValidator('the pause start date', undefined, {
+				emptyErrorMessage: 'Please enter a valid date',
+				noDayErrorMessage: 'The pause start date must include a day',
+				noMonthErrorMessage: 'The pause start date must include a month',
+				noYearErrorMessage: 'The pause start date must include a year',
+				noDayMonthErrorMessage: 'The pause start date must include a day and month',
+				noDayYearErrorMessage: 'The pause start date must include a day and year'
 			})
 		],
 		inputAttributes: { 'data-cy': 'examination-pause-start-date' }
@@ -473,7 +484,7 @@ const examinationPauseBaseQuestions: Record<string, ManageQuestionConfig> = {
 				},
 				maxLength: {
 					maxLength: 1000,
-					maxLengthMessage: 'Please ensure the pause details contains up to 1000 characters'
+					maxLengthMessage: 'Pause details must be 1000 characters or fewer'
 				}
 			})
 		],
@@ -486,8 +497,14 @@ const examinationPauseBaseQuestions: Record<string, ManageQuestionConfig> = {
 		url: 'examination-pause-end-date',
 		title: 'Examination restart date',
 		validators: [
-			new DateValidator('Input an exam pause restart date', undefined, {
-				emptyErrorMessage: 'Please enter an input for the restart date'
+			// Messages not set here are built from the label (e.g. 'The restart date month must be between 1 and 12')
+			new DateValidator('the restart date', undefined, {
+				emptyErrorMessage: 'Please enter a valid date',
+				noDayErrorMessage: 'The restart date must include a day',
+				noMonthErrorMessage: 'The restart date must include a month',
+				noYearErrorMessage: 'The restart date must include a year',
+				noDayMonthErrorMessage: 'The restart date must include a day and month',
+				noDayYearErrorMessage: 'The restart date must include a day and year'
 			})
 		],
 		inputAttributes: { 'data-cy': 'examination-pause-end-date' }
@@ -507,7 +524,7 @@ const examinationPauseBaseQuestions: Record<string, ManageQuestionConfig> = {
 				},
 				maxLength: {
 					maxLength: 1000,
-					maxLengthMessage: 'Please ensure the pause restart details contains up to 1000 characters'
+					maxLengthMessage: 'Restart details must be 1000 characters or fewer'
 				}
 			})
 		],
@@ -714,7 +731,7 @@ for (let hearingId = 1; hearingId < NUM_GW2_WORKSHOP_QUESTIONS; hearingId++) {
 						fields: [
 							{
 								fieldName: `hearingDate-${hearingId}`,
-								validators: [new DateValidator('Input a valid date')]
+								validators: [new DateValidator('a valid date')]
 							},
 							{
 								fieldName: `hearingTime-${hearingId}`,
@@ -1280,7 +1297,7 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		fieldName: 'assessorAppointmentDate',
 		url: 'gateway-2-assessor-appointed',
 		title: 'Appointed',
-		validators: [new DateValidator(' Input a valid date')],
+		validators: [new DateValidator('a valid date')],
 		inputAttributes: { 'data-cy': 'gateway-2-assessor-appointed' }
 	},
 	gateway2WorkshopDocuments: {
@@ -1329,7 +1346,7 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		question: 'When was the report issued?',
 		fieldName: 'reportIssuedDate',
 		url: 'gateway-2-report-issued-date',
-		title: 'Report issued date',
+		title: 'Report issued',
 		validators: [new DateValidator(' a valid date')],
 		inputAttributes: { 'data-cy': 'gateway-2-report-issued-date' }
 	},
@@ -1338,7 +1355,7 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		question: 'When was the report published by the LPA?',
 		fieldName: 'reportPublishedByLPA',
 		url: 'gateway-2-report-published-date',
-		title: 'Report published by LPA date',
+		title: 'Report published',
 		validators: [new DateValidator(' a valid date')],
 		inputAttributes: { 'data-cy': 'gateway-2-report-published-date' }
 	},
@@ -1375,6 +1392,14 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 			totalFileSizeTooLarge: 'Total file size is too large'
 		},
 		validators: [new FileUploadRequiredValidator('gateway2Report', 'Please upload your Gateway 2 report')]
+	},
+	gateway2ReportManage: {
+		type: CUSTOM_COMPONENTS.CUSTOM_FILE_MANAGER,
+		title: 'Manage Gateway 2 report documents',
+		question: 'Examination report',
+		fieldName: 'gateway2Report',
+		url: 'gateway-2-report-manage',
+		viewData: { uploadQuestionUrl: 'gateway-2-report' }
 	},
 	//gateway 3
 	gateway3ExpectedDate: {
@@ -1776,6 +1801,15 @@ export const fileUploadQuestionProperties = Object.fromEntries(
 	Object.entries(caseQuestions).filter(([, v]) => v.type === CUSTOM_COMPONENTS.FILE_UPLOADER)
 ) as Record<string, FileUploaderQuestionProps>;
 
+function exposeViewDataOnQuestion(question: Question) {
+	const toViewModel = question.toViewModel.bind(question);
+	question.toViewModel = (options) => {
+		const viewModel = toViewModel(options);
+		Object.assign(viewModel.question, { viewData: question.viewData });
+		return viewModel;
+	};
+}
+
 export const questions = createQuestions(
 	caseQuestions,
 	allQuestionClasses,
@@ -1792,6 +1826,34 @@ for (const key of [
 	'factCheckReceivedBackFromLPADateExam'
 ]) {
 	questions[key].notStartedText = 'Not provided';
+}
+
+Object.values(questions).forEach(exposeViewDataOnQuestion);
+
+/**
+ * Create a gateway 3 decision question. Stored here due to needing access to gateway3Questions.
+ * @param submissionId - the number of the submission.
+ * @param pageCaption - the page caption shown above the question title.
+ * @returns a Question object for the gateway 3 decision question.
+ */
+export function createGateway3DecisionQuestion(submissionId: number, pageCaption: string): Question {
+	const questionKey = `gateway3Decision-${submissionId}`;
+	const questionConfig = gateway3Questions[questionKey];
+
+	const decisionQuestion = createQuestions(
+		{
+			[questionKey]: {
+				...questionConfig,
+				viewData: { ...questionConfig.viewData, pageCaption }
+			}
+		},
+		allQuestionClasses,
+		{},
+		{ continueButtonText: 'Continue' }
+	)[questionKey];
+
+	exposeViewDataOnQuestion(decisionQuestion);
+	return decisionQuestion;
 }
 // Some questions require different submit button text
 for (const prefix of ['examinationPauseDetail', 'examinationRestartDetail']) {

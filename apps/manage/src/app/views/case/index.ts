@@ -29,7 +29,8 @@ import {
 	journeyFileUploadQuestionConfigs,
 	issueMiqs,
 	issueGateway2WorkshopDocuments,
-	issueGateway2Document
+	issueGateway2Document,
+	resolveCaseIdFromReference
 } from './controller.ts';
 import { type SaveController } from './save/save-controller.ts';
 import { Gateway1SaveController } from './save/gateway-1-save-controller.ts';
@@ -775,6 +776,14 @@ function registerCaseJourney(
 								fileId,
 								existingDocuments
 							});
+							if (questionConfig.url === COMMON_CONSTS.GATEWAY_2_REPORT_QUESTION && uploadedFiles.length === 0) {
+								const caseId = await resolveCaseIdFromReference(service.db, getParam(req.params.reference));
+
+								await service.db.gateway2Info.updateMany({
+									where: { caseId },
+									data: { reportIssuedDate: null }
+								});
+							}
 							syncUploadAnswer(journeyId, req, questionConfig.fieldName, uploadedFiles);
 							logDocumentDeleted(service, req, questionConfig, uploadedFiles);
 							if (questionConfig.url === COMMON_CONSTS.EXAMINATION_REPORT_QUESTION) {

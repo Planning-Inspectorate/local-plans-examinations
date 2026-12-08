@@ -4,6 +4,7 @@ import {
 	gateway2RemoveAssessorPage,
 	gateway2ReportCheckPage,
 	gateway2ReportPage,
+	gateway2ReportManagePage,
 	WorkshopDateAndTimePage,
 	WorkshopExpectedDaysPage,
 	WorkshopLocationPage,
@@ -18,9 +19,10 @@ import { openSeededManageCase } from './seeded-case-flow.ts';
 import type { SeedCyOptions } from '../../../packages/database/src/seed/seed-cy.ts';
 
 export const openSeededGateway2Page = (options?: SeedCyOptions) => {
-	return openSeededManageCase(options).then(({ planTitle }) => {
+	return openSeededManageCase(options).then((seeded) => {
 		gateway2Page.openServiceNavigationItem('Gateway 2');
-		gateway2Page.verifyLoaded(planTitle);
+		gateway2Page.verifyLoaded(seeded.planTitle);
+		cy.wrap(seeded).as('seededCase');
 	});
 };
 
@@ -40,8 +42,10 @@ export const removeGateway2Assessor = (planTitle: string) => {
 	gateway2Page.verifyNoAssessor();
 };
 
-export const issueGateway2Report = (planTitle: string) => {
+export const issueGateway2Report = (planTitle: string, reference: string) => {
 	gateway2Page.openActionLinkFor(gateway2Report.row);
+	gateway2ReportManagePage.verifyLoaded(reference);
+	gateway2ReportManagePage.addDocument();
 	gateway2ReportPage.verifyLoaded();
 
 	gateway2ReportPage.uploadAndVerifyFile(gateway2Report.fileName);
@@ -51,7 +55,6 @@ export const issueGateway2Report = (planTitle: string) => {
 	gateway2ReportCheckPage.issueReport();
 
 	gateway2Page.verifyLoaded(planTitle);
-	gateway2Page.verifySummaryRowContains(gateway2Report.row, gateway2Report.fileName);
 };
 
 export const workshopSetUpFlow = (planTitle: string, workshopNumber = 1) => {

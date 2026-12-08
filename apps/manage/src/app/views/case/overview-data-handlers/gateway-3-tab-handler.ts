@@ -6,12 +6,15 @@ import { getParam } from '../controller.ts';
 import type { PrismaClient } from '@pins/local-plans-database/src/client/client.ts';
 import {
 	DOCUMENT_LABELS,
-	OPTIONAL_DOCUMENT_SETS,
+	PROCEDURAL_DOCUMENTS_SET,
+	CONSULTATION_DOCUMENTS_SET,
+	PLAN_CONTENT_EVIDENCE_BACKGROUND_DOCUMENTS_SET,
 	REQUIRED_DOCUMENT_SETS
 } from '@pins/local-plans-database/src/seed/static-data/ids/document-set.ts';
 import { consumeAlertsFromSession } from '../../../util/alert.ts';
 import { buildAssessorTabLocals } from '../assessor-helper.ts';
 import { resolveExaminationWebsite } from '../../../util/examination-website.ts';
+import { sortGateway3Submissions } from '#util/util.ts';
 
 const { RESUBMISSION_DOCUMENTS_FIELD, RESUBMISSION_DOCUMENTS_LABEL } = COMMON_CONSTS;
 const RESUBMISSION_DOCUMENT_SET_PREFIX = 'g3-document-';
@@ -26,6 +29,13 @@ type Gateway3Answers = {
 	examiningInspector3?: string | null;
 	examiningInspectorAppointmentDate?: Date | null;
 	examinationWebsite?: string | null;
+	submissions?: {
+		id: string;
+		decision: string | null;
+		completionDate: Date | null;
+		submittedDate?: Date | null;
+		gateway3InfoId: string | null;
+	}[];
 };
 
 export type Gateway3DocumentFile = {
@@ -34,7 +44,13 @@ export type Gateway3DocumentFile = {
 };
 
 export type CompiledGateway3Answers = Gateway3Answers & {
-	optionalData: {
+	proceduralData: {
+		[key: string]: string;
+	};
+	consultationData: {
+		[key: string]: string;
+	};
+	planContentData: {
 		[key: string]: string;
 	};
 	documentFiles: {
@@ -42,6 +58,9 @@ export type CompiledGateway3Answers = Gateway3Answers & {
 	};
 	resubmissionDocumentFiles: {
 		[submissionNumber: number]: Gateway3DocumentFile[];
+	};
+	gateway3ReportFileGuids: {
+		[submissionNumber: number]: string[];
 	};
 };
 
@@ -55,8 +74,8 @@ export type CompiledGateway3Answers = Gateway3Answers & {
  * @param {Gateway3Answers} currentData - The existing Gateway3 data that will be supplemented
  * with compiled document information.
  * @returns {Promise<CompiledGateway3Answers>} A promise that resolves to the compiled
- * Gateway3 data including document information grouped and formatted by required
- * and optional sets, plus the individual files for each field so they can be downloaded.
+ * Gateway3 data including document information grouped by page section, plus the individual
+ * files for each field so they can be downloaded.
  */
 export const compileGateway3Data = async (
 	db: PrismaClient,
@@ -68,7 +87,11 @@ export const compileGateway3Data = async (
 			isDeleted: false,
 			isTemp: false,
 			documentSetId: {
-				in: [...Object.values(REQUIRED_DOCUMENT_SETS), ...Object.values(OPTIONAL_DOCUMENT_SETS)]
+				in: [
+					...Object.values(PROCEDURAL_DOCUMENTS_SET),
+					...Object.values(CONSULTATION_DOCUMENTS_SET),
+					...Object.values(PLAN_CONTENT_EVIDENCE_BACKGROUND_DOCUMENTS_SET)
+				]
 			}
 		},
 		include: { latestDocumentVersion: true }
@@ -123,6 +146,7 @@ export const compileGateway3Data = async (
 		);
 
 	const resubmissionDocumentFiles: CompiledGateway3Answers['resubmissionDocumentFiles'] = {};
+	const gateway3ReportFileGuids: CompiledGateway3Answers['gateway3ReportFileGuids'] = {};
 	const resubmissionDocumentsBySetId = new Map<string, typeof resubmissionDocuments>();
 
 	for (const document of resubmissionDocuments) {
@@ -131,14 +155,20 @@ export const compileGateway3Data = async (
 		resubmissionDocumentsBySetId.set(document.documentSetId, group);
 	}
 
+	const sortedSubmissions = sortGateway3Submissions(currentData.submissions ?? []);
 	for (const [setId, setDocuments] of resubmissionDocumentsBySetId) {
 		const submissionNumber = Number(setId.slice(RESUBMISSION_DOCUMENT_SET_PREFIX.length));
-		if (!Number.isInteger(submissionNumber) || submissionNumber < 2) continue;
+		if (!Number.isInteger(submissionNumber) || submissionNumber < 1) continue;
 
-		// Saving the BO report into the set soft-deletes the LPA uploads, so once any exist they are the LPA files.
-		// Until then every active file in the set is an LPA upload.
+		const submission = sortedSubmissions[submissionNumber - 1];
 		const deletedDocuments = setDocuments.filter((document) => document.isDeleted);
-		const lpaDocuments = deletedDocuments.length > 0 ? deletedDocuments : setDocuments;
+		const reportDocuments = submission?.completionDate ? setDocuments.filter((document) => !document.isDeleted) : [];
+		if (reportDocuments.length > 0) {
+			gateway3ReportFileGuids[submissionNumber] = reportDocuments.map((document) => document.guid);
+		}
+
+		if (submissionNumber === 1) continue;
+		const lpaDocuments = submission?.completionDate ? deletedDocuments : setDocuments;
 		resubmissionDocumentFiles[submissionNumber] = lpaDocuments.map((document) => ({
 			guid: document.guid,
 			fileName: fileNameFor(document)
@@ -147,9 +177,15 @@ export const compileGateway3Data = async (
 
 	const data = {
 		resubmissionDocumentFiles,
-		...documentsForFields(REQUIRED_DOCUMENT_SETS),
-		optionalData: documentsForFields(OPTIONAL_DOCUMENT_SETS),
-		documentFiles: filesForFields({ ...REQUIRED_DOCUMENT_SETS, ...OPTIONAL_DOCUMENT_SETS }),
+		gateway3ReportFileGuids,
+		proceduralData: documentsForFields(PROCEDURAL_DOCUMENTS_SET),
+		consultationData: documentsForFields(CONSULTATION_DOCUMENTS_SET),
+		planContentData: documentsForFields(PLAN_CONTENT_EVIDENCE_BACKGROUND_DOCUMENTS_SET),
+		documentFiles: filesForFields({
+			...PROCEDURAL_DOCUMENTS_SET,
+			...CONSULTATION_DOCUMENTS_SET,
+			...PLAN_CONTENT_EVIDENCE_BACKGROUND_DOCUMENTS_SET
+		}),
 		// Same address as the Overview and Examination tabs: read from where the Portal submitted it
 		examinationWebsite: resolveExaminationWebsite({ examinationInfo, gateway3Info })
 	};
@@ -163,7 +199,7 @@ export const getMissingRequiredDocuments = (answers: CompiledGateway3Answers, su
 			? []
 			: [RESUBMISSION_DOCUMENTS_FIELD]
 		: (Object.keys(REQUIRED_DOCUMENT_SETS) as Array<keyof typeof REQUIRED_DOCUMENT_SETS>).filter(
-				(field) => !answers[field as keyof CompiledGateway3Answers]
+				(field) => !answers.proceduralData[field] && !answers.consultationData[field] && !answers.planContentData[field]
 			);
 
 const toDocumentId = (field: string) =>
