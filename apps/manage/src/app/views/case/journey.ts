@@ -763,7 +763,7 @@ export function createQaInspectorJourney(req: Request, response: JourneyResponse
 				.addQuestion(questions.qaInspectorAppointmentDate)
 		],
 		taskListUrl: 'check',
-		journeyTemplate: 'views/layouts/forms-question.njk',
+		journeyTemplate: 'views/layouts/qa-inspector-question.njk',
 		taskListTemplate: 'views/layouts/forms-check-your-answers.njk',
 		journeyTitle: 'QA inspector',
 		returnToListing: false,

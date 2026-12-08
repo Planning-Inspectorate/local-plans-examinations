@@ -1,0 +1,11 @@
+{% extends "views/layouts/forms-question.njk" %}
+
+{% block questionCaption %}
+    {% if reference %}
+        <div class="govuk-grid-row">
+            <div class="govuk-grid-column-two-thirds">
+                <span class="govuk-caption-l">{{ reference.replace('-', '/') }}</span>
+            </div>
+        </div>
+    {% endif %}
+{% endblock %}

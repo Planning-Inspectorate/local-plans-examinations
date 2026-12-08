@@ -71,6 +71,7 @@ export function registerQaInspectorJourney(router: IRouter, service: ManageServi
 		const draft = { ...(getQaInspectorDraft(req, reference) ?? { name: '' }) };
 		if (data.answers?.qaInspectorName !== undefined) {
 			draft.name = String(data.answers.qaInspectorName).trim();
+			if (!draft.appointedDate) draft.appointedDate = new Date().toISOString();
 			draft.lastEdited = 'name';
 		}
 		if (data.answers?.qaInspectorAppointmentDate !== undefined) {
@@ -87,6 +88,10 @@ export function registerQaInspectorJourney(router: IRouter, service: ManageServi
 		const urls = getQaInspectorUrls(reference);
 		const draft = getQaInspectorDraft(req, reference);
 		if (!draft?.name) return res.redirect(urls.questionUrl);
+		if (!draft.appointedDate) {
+			draft.appointedDate = new Date().toISOString();
+			setQaInspectorDraft(req, reference, draft);
+		}
 		res.render(CONFIRM_TEMPLATE, {
 			caseReference: reference,
 			journeyId: COMMON_CONSTS.QA_INSPECTOR_JOURNEY_ID,
@@ -154,6 +159,7 @@ export function registerQaInspectorJourney(router: IRouter, service: ManageServi
 		await updateCaseHistory(service, req, service.db, { qaInspectorName: null }, {}, reference, getCurrentUser(req), {
 			qaInspectorName: `QA inspector ${inspector.name} removed`
 		});
+		pushAlertToSession(req, 'success', 'QA inspector removed');
 		res.redirect(urls.tabUrl);
 	});
 

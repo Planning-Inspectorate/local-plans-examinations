@@ -14,7 +14,8 @@ import {
 	createDeleteCaseJourney,
 	createTimetableJourney,
 	createGateway2AssessorJourney,
-	createGateway3AssessorJourney
+	createGateway3AssessorJourney,
+	createQaInspectorJourney
 } from './journey.ts';
 import { COMMON_CONSTS } from '../../classes/common-consts.ts';
 import { questions } from './questions.ts';
@@ -637,6 +638,23 @@ describe('assessor journeys', () => {
 
 		assert.equal(assessorQuestions.gateway2AssessorsName.viewData?.continueButtonText, 'Continue');
 		assert.equal(assessorQuestions.gateway3AssessorsName.viewData?.continueButtonText, 'Continue');
+	});
+});
+
+describe('QA inspector journey', () => {
+	it('uses the question layout with the case reference caption', () => {
+		const request = {
+			baseUrl: '/case/LP-TEST-001',
+			params: { reference: 'LP-TEST-001' },
+			session: {}
+		} as unknown as Request;
+		const journey = createQaInspectorJourney(
+			request,
+			new JourneyResponse(COMMON_CONSTS.QA_INSPECTOR_JOURNEY_ID, '', {}),
+			questions
+		);
+
+		assert.equal(journey.journeyTemplate, 'views/layouts/qa-inspector-question.njk');
 	});
 });
 
