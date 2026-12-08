@@ -22,12 +22,12 @@ describe('Portal login email page', () => {
 	});
 
 	it('displays PINS footer', { tags: ['smoke'] }, () => {
-		portalLoginEmailPage.verifyFooter('Contact the Planning Inspectorate', 'tel:+44303 444 5000');
 		portalHeaderAndFooter.verifyServiceInformation(
-			'Terms and conditions',
-			'Accessibility statement',
+			'Contact',
 			'Privacy',
-			'Cookies'
+			'Cookies',
+			'Accessibility statement',
+			'Terms and conditions'
 		);
 	});
 });
