@@ -501,6 +501,10 @@ describe('createQaInspectorJourney', () => {
 			section.questions.map((question: { url: string }) => question.url),
 			['who-is-the-qa-inspector', 'when-was-the-qa-inspector-appointed']
 		);
+		// the QA inspector is chosen from a select, which dynamic-forms enhances so the user can type to filter
+		const [qaInspectorQuestion] = section.questions;
+		assert.equal(qaInspectorQuestion.viewFolder, 'select');
+		assert.ok(qaInspectorQuestion.options.some((option: { value: string }) => option.value === 'inspector-1'));
 		assert.equal(journey.taskListUrl, '/case/LP-TEST-001/examination/qa-inspector/check');
 		assert.equal(journey.journeyTemplate, 'views/layouts/forms-question-with-plan-reference.njk');
 	});

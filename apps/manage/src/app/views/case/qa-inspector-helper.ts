@@ -87,6 +87,17 @@ export function updateQaInspectorDraft(
 	return updated;
 }
 
+/**
+ * The QA inspector question is a select, so the draft holds the value of the selected option
+ * (the Entra user id when auth is enabled). Resolve it to the name shown to the user and saved
+ * on the QaInspector row, falling back to the stored value when it is not one of the options.
+ */
+export function resolveQaInspectorDisplayName(value: string): string {
+	const options: { value: string; text: string }[] = questionsMap.qaInspectorName.options ?? [];
+	const option = options.find((item) => item.value === value);
+	return option?.text || value;
+}
+
 /** Build the urls for the add / remove QA inspector pages of a case's examination */
 export function getQaInspectorUrls(reference: string) {
 	const tabUrl = `/case/${encodeURIComponent(reference)}/examination`;

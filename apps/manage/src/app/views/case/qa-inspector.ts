@@ -15,6 +15,7 @@ import { getParam, updateCaseHistory } from './controller.ts';
 import { questions } from './questions.ts';
 import { createQaInspectorJourney } from './journey.ts';
 import { formatDateToString } from '../../util/date.ts';
+import { loadInspectorOptions } from '../../util/options-helper.ts';
 import { pushAlertToSession } from '../../util/alert.ts';
 import {
 	addQaInspector,
@@ -24,6 +25,7 @@ import {
 	getQaInspectorUrls,
 	getQaInspectors,
 	removeQaInspector,
+	resolveQaInspectorDisplayName,
 	setQaInspectorDraft,
 	updateQaInspectorDraft
 } from './qa-inspector-helper.ts';
@@ -60,7 +62,9 @@ export function registerQaInspectorJourney(router: IRouter, service: ManageServi
 		next();
 	});
 
-	const resolveQuestions = asyncHandler(async (_req: Request, _res: Response, next: NextFunction) => {
+	// load the inspectors group into the QA inspector select, so the user can type to choose one
+	const resolveQuestions = asyncHandler(async (req: Request, _res: Response, next: NextFunction) => {
+		await loadInspectorOptions(service, req, questions);
 		next();
 	});
 
@@ -103,7 +107,7 @@ export function registerQaInspectorJourney(router: IRouter, service: ManageServi
 			backLink: draft.lastEdited === 'date' ? urls.dateUrl : urls.questionUrl,
 			answersToReview: [
 				// the template renders the value as html
-				{ name: 'QA inspector', value: escapeHtml(draft.name), url: urls.questionUrl },
+				{ name: 'QA inspector', value: escapeHtml(resolveQaInspectorDisplayName(draft.name)), url: urls.questionUrl },
 				{ name: 'Date appointed', value: appointedDisplay, url: urls.dateUrl }
 			],
 			submitButtonText: 'Save and continue'
@@ -118,15 +122,17 @@ export function registerQaInspectorJourney(router: IRouter, service: ManageServi
 			return res.redirect(urls.questionUrl);
 		}
 		const caseRecord = res.locals.inspectorCase as InspectorCase;
+		// the select's value is the inspector id, the QA inspector is saved with their name
+		const inspectorName = resolveQaInspectorDisplayName(draft.name);
 
 		await addQaInspector(service.db, caseRecord.id, {
-			name: draft.name,
+			name: inspectorName,
 			appointmentDate: draft.appointedDate ? new Date(draft.appointedDate) : new Date()
 		});
 		clearQaInspectorDraft(req, reference);
 
 		await updateCaseHistory(service, req, service.db, { qaInspectorName: null }, {}, reference, getCurrentUser(req), {
-			qaInspectorName: `QA inspector ${draft.name} added`
+			qaInspectorName: `QA inspector ${inspectorName} added`
 		});
 		pushAlertToSession(req, 'success', 'QA inspector added');
 

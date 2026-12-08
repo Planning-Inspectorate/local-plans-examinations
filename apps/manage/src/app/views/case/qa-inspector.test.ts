@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it, mock } from 'node:test';
 import type { IRouter } from 'express';
 import { registerQaInspectorJourney } from './qa-inspector.ts';
+import { questions } from './questions.ts';
 
 const REFERENCE = 'LP-TEST-001';
 
@@ -26,8 +27,9 @@ function createDb() {
 	return db as never as Record<string, any>;
 }
 
-function createService(db: Record<string, any>) {
-	return { db, logger: { error: mock.fn(), info: mock.fn() } } as never;
+function createService(db: Record<string, any>, overrides: Record<string, unknown> = {}) {
+	// auth is disabled by default, so the QA inspector select keeps its default options
+	return { db, authDisabled: true, logger: { error: mock.fn(), info: mock.fn() }, ...overrides } as never;
 }
 
 /** register the journeys with a fake router to capture the registered route handlers */
@@ -122,6 +124,59 @@ describe('qa inspector check page (confirm details)', () => {
 		assert.equal(locals.submitButtonText, 'Save and continue');
 	});
 
+	it('shows the name of the inspector selected from the QA inspector options', async () => {
+		const db = createDb();
+		ROUTES = registerRoutes(createService(db));
+		const res = createRes();
+		const req = {
+			params: { reference: REFERENCE },
+			session: { qaInspectorDrafts: { [REFERENCE]: { name: 'inspector-2', appointedDate: '2026-11-24' } } }
+		};
+
+		await runHandler('GET /examination/qa-inspector/check', req, res);
+
+		const locals = res.render.mock.calls[0].arguments[1];
+		assert.equal(locals.answersToReview[0].value, 'Inspector 2');
+	});
+
+	it('loads the inspectors group into the QA inspector options when auth is enabled', async (t) => {
+		const originalOptions = (questions as Record<string, any>).qaInspectorName.options;
+		t.after(() => {
+			(questions as Record<string, any>).qaInspectorName.options = originalOptions;
+		});
+		const listAllGroupMembers = mock.fn(async () => [
+			{ id: 'entra-user-1', displayName: 'Alice Smith' },
+			{ id: 'entra-user-2', displayName: 'Bob Jones' }
+		]);
+		const db = createDb();
+		ROUTES = registerRoutes(
+			createService(db, {
+				authDisabled: false,
+				entraGroupIds: { inspectors: 'inspectors-group' },
+				getEntraClient: mock.fn(() => ({ listAllGroupMembers }))
+			})
+		);
+		const res = createRes();
+		const req = {
+			params: { reference: REFERENCE },
+			session: { qaInspectorDrafts: { [REFERENCE]: { name: 'entra-user-2', appointedDate: '2026-11-24' } } }
+		};
+
+		await runHandler('GET /examination/qa-inspector/check', req, res);
+
+		assert.equal(listAllGroupMembers.mock.callCount(), 1);
+		assert.deepEqual((listAllGroupMembers.mock.calls[0] as unknown as { arguments: unknown[] }).arguments, [
+			'inspectors-group'
+		]);
+		assert.deepEqual((questions as Record<string, any>).qaInspectorName.options, [
+			{ value: '', text: '' },
+			{ value: 'entra-user-1', text: 'Alice Smith' },
+			{ value: 'entra-user-2', text: 'Bob Jones' }
+		]);
+		const locals = res.render.mock.calls[0].arguments[1];
+		assert.equal(locals.answersToReview[0].value, 'Bob Jones');
+	});
+
 	it('defaults the appointment date to today when the draft has none', async () => {
 		const db = createDb();
 		ROUTES = registerRoutes(createService(db));
@@ -178,6 +233,25 @@ describe('qa inspector confirm submission', () => {
 		assert.equal(req.session.qaInspectorDrafts[REFERENCE], undefined);
 		assert.equal(res.redirect.mock.callCount(), 1);
 		assert.equal(res.redirect.mock.calls[0].arguments[0], '/case/LP-TEST-001/examination');
+	});
+
+	it('saves the name of the inspector selected from the QA inspector options', async () => {
+		const db = createDb();
+		ROUTES = registerRoutes(createService(db));
+		const res = createRes();
+		const req = {
+			params: { reference: REFERENCE },
+			body: {},
+			session: { qaInspectorDrafts: { [REFERENCE]: { name: 'inspector-3', appointedDate: '2026-11-24' } } }
+		};
+
+		await runHandler('POST /examination/qa-inspector/check', req, res);
+
+		const created = db.qaInspector.create.mock.calls[0].arguments[0];
+		assert.equal(created.data.name, 'Inspector 3');
+		// the case history records the inspector's name, not the selected option's value
+		assert.equal(db.case.update.mock.callCount(), 1);
+		assert.match(JSON.stringify(db.case.update.mock.calls[0].arguments[0]), /QA inspector Inspector 3 added/);
 	});
 
 	it('does not save when there is no submitted name', async () => {

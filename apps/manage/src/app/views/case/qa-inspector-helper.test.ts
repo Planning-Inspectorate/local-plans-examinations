@@ -10,8 +10,10 @@ import {
 	getQaInspectorDraft,
 	setQaInspectorDraft,
 	updateQaInspectorDraft,
-	qaInspectorDraftAnswers
+	qaInspectorDraftAnswers,
+	resolveQaInspectorDisplayName
 } from './qa-inspector-helper.ts';
+import { questions } from './questions.ts';
 
 function createReq(session: Record<string, unknown> = {}) {
 	return { session } as unknown as Parameters<typeof setQaInspectorDraft>[0];
@@ -108,6 +110,30 @@ describe('qa-inspector-helper drafts', () => {
 			assert.equal(draft.appointedDate, undefined);
 			assert.equal(draft.lastEdited, 'date');
 		});
+	});
+});
+
+describe('qa-inspector-helper resolveQaInspectorDisplayName', () => {
+	it('returns the text of the selected QA inspector option', () => {
+		assert.equal(resolveQaInspectorDisplayName('inspector-1'), 'Inspector 1');
+	});
+
+	it('uses the loaded inspector options', (t) => {
+		const qaInspectorQuestion = (questions as Record<string, any>).qaInspectorName;
+		const originalOptions = qaInspectorQuestion.options;
+		t.after(() => {
+			qaInspectorQuestion.options = originalOptions;
+		});
+		qaInspectorQuestion.options = [
+			{ value: '', text: '' },
+			{ value: 'entra-user-1', text: 'Alice Smith' }
+		];
+
+		assert.equal(resolveQaInspectorDisplayName('entra-user-1'), 'Alice Smith');
+	});
+
+	it('falls back to the stored value when it is not one of the options', () => {
+		assert.equal(resolveQaInspectorDisplayName('Jane Inspector'), 'Jane Inspector');
 	});
 });
 
