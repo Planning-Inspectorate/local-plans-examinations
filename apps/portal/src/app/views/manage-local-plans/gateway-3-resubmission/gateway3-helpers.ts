@@ -141,3 +141,15 @@ export function getLpaResubmissionDocuments(documents: CaseDocument[], submissio
 	const softDeletedDocs = allDocs.filter((d) => d.isDeleted);
 	return softDeletedDocs.length > 0 ? softDeletedDocs : allDocs;
 }
+
+/**
+ * Date a BO report was issued: the submission's completionDate, which the BO
+ * sets when it issues the decision. Falls back to the report upload date only
+ * when no completionDate has been recorded.
+ */
+export function getReportIssuedDate(
+	submission: { completionDate: Date | null } | undefined,
+	reportDoc: CaseDocument | undefined
+): Date | null | undefined {
+	return submission?.completionDate ?? reportDoc?.latestDocumentVersion?.dateCreated;
+}
