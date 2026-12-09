@@ -200,22 +200,25 @@ describe('GovNotifyClient', () => {
 	});
 
 	describe('sendAuthCode', () => {
+		const personalisation = {
+			securityCode: 'ABCDEFGH',
+			codeExpiry: '20',
+			planRef: 'PLAN-123456',
+			contactInfo: '0303 444 5000'
+		};
+
 		it('should call sendEmail with authCode template and reference', async () => {
 			const { client, mockNotify } = createTestClient({ authCode: 'auth-template-id' });
 			mockNotify.sendEmail.mock.mockImplementation(async () => ({}));
 
-			await client.sendAuthCode(
-				'user@example.com',
-				{ authCode: 'XYZABC', expiryMinutes: '20' },
-				'portal-login:PLAN-123456'
-			);
+			await client.sendAuthCode('user@example.com', personalisation, 'portal-login:PLAN-123456');
 
 			assert.strictEqual(mockNotify.sendEmail.mock.callCount(), 1);
 			const [templateId, email, options] = mockNotify.sendEmail.mock.calls[0].arguments;
 			assert.strictEqual(templateId, 'auth-template-id');
 			assert.strictEqual(email, 'user@example.com');
 			assert.deepStrictEqual(options, {
-				personalisation: { authCode: 'XYZABC', expiryMinutes: '20' },
+				personalisation,
 				reference: 'portal-login:PLAN-123456'
 			});
 		});
@@ -224,10 +227,10 @@ describe('GovNotifyClient', () => {
 			const { client, mockNotify } = createTestClient({ authCode: 'auth-template-id' });
 			mockNotify.sendEmail.mock.mockImplementation(async () => ({}));
 
-			await client.sendAuthCode('user@example.com', { authCode: 'XYZABC', expiryMinutes: '20' });
+			await client.sendAuthCode('user@example.com', personalisation);
 
 			const [, , options] = mockNotify.sendEmail.mock.calls[0].arguments;
-			assert.deepStrictEqual(options, { personalisation: { authCode: 'XYZABC', expiryMinutes: '20' } });
+			assert.deepStrictEqual(options, { personalisation });
 		});
 
 		it('should propagate the NotifyError when Notify rejects the email', async () => {
@@ -239,7 +242,7 @@ describe('GovNotifyClient', () => {
 			});
 
 			await assert.rejects(
-				() => client.sendAuthCode('user@example.com', { authCode: 'XYZABC', expiryMinutes: '20' }),
+				() => client.sendAuthCode('user@example.com', personalisation),
 				(err) => {
 					assert.ok(err instanceof NotifyError);
 					assert.strictEqual(err.reason, NotifyErrorReason.TRIAL_MODE);
@@ -253,7 +256,7 @@ describe('GovNotifyClient', () => {
 				const { logger, client, mockNotify } = createTestClient({ authCode });
 
 				await assert.rejects(
-					() => client.sendAuthCode('user@example.com', { authCode: 'XYZABC', expiryMinutes: '20' }),
+					() => client.sendAuthCode('user@example.com', personalisation),
 					(err) => {
 						assert.strictEqual(err.message, 'Auth code template ID is not configured');
 						// a configuration problem, not a response from Notify
