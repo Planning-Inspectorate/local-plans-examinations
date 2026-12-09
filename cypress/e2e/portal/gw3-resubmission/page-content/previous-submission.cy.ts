@@ -25,8 +25,9 @@ describe('Gateway 3 submission 2 previous submissions page content', () => {
 		loadPlanDetails().then((plan) => {
 			gateway3ResubmissionPage.visit(plan.urlReference);
 			gateway3ResubmissionPage.verifyLoaded('2');
-			gateway3ResubmissionPage.verifyReport(1, SUBMISSION_1.reports, `shared on ${SUBMISSION_1.reportDate}`);
-			gateway3ResubmissionPage.verifyPreviousSubmissions(plan.urlReference, [SUBMISSION_1.date]);
+			gateway3ResubmissionPage.verifyReportLinkRow(1);
+			gateway3ResubmissionPage.reportRow.should('contain.text', `(issued ${SUBMISSION_1.reportDate})`);
+			gateway3ResubmissionPage.verifySubmissionRow(1, plan.urlReference, SUBMISSION_1.date);
 		});
 	});
 
@@ -62,27 +63,40 @@ describe('Gateway 3 submission 3 previous submissions page content', () => {
 
 	afterEach(() => cy.task('clearDb'));
 
-	it('Displays the Submission 2 report and both previous submissions', { tags: ['regression'] }, () => {
-		loadPlanDetails().then((plan) => {
-			gateway3ResubmissionPage.visit(plan.urlReference);
-			gateway3ResubmissionPage.verifyLoaded('3');
-			gateway3ResubmissionPage.verifyReport(2, [SUBMISSION_2.report], `shared on ${todayDisplayDate()}`);
-			gateway3ResubmissionPage.verifyPreviousSubmissions(plan.urlReference, [SUBMISSION_1.date, todayDisplayDate()]);
-		});
-	});
+	it(
+		'Displays the Submission 2 report and both previous submissions in descending order',
+		{ tags: ['regression'] },
+		() => {
+			loadPlanDetails().then((plan) => {
+				gateway3ResubmissionPage.visit(plan.urlReference);
+				gateway3ResubmissionPage.verifyLoaded('3');
+				gateway3ResubmissionPage.verifyReportLinkRow(2);
+				gateway3ResubmissionPage.reportRow.should('contain.text', `(issued ${todayDisplayDate()})`);
+				// LPBO-467: previous submissions are listed in descending order (2, then 1)
+				gateway3ResubmissionPage.verifySubmissionRow(2, plan.urlReference, todayDisplayDate());
+				gateway3ResubmissionPage.verifySubmissionRow(1, plan.urlReference, SUBMISSION_1.date);
+				gateway3ResubmissionPage.verifySubmissionRowsOrder([2, 1]);
+			});
+		}
+	);
 
 	it('Displays the Submission 2 page with its report and new or updated documents', { tags: ['regression'] }, () => {
 		loadPlanDetails().then((plan) => {
 			gateway3PreviousSubmissionPage.visitSubmission(plan.urlReference, 2);
 			gateway3PreviousSubmissionPage.verifyLoaded('2');
-			gateway3PreviousSubmissionPage.verifyReport(2, [SUBMISSION_2.report], `shared on ${todayDisplayDate()}`);
-			gateway3PreviousSubmissionPage.verifyPreviousSubmissions(plan.urlReference, [SUBMISSION_1.date]);
+			gateway3PreviousSubmissionPage.verifyReportLinkRow(2);
+			gateway3PreviousSubmissionPage.reportRow.should('contain.text', `(issued ${todayDisplayDate()})`);
+			gateway3PreviousSubmissionPage.verifySubmissionRow(1, plan.urlReference, SUBMISSION_1.date);
 			gateway3PreviousSubmissionPage.submissionCopy.should(
 				'contain.text',
 				`Your submission was sent on ${todayDisplayDate()}`
 			);
 			gateway3PreviousSubmissionPage.newDocumentsTable.should('contain.text', SUBMISSION_2.document);
-			gateway3PreviousSubmissionPage.verifyFileDownloads(gateway3PreviousSubmissionPage.reportRow, SUBMISSION_2.report);
+			gateway3PreviousSubmissionPage.verifyFileDownloads(
+				gateway3PreviousSubmissionPage.reportRow,
+				SUBMISSION_2.report,
+				'View report'
+			);
 			gateway3PreviousSubmissionPage.verifyFileDownloads(
 				gateway3PreviousSubmissionPage.newDocumentsTable,
 				SUBMISSION_2.document

@@ -47,7 +47,7 @@ describe('Gateway 3 resubmission page', () => {
 
 	it('renders the page heading with submission number and plan caption', () => {
 		const html = renderResubmission();
-		assert.ok(html.includes('Gateway 3 submission 2'), 'expected heading with submission number');
+		assert.ok(html.includes('Gateway 3, submission 2'), 'expected heading with submission number');
 		assert.ok(html.includes('East Borough Local Plan'), 'expected plan caption');
 	});
 
@@ -57,14 +57,18 @@ describe('Gateway 3 resubmission page', () => {
 		assert.ok(html.includes('govuk-tag--red'), 'expected red tag class');
 	});
 
-	it('renders the submission report with download link and shared date', () => {
+	it('renders the submission report as a View report link with issued date', () => {
 		const html = renderResubmission();
 		assert.ok(html.includes('Submission 1 report'), 'expected report row heading with previous submission count');
-		assert.ok(html.includes('gateway-3-report.pdf'), 'expected report filename');
-		assert.ok(html.includes('shared on 15 October 2026'), 'expected shared on date');
+		assert.ok(html.includes('View report'), 'expected View report link text');
+		assert.ok(
+			html.includes('href="/manage-local-plans/PLAN-001/gateway-3-resubmission/download-document/abc123"'),
+			'expected report download href'
+		);
+		assert.ok(html.includes('(issued 15 October 2026)'), 'expected issued date');
 	});
 
-	it('renders multiple report documents as bullet points', () => {
+	it('renders a single View report link when multiple report documents exist', () => {
 		const html = renderResubmission({
 			reportDocuments: [
 				{ fileName: 'report-doc1.pdf', downloadUrl: '#1', dateIssued: '15 October 2026' },
@@ -72,17 +76,17 @@ describe('Gateway 3 resubmission page', () => {
 				{ fileName: 'report-doc3.docx', downloadUrl: '#3', dateIssued: '15 October 2026' }
 			]
 		});
-		assert.ok(html.includes('govuk-list--bullet'), 'expected bullet list for multiple reports');
-		assert.ok(html.includes('report-doc1.pdf'), 'expected first report doc');
-		assert.ok(html.includes('report-doc2.jpg'), 'expected second report doc');
-		assert.ok(html.includes('report-doc3.docx'), 'expected third report doc');
+		const reportLinks = html.match(/data-cy="download-report"/g) ?? [];
+		assert.strictEqual(reportLinks.length, 1, 'expected a single View report link');
+		assert.ok(html.includes('View report'), 'expected View report link text');
 	});
 
-	it('renders previous submissions with submitted date', () => {
+	it('renders each previous submission as its own row with a View all documents link', () => {
 		const html = renderResubmission();
-		assert.ok(html.includes('Previous submissions'), 'expected previous submissions heading');
-		assert.ok(html.includes('Submission 1'), 'expected submission 1');
-		assert.ok(html.includes('submitted on 1 October 2026'), 'expected submitted date');
+		assert.ok(!html.includes('Previous submissions'), 'expected no grouped previous submissions row');
+		assert.ok(html.includes('data-cy="previous-submission-row-1"'), 'expected a row per previous submission');
+		assert.ok(html.includes('View all documents'), 'expected View all documents link text');
+		assert.ok(html.includes('(submitted 1 October 2026)'), 'expected submitted date');
 	});
 
 	it('renders the save and come back later link', () => {
@@ -91,13 +95,21 @@ describe('Gateway 3 resubmission page', () => {
 		assert.ok(html.includes('data-cy="save-and-come-back"'), 'expected save data-cy');
 	});
 
+	it('labels the previous submission copy with the submitted round rather than the pending round', () => {
+		const html = renderResubmission({
+			submissionNumber: 3,
+			previousSubmissionNumber: 2,
+			previousSubmissionDate: '20 October 2026',
+			previousSubmitter: 'lpa@example.com'
+		});
+		assert.ok(html.includes('Gateway 3 submission 2: 20 October 2026 by lpa@example.com'));
+	});
+
 	it('renders the new or updated documents section heading and copy', () => {
 		const html = renderResubmission();
 		assert.ok(html.includes('New or updated documents'), 'expected new documents heading');
 		assert.ok(
-			html.includes(
-				'Add any new documents or updated documents that are relevant to your resubmission as outlined in the report'
-			),
+			html.includes('Add any new or updated documents as indicated in your report.'),
 			'expected documents copy'
 		);
 	});
@@ -212,17 +224,19 @@ describe('Gateway 3 previous submission page template', () => {
 		assert.ok(html.includes('East Borough Local Plan'), 'expected plan caption');
 	});
 
-	it('renders the resubmission required status tag', () => {
+	it('renders the resubmission required status tag on one line', () => {
 		const html = renderPreviousSubmission();
 		assert.ok(html.includes('Resubmission required'), 'expected status tag');
 		assert.ok(html.includes('govuk-tag--red'), 'expected red tag');
+		assert.ok(html.includes('pins-tag--nowrap'), 'expected tag not to wrap');
 	});
 
-	it('renders the report document with issued date for submission 1', () => {
+	it('renders the report as a View report link with issued date for submission 1', () => {
 		const html = renderPreviousSubmission();
 		assert.ok(html.includes('Submission 1 report'), 'expected report heading');
-		assert.ok(html.includes('GW3Report.pdf'), 'expected report filename');
-		assert.ok(html.includes('issued 15 October 2026'), 'expected issued date');
+		assert.ok(html.includes('data-cy="download-report">View report'), 'expected View report link');
+		assert.ok(!html.includes('GW3Report.pdf'), 'should not show the report filename');
+		assert.ok(html.includes('(issued 15 October 2026)'), 'expected issued date');
 	});
 
 	it('renders submission metadata copy', () => {
@@ -271,12 +285,14 @@ describe('Gateway 3 previous submission page template', () => {
 			resubmissionDocuments: []
 		});
 		assert.ok(html.includes('Gateway 3; submission 2'), 'expected heading with submission 2');
-		assert.ok(html.includes('Previous submissions'), 'expected previous submissions');
-		assert.ok(html.includes('Submission 1'), 'expected submission 1 link');
-		assert.ok(html.includes('submitted on 1 October 2026'), 'expected submitted date');
+		assert.ok(!html.includes('Previous submissions'), 'expected no grouped previous submissions row');
+		assert.ok(html.includes('data-cy="previous-submission-row-1"'), 'expected a row for submission 1');
+		assert.ok(html.includes('data-cy="view-all-documents">View all documents'), 'expected View all documents link');
+		assert.ok(!html.includes('>Submission 1</a>'), 'should not label the link Submission 1');
+		assert.ok(html.includes('(submitted 1 October 2026)'), 'expected submitted date');
 		assert.ok(html.includes('Submission 2 report'), 'expected submission 2 report label');
-		assert.ok(html.includes('shared on 15 October 2026'), 'expected shared on wording for resubmission');
-		assert.ok(!html.includes('issued 15 October 2026'), 'should not use issued wording for resubmission');
+		assert.ok(html.includes('(issued 15 October 2026)'), 'expected issued wording for resubmission');
+		assert.ok(!html.includes('shared on'), 'should not use shared on wording');
 		assert.ok(!html.includes('New or updated documents'), 'should not show new documents section when empty');
 	});
 
