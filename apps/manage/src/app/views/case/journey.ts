@@ -18,7 +18,7 @@ import {
 } from '../../util/journey-util.ts';
 import { EXAMINING_INSPECTOR_FIELDS } from '../../classes/case-field-mappings.ts';
 import { NUM_GW3_SUBMISSIONS_QUESTIONS } from '@pins/local-plans-database/src/seed/static-data/ids/document-set.ts';
-import { createGateway3DecisionQuestion } from './questions.ts';
+import { createGateway3DecisionQuestion, createQaInspectorQuestions } from './questions.ts';
 
 type JourneyWithReference = Journey & {
 	caseReference: string;
@@ -795,20 +795,22 @@ export function createGateway3AssessorJourney(req: Request, response: JourneyRes
 export function createQaInspectorJourney(req: Request, response: JourneyResponse, questions: Record<string, any>) {
 	const examinationUrl = `${req.baseUrl}/examination`;
 	const qaInspectorUrl = `${examinationUrl}/${COMMON_CONSTS.QA_INSPECTOR_BASE_PATH}`;
-	// dynamic-forms renders the section name as the page caption above the question
-	// heading, so the plan reference is used as the section name (LPBO-478 QA fix)
-	const planReference = typeof req.params.reference === 'string' && req.params.reference ? req.params.reference : '';
+	// LPBO-478 QA fix: show the plan reference as the page caption above each question
+	const planReference = typeof req.params.reference === 'string' ? req.params.reference : '';
+	const qaQuestions: Record<string, any> = createQaInspectorQuestions(planReference);
+	// keep the inspector options loaded into the shared question for this request
+	qaQuestions.qaInspectorName.options = questions.qaInspectorName.options;
 
 	const journey = new Journey({
 		journeyId: COMMON_CONSTS.QA_INSPECTOR_JOURNEY_ID,
 		sections: [
-			new Section(planReference || 'QA inspector', COMMON_CONSTS.QA_INSPECTOR_SECTION)
-				.addQuestion(questions.qaInspectorName)
-				.addQuestion(questions.qaInspectorAppointmentDate)
+			new Section('QA inspector', COMMON_CONSTS.QA_INSPECTOR_SECTION)
+				.addQuestion(qaQuestions.qaInspectorName)
+				.addQuestion(qaQuestions.qaInspectorAppointmentDate)
 		],
 		// after answering the questions, go to the "Confirm QA inspector details" page
 		taskListUrl: 'check',
-		journeyTemplate: 'views/layouts/forms-question-with-plan-reference.njk',
+		journeyTemplate: 'views/layouts/forms-question.njk',
 		taskListTemplate: 'views/layouts/forms-check-your-answers.njk',
 		journeyTitle: 'QA inspector',
 		returnToListing: false,

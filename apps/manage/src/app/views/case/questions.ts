@@ -1900,6 +1900,30 @@ export function createGateway3DecisionQuestion(submissionId: number, pageCaption
 	return decisionQuestion;
 }
 
+/**
+ * Create the add QA inspector questions with the plan reference as the page caption.
+ * Created per request so the shared questions are not changed; forms-question.njk shows
+ * `question.viewData.pageCaption` above the question heading.
+ * @param pageCaption - the page caption shown above the question title.
+ * @returns the qaInspectorName and qaInspectorAppointmentDate questions.
+ */
+export function createQaInspectorQuestions(pageCaption: string): Record<string, Question> {
+	const qaQuestions = createQuestions(
+		Object.fromEntries(
+			['qaInspectorName', 'qaInspectorAppointmentDate'].map((key) => [
+				key,
+				{ ...caseQuestions[key], viewData: { ...caseQuestions[key].viewData, pageCaption } }
+			])
+		),
+		allQuestionClasses,
+		{},
+		{ continueButtonText: 'Save and continue' }
+	);
+
+	Object.values(qaQuestions).forEach(exposeViewDataOnQuestion);
+	return qaQuestions;
+}
+
 // LPBO-478: unanswered rows in the Examination tab's simplified QA/Fact-check sections show 'Not provided'
 // (these clones are only used by the examination journey, so the text override does not affect other journeys)
 for (const key of [

@@ -494,9 +494,7 @@ describe('createQaInspectorJourney', () => {
 			(section: { segment: string }) => section.segment === COMMON_CONSTS.QA_INSPECTOR_SECTION
 		);
 		assert.ok(section);
-		// LPBO-478 QA fix: the section name is the page caption on the question pages,
-		// so it carries the plan reference
-		assert.equal(section.name, 'LP-TEST-001');
+		assert.equal(section.name, 'QA inspector');
 		assert.deepEqual(
 			section.questions.map((question: { url: string }) => question.url),
 			['who-is-the-qa-inspector', 'when-was-the-qa-inspector-appointed']
@@ -506,7 +504,19 @@ describe('createQaInspectorJourney', () => {
 		assert.equal(qaInspectorQuestion.viewFolder, 'select');
 		assert.ok(qaInspectorQuestion.options.some((option: { value: string }) => option.value === 'inspector-1'));
 		assert.equal(journey.taskListUrl, '/case/LP-TEST-001/examination/qa-inspector/check');
-		assert.equal(journey.journeyTemplate, 'views/layouts/forms-question-with-plan-reference.njk');
+		assert.equal(journey.journeyTemplate, 'views/layouts/forms-question.njk');
+		// LPBO-478 QA fix: forms-question.njk shows the plan reference as the page caption
+		for (const question of section.questions) {
+			const viewModel = question.toViewModel({
+				params: { reference: 'LP-TEST-001', section: section.segment, question: question.url },
+				section,
+				journey
+			});
+			assert.equal(viewModel.question.viewData.pageCaption, 'LP-TEST-001');
+		}
+		// the shared questions are not changed
+		assert.equal(questions.qaInspectorName.viewData?.pageCaption, undefined);
+		assert.equal(questions.qaInspectorAppointmentDate.viewData?.pageCaption, undefined);
 	});
 });
 
