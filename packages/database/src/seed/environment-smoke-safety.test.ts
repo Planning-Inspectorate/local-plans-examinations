@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { assertEnvironmentSmokeDatabase, isTestDatabaseConnectionString } from './environment-smoke-safety.ts';
+import {
+	assertEnvironmentSmokeDatabase,
+	isTestDatabaseConnectionString,
+	isTrainingDatabaseConnectionString
+} from './environment-smoke-safety.ts';
 
 const testConnectionString =
 	'sqlserver://pins-sql-local-plans-primary-test.database.windows.net;database=pins-sqldb-local-plans-test;user=test-user;password=test-password';
@@ -54,5 +58,26 @@ describe('environment smoke database safety', () => {
 			'Server=tcp:pins-sql-local-plans-primary-test.database.windows.net,1433;Initial Catalog=pins-sqldb-local-plans-test;User ID=test-user;Password=test-password';
 
 		assert.equal(isTestDatabaseConnectionString(connectionString), true);
+	});
+
+	it('allows the Training SQL host and database', () => {
+		const connectionString =
+			'sqlserver://pins-sql-local-plans-primary-training.database.windows.net;database=pins-sqldb-local-plans-training;user=test-user;password=test-password';
+
+		assert.equal(isTrainingDatabaseConnectionString(connectionString), true);
+	});
+
+	it('rejects a non-Training SQL host', () => {
+		const connectionString =
+			'sqlserver://pins-sql-local-plans-primary-test.database.windows.net;database=pins-sqldb-local-plans-training;user=test-user;password=test-password';
+
+		assert.equal(isTrainingDatabaseConnectionString(connectionString), false);
+	});
+
+	it('rejects a non-Training SQL database', () => {
+		const connectionString =
+			'sqlserver://pins-sql-local-plans-primary-training.database.windows.net;database=pins-sqldb-local-plans-prod;user=test-user;password=test-password';
+
+		assert.equal(isTrainingDatabaseConnectionString(connectionString), false);
 	});
 });
