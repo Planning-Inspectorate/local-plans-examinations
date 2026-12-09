@@ -5,10 +5,10 @@ export class PortalHeaderAndFooter extends BasePage {
 		return cy.getByData(item);
 	}
 
-	verifyServiceInformation(...links: string[]) {
+	verifyServiceInformation(links: { text: string; href: string }[]) {
 		cy.contains('h3', 'Service information').should('be.visible');
-		links.forEach((link) => {
-			this.serviceInformationLink(link).should('be.visible');
+		links.forEach(({ text, href }) => {
+			this.serviceInformationLink(text).should('be.visible').and('have.attr', 'href', href);
 		});
 	}
 }
