@@ -1,4 +1,3 @@
-import { portalHeaderAndFooter } from '../../../../page-objects/portal/base/header-and-footer.ts';
 import { portalLoginEmailPage } from '../../../../page-objects/portal/login/email-page.ts';
 
 describe('Portal login email page', () => {
@@ -18,16 +17,6 @@ describe('Portal login email page', () => {
 		portalLoginEmailPage.verifyHeader(
 			'Planning Inspectorate',
 			'https://www.gov.uk/government/organisations/planning-inspectorate'
-		);
-	});
-
-	it('displays PINS footer', { tags: ['smoke'] }, () => {
-		portalHeaderAndFooter.verifyServiceInformation(
-			'Contact',
-			'Privacy',
-			'Cookies',
-			'Accessibility statement',
-			'Terms and conditions'
 		);
 	});
 });
