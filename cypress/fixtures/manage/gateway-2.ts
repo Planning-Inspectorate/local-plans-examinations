@@ -217,3 +217,54 @@ export const workshopSetupExpectedAnswers = [
 		display: workshopSetUp.expectedNumberOfDays.displayNumberOfDays
 	}
 ];
+
+export const gateway2ReviewDocumentsAnswer = {
+	row: 'Submission documents',
+	heading: 'Submitted GW2 documents',
+	path: 'gateway2Documents',
+	documentSections: {
+		procedural: {
+			heading: 'Procedural documents'
+		},
+		consultation: {
+			heading: 'Consultation documents'
+		},
+		planContent: {
+			heading: 'Plan content, evidence and background'
+		}
+	}
+} as const;
+
+interface documentRow {
+	label: string;
+	path: string;
+}
+export const gateway2ConsultationDocuments: Record<string, documentRow> = {
+	coverLetter: { label: 'Gateway 2 cover letter', path: 'covering-letter' },
+	localPlanTimetable: { label: 'Local plan timetable', path: 'local-plan-timetable' },
+	projectInitiationDocument: { label: 'Project initiation document', path: 'project-initiation-document' },
+	draftStatementOfCompliance: { label: 'Draft statement of compliance', path: 'draft-stat-compliance' },
+	draftStatementOfSoundness: { label: 'Draft statement of soundness', path: 'draft-stat-soundness' },
+
+	noticeOfIntention: { label: 'Notice of intention to commence local plan preparation', path: 'notice-of-intent' },
+	scopingConsultation: { label: 'Scoping consultation documents', path: 'scoping-cons' },
+	summaryOfScopingConsultationFeedback: { label: 'Summary of scoping consultation feedback', path: 'cons-summ' },
+	summaryOfConsultationOnPlan: {
+		label: 'Summary of consultation on proposed local plan content and evidence',
+		path: 'summary-of-consultation'
+	},
+	gateway1SelfAssessment: { label: 'Gateway 1 self-assessment', path: 'g1-self-assess' },
+	consultationOfProposedPlan: {
+		label: 'Consultation on proposed local plan content and evidence',
+		path: 'cons-of-proposed'
+	},
+	evidenceOnEngagement: {
+		label: 'Evidence on engagement between plan-making authorities and relevant bodies',
+		path: 'evidence-on-engagement'
+	},
+
+	planContent: { label: 'Plan content', path: 'plan-content' },
+	evidenceAndProgress: { label: 'Evidence and progress', path: 'evidence-and-progress' },
+	latestPolicies: { label: 'Latest policies map', path: 'latest-policies-map' },
+	digitalSupportingMaterial: { label: 'Digital supporting material', path: 'digital-supporting-material' }
+} as const;

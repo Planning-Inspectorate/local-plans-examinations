@@ -138,5 +138,6 @@ export const gateway2SubmittedPlan = {
 	title: 'GW2SubmittedNotIssued',
 	submittedDate: '12 September 2026',
 	coveringLetter: 'test-document.pdf',
-	timetableFiles: ['test-document.docx', 'test-document.xlsx']
+	timetableFiles: ['test-document.docx', 'test-document.xlsx'],
+	evidenceOnEngagement: 'test-document.xlsx'
 };

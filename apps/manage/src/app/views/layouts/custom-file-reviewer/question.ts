@@ -1,6 +1,7 @@
 import { Question } from '@planning-inspectorate/dynamic-forms/src/questions/question.js';
 import { COMMON_CONSTS } from '../../../classes/common-consts.ts';
-import { frontOfficeGateway2questions } from '@pins/local-plans-lib/app/questions.ts';
+import { FRONT_OFFICE_GW2_TEXT_QUESTIONS, frontOfficeGateway2questions } from '@pins/local-plans-lib/app/questions.ts';
+import escape from 'escape-html';
 
 const EXCLUDED_DOCUMENT_TITLES = new Set(['workshop document']);
 
@@ -40,50 +41,73 @@ export default class CustomFileReviewerQuestion extends Question {
 			category: group.category,
 			rows: getReviewableDocuments(group).map((document: any) => {
 				const files = document.files ?? [];
+				const digitalSupportingMaterialUrl = document.url?.trim();
 
 				const fileLinksHtml =
-					files.length > 0
-						? files
-								.map((file: any) => {
-									const downloadUrl = `/case/${encodeURIComponent(reference)}/download-case-document/${encodeURIComponent(file.id)}`;
+					document.url !== undefined
+						? digitalSupportingMaterialUrl
+							? `<a class="govuk-link" href="${escape(
+									/^https?:\/\//i.test(digitalSupportingMaterialUrl)
+										? digitalSupportingMaterialUrl
+										: `https://${digitalSupportingMaterialUrl}`
+								)}" rel="noreferrer noopener" target="_blank">${escape(digitalSupportingMaterialUrl)}</a>`
+							: '<p class="govuk-body">Not provided</p>'
+						: files.length > 0
+							? files
+									.map((file: any) => {
+										const downloadUrl = `/case/${encodeURIComponent(reference)}/download-case-document/${encodeURIComponent(file.id)}`;
 
-									return `<a class="govuk-link" href="${downloadUrl}">${file.fileName}</a><br>`;
-								})
-								.join('')
-						: '<p class="govuk-body">Not provided</p>';
+										return `<a class="govuk-link" href="${downloadUrl}">${file.fileName}</a><br>`;
+									})
+									.join('')
+							: '<p class="govuk-body">Not provided</p>';
 
-				const questionConfig = Object.values(frontOfficeGateway2questions).find(
+				const questionConfig = [
+					...Object.values(frontOfficeGateway2questions),
+					...Object.values(FRONT_OFFICE_GW2_TEXT_QUESTIONS)
+				].find(
 					(question: any) =>
 						question.title.trim().replace(/\s+/g, ' ').toLowerCase() ===
 						document.title.trim().replace(/\s+/g, ' ').toLowerCase()
 				);
 
-				const actions = fileLinksHtml.includes('Not provided')
-					? [
-							{
-								href: questionConfig
-									? `/case/${encodeURIComponent(reference)}/${COMMON_CONSTS.GATEWAY_2_JOURNEY_ID}/gateway-2/${questionConfig.url}`
-									: '#',
-								text: 'Add',
-								visuallyHiddenText: document.title
-							}
-						]
-					: [
-							{
-								href: questionConfig
-									? `/case/${encodeURIComponent(reference)}/${COMMON_CONSTS.GATEWAY_2_JOURNEY_ID}/gateway-2/${questionConfig.url}/check`
-									: '#',
-								text: 'Manage',
-								visuallyHiddenText: document.title
-							},
-							{
-								href: questionConfig
-									? `/case/${encodeURIComponent(reference)}/${COMMON_CONSTS.GATEWAY_2_JOURNEY_ID}/gateway-2/${questionConfig.url}`
-									: '#',
-								text: 'Add',
-								visuallyHiddenText: document.title
-							}
-						];
+				const actions =
+					document.url !== undefined
+						? [
+								{
+									href: questionConfig
+										? `/case/${encodeURIComponent(reference)}/${COMMON_CONSTS.GATEWAY_2_JOURNEY_ID}/gateway-2/${questionConfig.url}`
+										: '#',
+									text: digitalSupportingMaterialUrl ? 'Change' : 'Add',
+									visuallyHiddenText: document.title
+								}
+							]
+						: fileLinksHtml.includes('Not provided')
+							? [
+									{
+										href: questionConfig
+											? `/case/${encodeURIComponent(reference)}/${COMMON_CONSTS.GATEWAY_2_JOURNEY_ID}/gateway-2/${questionConfig.url}`
+											: '#',
+										text: 'Add',
+										visuallyHiddenText: document.title
+									}
+								]
+							: [
+									{
+										href: questionConfig
+											? `/case/${encodeURIComponent(reference)}/${COMMON_CONSTS.GATEWAY_2_JOURNEY_ID}/gateway-2/${questionConfig.url}/check`
+											: '#',
+										text: 'Manage',
+										visuallyHiddenText: document.title
+									},
+									{
+										href: questionConfig
+											? `/case/${encodeURIComponent(reference)}/${COMMON_CONSTS.GATEWAY_2_JOURNEY_ID}/gateway-2/${questionConfig.url}`
+											: '#',
+										text: 'Add',
+										visuallyHiddenText: document.title
+									}
+								];
 
 				return {
 					key: { text: document.title },

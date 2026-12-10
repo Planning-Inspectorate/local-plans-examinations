@@ -57,7 +57,10 @@ export const COMMON_CONSTS = {
 		'scoping-cons',
 		'cons-summ',
 		'summary-of-consultation',
-		'evidence-on-engagement'
+		'evidence-on-engagement',
+		'plan-content',
+		'evidence-and-progress',
+		'latest-policies-map'
 	]
 };
 export const GATEWAY_SUBMISSION_FILE_UPLOAD_LIMIT_BYTES = 250 * 1000 * 1000; // 250MB

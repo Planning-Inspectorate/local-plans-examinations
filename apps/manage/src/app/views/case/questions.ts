@@ -53,7 +53,7 @@ import {
 	DUPLICATE_EXAMINATION_INSPECTOR_ERROR,
 	EXAMINING_INSPECTOR_FIELDS
 } from '../../classes/case-field-mappings.ts';
-import { FRONT_OFFICE_GW2_QUESTIONS } from '@pins/local-plans-lib/app/questions.ts';
+import { FRONT_OFFICE_GW2_QUESTIONS, FRONT_OFFICE_GW2_TEXT_QUESTIONS } from '@pins/local-plans-lib/app/questions.ts';
 import { fileUploadCountFormat } from '@pins/local-plans-lib/forms/custom-components/file-uploader/question.ts';
 
 type ManageQuestionConfig = BaseQuestionProps & Record<string, any>;
@@ -1322,6 +1322,10 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		title: 'Submission documents',
 		question: 'Submitted GW2 documents',
 		fieldName: 'gateway2Documents'
+	},
+	digitalSupportingMaterial: {
+		...FRONT_OFFICE_GW2_TEXT_QUESTIONS.digitalSupportingMaterial,
+		html: undefined
 	},
 	gateway2AssessorsName: {
 		type: COMPONENT_TYPES.SELECT,
