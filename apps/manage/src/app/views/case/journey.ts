@@ -349,13 +349,15 @@ export function createGateway2Journey(req: Request, response: JourneyResponse, q
 
 	const gateway2ReportManageUrl = `${gateway2Url}/report/${questions.gateway2ReportManage.url}`;
 
-	const backUrl = COMMON_CONSTS.GATEWAY_2_DOCUMENT_QUESTIONS.includes(String(req.params.question))
-		? gateway2DocumntUrl
-		: String(req.params.question) === String(questions.gateway2Report.url)
-			? gateway2ReportManageUrl
-			: String(req.query.returnTo) === 'timetable'
-				? timetableUrl
-				: gateway2Url;
+	const backUrl =
+		COMMON_CONSTS.GATEWAY_2_DOCUMENT_QUESTIONS.includes(String(req.params.question)) ||
+		String(req.params.question) === String(questions.digitalSupportingMaterial.url)
+			? gateway2DocumntUrl
+			: String(req.params.question) === String(questions.gateway2Report.url)
+				? gateway2ReportManageUrl
+				: String(req.query.returnTo) === 'timetable'
+					? timetableUrl
+					: gateway2Url;
 
 	const gateway2Section = new Section('Gateway 2', 'gateway-2')
 		.addQuestion(questions.gateway2ExpectedDate)
@@ -366,6 +368,7 @@ export function createGateway2Journey(req: Request, response: JourneyResponse, q
 	createGw2DocumentQuestions(questions).forEach((question) => {
 		gateway2Section.addQuestion(question).withCondition(() => false);
 	});
+	gateway2Section.addQuestion(questions.digitalSupportingMaterial).withCondition(() => false);
 	const journey = new Journey({
 		journeyId: COMMON_CONSTS.GATEWAY_2_JOURNEY_ID,
 		sections: [
@@ -848,7 +851,8 @@ const gateway2QuestionNames = new Set<string>([
 	'evidenceOnEngagement',
 	'planContent',
 	'evidenceAndProgress',
-	'latestPoliciesMap'
+	'latestPoliciesMap',
+	'digitalSupportingMaterial'
 ]);
 
 const gateway3QuestionNames = new Set<string>([

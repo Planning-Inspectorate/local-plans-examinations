@@ -105,7 +105,7 @@ describe('Gateway 2 updates', () => {
 		cy.task('seedCase');
 		cy.task('seedGateway2SubmittedDocuments');
 		openGateway2Page(gateway2SubmittedPlan.reference, gateway2SubmittedPlan.title);
-		gateway2Page.verifySummaryRowContains('Submission documents', '3 document(s)');
+		gateway2Page.verifySummaryRowContains('Submission documents', '4 document(s)');
 		gateway2Page.openActionLinkFor(gateway2WorkshopDocuments.row);
 		gateway2WorkshopDocumentsPage.verifyLoaded();
 		gateway2WorkshopDocumentsPage.uploadAndVerifyFile(gateway2WorkshopDocuments.fileName);
@@ -116,7 +116,7 @@ describe('Gateway 2 updates', () => {
 		gateway2Page.verifyLoaded(gateway2SubmittedPlan.title);
 		cy.reload();
 		gateway2Page.verifySummaryRowContains(gateway2WorkshopDocuments.row, gateway2WorkshopDocuments.fileName);
-		gateway2Page.verifySummaryRowContains('Submission documents', '3 document(s)');
+		gateway2Page.verifySummaryRowContains('Submission documents', '4 document(s)');
 		gateway2Page.openActionLinkFor('Submission documents');
 		gateway2SubmissionDocumentsPage.verifyLoaded();
 		gateway2SubmissionDocumentsPage.verifyWorkshopDocumentsAbsent();

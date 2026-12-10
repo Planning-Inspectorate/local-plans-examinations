@@ -39,8 +39,13 @@ export class Gateway2TabHandler extends OverviewPageLoadHandler {
 				{ folderName: 'cons-of-proposed', title: 'Consultation on proposed local plan content and evidence' },
 				{
 					folderName: 'evidence-on-engagement',
-					title: 'Evidence on engagement between plan making authorities and relevant bodies'
+					title: 'Evidence on engagement between plan-making authorities and relevant bodies'
 				}
+			],
+			'plan content, evidence and background': [
+				{ folderName: 'plan-content', title: 'Plan content' },
+				{ folderName: 'evidence-and-progress', title: 'Evidence and progress' },
+				{ folderName: 'latest-policies-map', title: 'Latest policies map' }
 			]
 		};
 
@@ -51,7 +56,7 @@ export class Gateway2TabHandler extends OverviewPageLoadHandler {
 			allDocumentSets.map(({ folderName }) => folderName)
 		);
 
-		const documentsByCategory = await Promise.all(
+		const documentsByCategory: DocumentsByCategory = await Promise.all(
 			Object.entries(gateway2DocumentSets).map(async ([category, documentSets]) => ({
 				category,
 				documents: await Promise.all(
@@ -84,6 +89,18 @@ export class Gateway2TabHandler extends OverviewPageLoadHandler {
 				additionalAssessors: true
 			}
 		});
+
+		const planContentDocuments = documentsByCategory.find(
+			({ category }) => category === 'plan content, evidence and background'
+		);
+		const digitalSupportingMaterialLink = journey2Data?.digitalSupportingMaterialLink;
+		if (planContentDocuments) {
+			planContentDocuments.documents.splice(1, 0, {
+				title: 'Digital supporting material',
+				files: [],
+				url: digitalSupportingMaterialLink ?? ''
+			});
+		}
 
 		await addUploadedDocumentDetailsToAnswers(
 			service,
@@ -163,6 +180,7 @@ type DocumentsByCategory = {
 	documents: {
 		title: string;
 		files: Awaited<ReturnType<typeof DocumentUtil.loadUploadedDocuments>>;
+		url?: string;
 	}[];
 }[];
 
@@ -183,7 +201,10 @@ function initaliseFileInSession(req: any, documentsByCategory: DocumentsByCatego
 		[`${caseRef}:scopingConsultationDocuments`]: { uploadedFiles: [] },
 		[`${caseRef}:consultationSummaryFeedbackScoping`]: { uploadedFiles: [] },
 		[`${caseRef}:consultationSummaryProposedContent`]: { uploadedFiles: [] },
-		[`${caseRef}:evidenceOnEngagement`]: { uploadedFiles: [] }
+		[`${caseRef}:evidenceOnEngagement`]: { uploadedFiles: [] },
+		[`${caseRef}:planContent`]: { uploadedFiles: [] },
+		[`${caseRef}:evidenceAndProgress`]: { uploadedFiles: [] },
+		[`${caseRef}:latestPoliciesMap`]: { uploadedFiles: [] }
 	};
 
 	const documentKeyMapping: Record<string, string> = {
@@ -198,7 +219,10 @@ function initaliseFileInSession(req: any, documentsByCategory: DocumentsByCatego
 		'Summary of consultation on proposed local plan content and evidence': 'consultationSummaryProposedContent',
 		'Gateway 1 self-assessment': 'gateway1SelfAssessment',
 		'Consultation on proposed local plan content and evidence': 'consultationOnProposedContent',
-		'Evidence on engagement between plan making authorities and relevant bodies': 'evidenceOnEngagement'
+		'Evidence on engagement between plan-making authorities and relevant bodies': 'evidenceOnEngagement',
+		'Plan content': 'planContent',
+		'Evidence and progress': 'evidenceAndProgress',
+		'Latest policies map': 'latestPoliciesMap'
 	};
 
 	const allDocsFlat = documentsByCategory.flatMap((category) => category.documents);

@@ -29,7 +29,11 @@ export async function seedGateway2SubmittedDocuments() {
 		// Content checks need document metadata; file transfers remain covered by upload/download journeys.
 		const documentGroups = [
 			{ documentSetId: DOCUMENT_SET_ID.G2_COVER_LETTER, fileNames: [gateway2SubmittedPlan.coveringLetter] },
-			{ documentSetId: DOCUMENT_SET_ID.G2_LOCAL_PLAN_TIMETABLE, fileNames: gateway2SubmittedPlan.timetableFiles }
+			{ documentSetId: DOCUMENT_SET_ID.G2_LOCAL_PLAN_TIMETABLE, fileNames: gateway2SubmittedPlan.timetableFiles },
+			{
+				documentSetId: DOCUMENT_SET_ID.G2_EVIDENCE_ON_ENGAGEMENT,
+				fileNames: [gateway2SubmittedPlan.evidenceOnEngagement]
+			}
 		];
 		for (const { documentSetId, fileNames } of documentGroups) {
 			for (const fileName of fileNames) {

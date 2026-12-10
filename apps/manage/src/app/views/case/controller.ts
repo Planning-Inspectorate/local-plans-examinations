@@ -387,7 +387,7 @@ export function updateCaseField(service: ManageService): SaveDataFn {
 											acc[key] =
 												contactMap[key] != ''
 													? userReadableId + ' phone changed from ' + contactMap[key] + ' to ' + data.answers.phone
-													: userReadableId + ' phone added ' + data.answers.phone;
+													: userReadableId + ' phone number ' + data.answers.phone + ' added';
 											break;
 										case 'lpaContact':
 											acc[key] = contactMap[key]
