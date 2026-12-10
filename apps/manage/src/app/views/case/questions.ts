@@ -516,9 +516,9 @@ const examinationPauseBaseQuestions: Record<string, ManageQuestionConfig> = {
 				noYearErrorMessage: 'The restart date must include a year',
 				noDayMonthErrorMessage: 'The restart date must include a day and month',
 				noDayYearErrorMessage: 'The restart date must include a day and year'
-			})
+			}),
+			pauseDateRangeValidator
 		],
-		pauseDateRangeValidator,
 		inputAttributes: { 'data-cy': 'examination-pause-end-date' }
 	},
 	examinationRestartDetail: {
