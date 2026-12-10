@@ -1186,7 +1186,7 @@ describe('examination document handlers', () => {
 
 		await middleware.downloadDocument(req, res, mock.fn() as unknown as NextFunction);
 
-		assert.deepEqual(download.mock.calls[0].arguments, [service, 'document-guid', res]);
+		assert.deepEqual(download.mock.calls[0].arguments, [service, { documentGuid: 'document-guid' }, res]);
 		download.mock.restore();
 	});
 });
