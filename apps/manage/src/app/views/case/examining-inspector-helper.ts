@@ -371,3 +371,14 @@ export function escapeHtml(value: string): string {
 		.replaceAll('"', '&quot;')
 		.replaceAll("'", '&#39;');
 }
+
+/**
+ * Get the back link url for an examining inspector question
+ * Return to either confirmation page (if user came from there)
+ * else return to the examination tab.
+ */
+export function getExaminingInspectorBackUrl(reference: string, returnTo?: string): string {
+	const urls = getExaminingInspectorUrls(reference);
+
+	return returnTo === 'check' ? urls.checkUrl : urls.tabUrl;
+}

@@ -32,7 +32,8 @@ import {
 	removeExaminingInspector,
 	resolveExaminingInspectorDisplayName,
 	setExaminingInspectorDraft,
-	updateExaminingInspectorDraft
+	updateExaminingInspectorDraft,
+	getExaminingInspectorBackUrl
 } from './examining-inspector-helper.ts';
 
 const CONFIRM_TEMPLATE = 'views/layouts/submit-documents-check-your-answers';
@@ -111,15 +112,16 @@ export function registerExaminingInspectorJourney(router: IRouter, service: Mana
 			return res.redirect(urls.questionUrl);
 		}
 		const inspectorDisplayName = await resolveExaminingInspectorDisplayName(service, req, draft.inspectorId);
+		console.log('here12');
 		res.render(CONFIRM_TEMPLATE, {
 			caseReference: reference,
 			journeyId: COMMON_CONSTS.EXAMINING_INSPECTOR_JOURNEY_ID,
 			section: COMMON_CONSTS.EXAMINING_INSPECTOR_SECTION,
 			titleHeading: 'Confirm and send notification',
-			backLink: draft.lastEdited === 'date' ? urls.dateUrl : urls.questionUrl,
+			backLink: draft.lastEdited === 'date' ? `${urls.dateUrl}?returnTo=check` : `${urls.questionUrl}`,
 			answersToReview: [
 				// the template renders the value as html
-				{ name: 'Inspector', value: escapeHtml(inspectorDisplayName), url: urls.questionUrl },
+				{ name: 'Inspector', value: escapeHtml(inspectorDisplayName), url: `${urls.questionUrl}?returnTo=check` },
 				// the appointment date defaults to today and can be changed on the date page
 				{
 					name: 'Date appointed',
@@ -168,7 +170,7 @@ export function registerExaminingInspectorJourney(router: IRouter, service: Mana
 				examiningInspector1: `Examining inspector ${inspectorDisplayName} added`
 			}
 		);
-		pushAlertToSession(req, 'success', 'Examining inspector appointment confirmed and notification sent');
+		pushAlertToSession(req, 'success', 'Inspector added');
 
 		try {
 			// same notification flow as the legacy examination journey: the inspector
@@ -244,13 +246,35 @@ export function registerExaminingInspectorJourney(router: IRouter, service: Mana
 		res.redirect(urls.tabUrl);
 	});
 
+	const setQuestionBackLink = (req: Request, res: Response, next: NextFunction) => {
+		const reference = getParam(req.params.reference);
+
+		const backLink = getExaminingInspectorBackUrl(
+			reference,
+			typeof req.query.returnTo === 'string' ? req.query.returnTo : undefined
+		);
+
+		res.locals.backLink = backLink;
+		res.locals.backLinkUrl = backLink;
+
+		next();
+	};
+
 	router.get(`${basePath}/check`, loadCase, resolveQuestions, getConfirm);
 	router.post(`${basePath}/check`, loadCase, resolveQuestions, postConfirm);
 
 	router.get(`${basePath}/remove/:inspectorKey`, loadCase, resolveQuestions, getRemove);
 	router.post(`${basePath}/remove/:inspectorKey`, loadCase, resolveQuestions, postRemove);
 
-	router.get(`${basePath}/:section/:question`, loadCase, resolveQuestions, getJourneyResponse, getJourney, question);
+	router.get(
+		`${basePath}/:section/:question`,
+		loadCase,
+		resolveQuestions,
+		getJourneyResponse,
+		getJourney,
+		setQuestionBackLink,
+		question
+	);
 	router.post(
 		`${basePath}/:section/:question`,
 		loadCase,
@@ -260,6 +284,7 @@ export function registerExaminingInspectorJourney(router: IRouter, service: Mana
 		validate,
 		validateNotDuplicate,
 		validationErrorHandler,
+		setQuestionBackLink,
 		buildSave(saveDraft, true)
 	);
 }
