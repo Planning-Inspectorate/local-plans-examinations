@@ -55,7 +55,11 @@ export default class CustomFileReviewerQuestion extends Question {
 						: files.length > 0
 							? files
 									.map((file: any) => {
-										const downloadUrl = `/case/${encodeURIComponent(reference)}/download-case-document/${encodeURIComponent(file.id)}`;
+										const documentGuid = file.metadata?.documentGuid;
+										if (!documentGuid) {
+											throw new Error(`Document GUID is missing for ${file.fileName}`);
+										}
+										const downloadUrl = `/case/${encodeURIComponent(reference)}/download-case-document/${encodeURIComponent(documentGuid)}`;
 
 										return `<a class="govuk-link" href="${downloadUrl}">${file.fileName}</a><br>`;
 									})

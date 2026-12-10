@@ -108,6 +108,8 @@
     "cypress": "^15.21.1",
     "cypress-axe": "^1.7.0",
     "cypress-mochawesome-reporter": "^5.0.0",
+    "cypress-on-fix": "^1.1.0",
+    "cypress-split": "^1.25.4",
     "eslint": "^10.12.0",
     "eslint-config-prettier": "^10.1.8",
     "husky": "^9.1.7",

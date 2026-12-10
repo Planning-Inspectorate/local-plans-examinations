@@ -37,7 +37,13 @@ describe('CustomFileReviewerQuestion', () => {
 				documents: [
 					{
 						title: 'Statement of case',
-						files: [{ fileName: 'statement.pdf', id: '1' }]
+						files: [
+							{
+								fileName: 'statement.pdf',
+								id: 'uploaded/path/statement.pdf',
+								metadata: { documentGuid: 'document-guid-1' }
+							}
+						]
 					},
 					{ title: 'Plans', files: [] }
 				]
@@ -59,7 +65,7 @@ describe('CustomFileReviewerQuestion', () => {
 					{
 						key: { text: 'Statement of case' },
 						value: {
-							html: '<a class="govuk-link" href="/case/PLAN-570791/download-case-document/1">statement.pdf</a><br>'
+							html: '<a class="govuk-link" href="/case/PLAN-570791/download-case-document/document-guid-1">statement.pdf</a><br>'
 						},
 						actions: {
 							items: [
@@ -193,12 +199,15 @@ describe('CustomFileReviewerQuestion', () => {
 			{
 				category: 'procedural',
 				documents: [
-					{ title: 'Gateway 2 cover letter', files: [{ fileName: 'cover.pdf', id: 'cover' }] },
+					{
+						title: 'Gateway 2 cover letter',
+						files: [{ fileName: 'cover.pdf', id: 'cover', metadata: { documentGuid: 'cover-guid' } }]
+					},
 					{
 						title: 'Workshop document',
 						files: [
-							{ fileName: 'workshop-1.pdf', id: 'workshop-1' },
-							{ fileName: 'workshop-2.pdf', id: 'workshop-2' }
+							{ fileName: 'workshop-1.pdf', id: 'workshop-1', metadata: { documentGuid: 'workshop-guid-1' } },
+							{ fileName: 'workshop-2.pdf', id: 'workshop-2', metadata: { documentGuid: 'workshop-guid-2' } }
 						]
 					}
 				]
