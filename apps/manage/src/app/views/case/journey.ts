@@ -482,9 +482,6 @@ export function createExaminationJourney(req: Request, response: JourneyResponse
 				.addQuestion(questions.letterIssueDate),
 			new Section('QA', 'QA')
 				.addQuestion(questions.qaDate)
-				.addQuestion(questions.qaInspector1)
-				.addQuestion(questions.qaInspector2)
-				.addQuestion(questions.qaInspector3)
 				.addQuestion(questions.sentToPanelDate)
 				.addQuestion(questions.panelResponseSentToInspector),
 			new Section('Fact Check', 'fact-check')
@@ -802,6 +799,43 @@ export function createGateway3AssessorJourney(req: Request, response: JourneyRes
 	});
 }
 
+export function createQaInspectorJourney(req: Request, response: JourneyResponse, questions: Record<string, any>) {
+	const examinationUrl = `${req.baseUrl}/${COMMON_CONSTS.EXAMINATION_JOURNEY_ID}`;
+	const qaInspectorUrl = `${examinationUrl}/${COMMON_CONSTS.QA_INSPECTOR_BASE_PATH}`;
+	const qaInspectorNameUrl = `${qaInspectorUrl}/${COMMON_CONSTS.QA_INSPECTOR_SECTION}/${questions.qaInspectorName.url}`;
+	const checkUrl = `${qaInspectorUrl}/check`;
+	const returnToCheck = req.query?.returnTo === 'check';
+
+	const journey = new Journey({
+		journeyId: COMMON_CONSTS.QA_INSPECTOR_JOURNEY_ID,
+		sections: [
+			new Section('QA inspector', COMMON_CONSTS.QA_INSPECTOR_SECTION)
+				.addQuestion(questions.qaInspectorName)
+				.addQuestion(questions.qaInspectorAppointmentDate)
+		],
+		taskListUrl: 'check',
+		journeyTemplate: 'views/layouts/forms-question.njk',
+		taskListTemplate: 'views/layouts/forms-check-your-answers.njk',
+		journeyTitle: 'QA inspector',
+		returnToListing: false,
+		makeBaseUrl: () => qaInspectorUrl,
+		initialBackLink: returnToCheck ? checkUrl : examinationUrl,
+		response
+	});
+
+	if (req.session) {
+		req.session.currentJourney = COMMON_CONSTS.QA_INSPECTOR_JOURNEY_ID;
+	}
+
+	return getBackLinksAndSetReference(
+		journey,
+		returnToCheck ? checkUrl : examinationUrl,
+		req.params.reference,
+		({ question }) =>
+			!returnToCheck && question === questions.qaInspectorAppointmentDate.url ? qaInspectorNameUrl : undefined
+	);
+}
+
 const overviewQuestionNames = new Set<string>([
 	'planTitle',
 	'planType',
@@ -909,5 +943,6 @@ export const journeyQuestions = {
 	[COMMON_CONSTS.GATEWAY_3_REPORT_JOURNEY_ID]: gateway3QuestionNames,
 	[COMMON_CONSTS.EXAMINATION_JOURNEY_ID]: examinationQuestionNames,
 	[COMMON_CONSTS.EXAMINATION_HEARING_JOURNEY_ID]: examinationQuestionNames,
-	[COMMON_CONSTS.EXAMINATION_PAUSE_JOURNEY_ID]: examinationQuestionNames
+	[COMMON_CONSTS.EXAMINATION_PAUSE_JOURNEY_ID]: examinationQuestionNames,
+	[COMMON_CONSTS.QA_INSPECTOR_JOURNEY_ID]: new Set<string>(['qaInspectorName', 'qaInspectorAppointmentDate'])
 };

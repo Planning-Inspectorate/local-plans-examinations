@@ -130,6 +130,40 @@
 
                   {% if caseNote %}<h2 class="govuk-heading-s govuk-!-margin-bottom-2">Case Notes</h2>{{ caseNote | safe }}{% endif %}
 
+                  {% if qaInspectorLink and section.heading == 'QA' %}
+                    <section data-cy="qa-inspectors-section">
+                      {% if qaInspectors and qaInspectors.length %}
+                        {% set qaInspectorRows = [] %}
+                        {% for inspector in qaInspectors %}
+                          {% set _ = qaInspectorRows.push({
+                            key: { text: 'QA inspector ' + inspector.number },
+                            value: { text: inspector.name },
+                            actions: {
+                              items: [{
+                                href: inspector.removeLink,
+                                text: 'Remove',
+                                visuallyHiddenText: 'QA inspector ' + inspector.number,
+                                attributes: { 'data-cy': 'remove-qa-inspector-' + inspector.number }
+                              }]
+                            }
+                          }) %}
+                          {% set _ = qaInspectorRows.push({
+                            key: { text: 'QA inspector ' + inspector.number + ' appointed' },
+                            value: { text: inspector.appointedDate }
+                          }) %}
+                        {% endfor %}
+                        {{ govukSummaryList({
+                              rows: qaInspectorRows,
+                              attributes: { "data-cy": "qa-inspectors-list" }
+                          })
+                        }}
+                      {% endif %}
+                      <p class="govuk-body">
+                        <a href="{{ qaInspectorLink }}" class="govuk-link" data-cy="add-qa-inspector">Add QA inspector</a>
+                      </p>
+                    </section>
+                  {% endif %}
+
                   {% if section.heading == 'Workshop'%}
                     {% if section.list.rows.length %}
                       {{ govukSummaryList({

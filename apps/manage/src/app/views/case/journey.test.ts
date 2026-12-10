@@ -15,7 +15,8 @@ import {
 	createDeleteCaseJourney,
 	createTimetableJourney,
 	createGateway2AssessorJourney,
-	createGateway3AssessorJourney
+	createGateway3AssessorJourney,
+	createQaInspectorJourney
 } from './journey.ts';
 import { COMMON_CONSTS } from '../../classes/common-consts.ts';
 import { questions } from './questions.ts';
@@ -91,6 +92,19 @@ function createTimetableJourneyForTest(answers = {}, query = {}, session = {}) {
 	return createTimetableJourney(
 		{ baseUrl: '/case/LP-TEST-001', params: { planReference: 'LP-TEST-001' }, query, session } as unknown as Request,
 		new JourneyResponse(COMMON_CONSTS.TIMETABLE_JOURNEY_ID, '', answers),
+		questions
+	);
+}
+
+function createQaInspectorJourneyForTest(query = {}) {
+	return createQaInspectorJourney(
+		{
+			baseUrl: '/case/LP-TEST-001',
+			params: { reference: 'LP-TEST-001' },
+			query,
+			session: {}
+		} as unknown as Request,
+		new JourneyResponse(COMMON_CONSTS.QA_INSPECTOR_JOURNEY_ID, '', {}),
 		questions
 	);
 }
@@ -405,6 +419,36 @@ describe('createExaminationJourney', () => {
 
 			assert.equal(backLink, '/case/LP-TEST-001/examination');
 		});
+	});
+});
+
+describe('createQaInspectorJourney', () => {
+	it('links the appointment date page back to the QA inspector page', () => {
+		const journey = createQaInspectorJourneyForTest();
+
+		assert.equal(
+			journey.getBackLink({
+				params: {
+					section: COMMON_CONSTS.QA_INSPECTOR_SECTION,
+					question: questions.qaInspectorAppointmentDate.url
+				}
+			}),
+			'/case/LP-TEST-001/examination/qa-inspector/qa-inspector/who-is-the-qa-inspector'
+		);
+	});
+
+	it('keeps check answers as the back link when editing the appointment date from it', () => {
+		const journey = createQaInspectorJourneyForTest({ returnTo: 'check' });
+
+		assert.equal(
+			journey.getBackLink({
+				params: {
+					section: COMMON_CONSTS.QA_INSPECTOR_SECTION,
+					question: questions.qaInspectorAppointmentDate.url
+				}
+			}),
+			'/case/LP-TEST-001/examination/qa-inspector/check'
+		);
 	});
 });
 

@@ -7,6 +7,7 @@ import { consumeAlertsFromSession } from '../../../util/alert.ts';
 import { COMMON_CONSTS } from '../../../classes/common-consts.ts';
 import { fileUploaderCaseSessionKeyForField } from '../controller.ts';
 import { resolveExaminationWebsite } from '../../../util/examination-website.ts';
+import { buildQaInspectorTabLocals, getQaInspectors } from '../qa-inspector-helper.ts';
 
 export class ExaminationTabHandler extends OverviewPageLoadHandler {
 	public async handle(context: PageLoadContext): Promise<void> {
@@ -49,6 +50,15 @@ export class ExaminationTabHandler extends OverviewPageLoadHandler {
 				programmeOfficerPhone: gateway3Info.programmeOfficerPhone
 			});
 		}
+		Object.assign(
+			res.locals,
+			await buildQaInspectorTabLocals(
+				service,
+				req,
+				String(req.params.reference),
+				await getQaInspectors(db, caseRecord.id)
+			)
+		);
 
 		journeyResponse.answers.examinationWebsite = resolveExaminationWebsite({
 			examinationInfo: journey4Data,

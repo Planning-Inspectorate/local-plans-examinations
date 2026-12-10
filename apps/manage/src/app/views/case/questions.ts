@@ -1099,6 +1099,31 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		validators: [new RequiredValidator('Input QA Inspector 3')],
 		inputAttributes: { 'data-cy': 'inspector-qa-3' }
 	},
+	qaInspectorName: {
+		type: COMPONENT_TYPES.SELECT,
+		question: 'Who is the QA inspector?',
+		options: [
+			{ value: '', text: '' },
+			{ value: 'inspector-1', text: 'Inspector 1' },
+			{ value: 'inspector-2', text: 'Inspector 2' },
+			{ value: 'inspector-3', text: 'Inspector 3' },
+			{ value: 'inspector-4', text: 'Inspector 4' }
+		],
+		fieldName: 'qaInspectorName',
+		url: 'who-is-the-qa-inspector',
+		title: 'Who is the QA inspector?',
+		validators: [new RequiredValidator('Select a QA inspector')],
+		inputAttributes: { 'data-cy': 'qa-inspector-name' }
+	},
+	qaInspectorAppointmentDate: {
+		type: COMPONENT_TYPES.DATE,
+		question: 'When was the QA inspector appointed?',
+		fieldName: 'qaInspectorAppointmentDate',
+		url: 'when-was-the-qa-inspector-appointed',
+		title: 'When was the QA inspector appointed?',
+		validators: [new DateValidator(' a valid date')],
+		inputAttributes: { 'data-cy': 'qa-inspector-appointment-date' }
+	},
 
 	//gateway 1
 	noticeOfIntentionPublishDate: {
@@ -1560,7 +1585,7 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		question: 'When was the report sent to the panel?',
 		fieldName: 'reportSentToPanelDate',
 		url: 'report-sent-to-panel-date',
-		title: 'Sent to panel date',
+		title: 'Report sent to QA panel',
 		validators: [new DateValidator(' a valid date')],
 		inputAttributes: { 'data-cy': 'report-sent-to-panel-date' }
 	},
@@ -1569,7 +1594,7 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		question: 'When did the panel send its QA response to the Inspector?',
 		fieldName: 'panelResponseToInspectorDate',
 		url: 'panel-response-to-inspector-date',
-		title: 'QA panel response sent to Inspector',
+		title: 'QA response sent to inspector',
 		validators: [new DateValidator(' a valid date')],
 		inputAttributes: { 'data-cy': 'rpanel-response-to-inspector-date' }
 	},
