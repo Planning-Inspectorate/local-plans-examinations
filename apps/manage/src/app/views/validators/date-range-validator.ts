@@ -1,7 +1,10 @@
 import BaseValidator from '@planning-inspectorate/dynamic-forms/src/validator/base-validator.js';
 import { body } from 'express-validator';
+import { formatInTimeZone } from 'date-fns-tz';
 
 const DEFAULT_MIN_YEAR = 2000;
+/** Saved dates are stored as midnight UK time, so they must be read back in UK time, not server time. */
+const UK_TIME_ZONE = 'Europe/London';
 
 export interface DateRangeValidatorOptions {
 	startField: string;
@@ -106,7 +109,9 @@ function dayKeyFromBody(body: Record<string, unknown>, fieldName: string): numbe
 }
 
 /**
- * Converts an answer value to a numeric day key in YYYYMMDD format.
+ * Converts an answer value to a numeric day key in YYYYMMDD format, using the UK calendar day.
+ * Reading it in server time would put dates saved during British Summer Time on the previous day
+ * on a server running in UTC.
  *
  * @param value - The value to convert, expected to be a Date or a value that can be parsed as a date.
  * @return The numeric day key, or undefined when the value is empty or cannot be parsed as a valid date.
@@ -115,5 +120,5 @@ function dayKeyFromAnswer(value: unknown): number | undefined {
 	if (value === null || value === undefined || value === '') return undefined;
 	const date = value instanceof Date ? value : new Date(String(value));
 	if (isNaN(date.getTime())) return undefined;
-	return date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate();
+	return Number(formatInTimeZone(date, UK_TIME_ZONE, 'yyyyMMdd'));
 }

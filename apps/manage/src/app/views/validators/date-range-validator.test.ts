@@ -107,6 +107,31 @@ describe('DateRangeValidator', () => {
 			);
 			assert.equal(errors['planPauseEndDate-1_day']?.msg, END_MESSAGE);
 		});
+
+		it('reads a saved date in UK time, so a British Summer Time date is not a day early', async () => {
+			// 19 June 2026 at midnight UK time, as the date question saves it, is 18 June at 23:00 UTC
+			const errors = await runValidator(
+				createValidator(),
+				'planPauseEndDate-1',
+				dateBody('planPauseEndDate-1', 18, 6, 2026),
+				{
+					'planPauseDate-1': new Date('2026-06-18T23:00:00.000Z')
+				}
+			);
+			assert.equal(errors['planPauseEndDate-1_day']?.msg, END_MESSAGE);
+		});
+
+		it('accepts a restart on the same UK day as a British Summer Time pause start', async () => {
+			const errors = await runValidator(
+				createValidator(),
+				'planPauseEndDate-1',
+				dateBody('planPauseEndDate-1', 19, 6, 2026),
+				{
+					'planPauseDate-1': new Date('2026-06-18T23:00:00.000Z')
+				}
+			);
+			assert.deepEqual(errors, {});
+		});
 	});
 
 	describe('on the start date question', () => {
