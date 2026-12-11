@@ -19,7 +19,8 @@ const factCheckQuestionPath = (path: string) => new RegExp(`^/case/.+/examinatio
 const examinationQuestionPath = (path: string) => new RegExp(`^/case/.+/examination/examination/${path}$`);
 const inspectorQuestionPath = (path: string) => new RegExp(`^/case/.+/examination/inspectors/${path}$`);
 const QADateQuestionPath = (path: string) => new RegExp(`^/case/.+/examination/QA/${path}$`);
-const importantDatesQuestionPath = (path: string) => new RegExp(`^/case/.+/examination/important-dates/${path}$`);
+const importantDatesQuestionPath = (path: string) =>
+	new RegExp(`^/case/.+/examination/(?:important-dates|outcome)/${path}$`);
 
 export const expectedSubmissionDatePage = new DateQuestionPage(
 	examinationQuestionPath(expectedSubmissionDate.path),

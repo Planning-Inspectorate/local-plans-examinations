@@ -128,8 +128,12 @@ export class ExaminationPage extends GatewayBasePage {
 			? `${documentCount} document${documentCount === 1 ? '' : 's'} added`
 			: 'Not provided';
 		this.verifySummaryRowContains(examinationReport.row, documentSummary);
-		this.verifySummaryRowContains(soundUnsound.row, outcome);
-		this.verifySummaryRowContains(soundUnsoundDate.row, issuedDate);
+		// LPBO-478: the Outcome and Report issued rows only appear on the tab once a
+		// report has been uploaded, so they are absent when checking the empty state.
+		if (documentCount > 0) {
+			this.verifySummaryRowContains(soundUnsound.row, outcome);
+			this.verifySummaryRowContains(soundUnsoundDate.row, issuedDate);
+		}
 	}
 
 	verifyNoReport() {

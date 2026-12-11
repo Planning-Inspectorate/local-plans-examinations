@@ -1771,6 +1771,34 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		},
 		validators: [new FileUploadRequiredValidator('miqs', 'Choose a file to upload')]
 	},
+	qaInspectorName: {
+		type: COMPONENT_TYPES.SELECT,
+		question: 'Who is the QA inspector?',
+		options: [
+			{ value: '', text: '' },
+			{ value: 'inspector-1', text: 'Inspector 1' },
+			{ value: 'inspector-2', text: 'Inspector 2' },
+			{ value: 'inspector-3', text: 'Inspector 3' },
+			{ value: 'inspector-4', text: 'Inspector 4' }
+		],
+		fieldName: 'qaInspectorName',
+		url: 'who-is-the-qa-inspector',
+		title: 'Who is the QA inspector?',
+		validators: [new RequiredValidator('Select a QA inspector')],
+		inputAttributes: { 'data-cy': 'qa-inspector-name' }
+	},
+	qaInspectorAppointmentDate: {
+		type: COMPONENT_TYPES.DATE,
+		question: 'When was the QA inspector appointed?',
+		fieldName: 'qaInspectorAppointmentDate',
+		url: 'when-was-the-qa-inspector-appointed',
+		title: 'When was the QA inspector appointed?',
+		// DateValidator already requires the field and shows 'Enter a valid date';
+		// RequiredValidator must not be used on date questions because it checks
+		// req.body[fieldName], which the _day/_month/_year inputs never set
+		validators: [new DateValidator(' a valid date')],
+		inputAttributes: { 'data-cy': 'qa-inspector-appointment-date' }
+	},
 	...examinationPauseQuestions,
 	...gateway3Questions,
 	...gw2QuestionsWithContinue
@@ -1795,6 +1823,37 @@ caseQuestions.timetableGateway3CompletionDate = {
 	...gateway3BaseQuestions.gateway3CompletionDate,
 	fieldName: 'gateway3CompletionDate',
 	url: 'timetable-gateway-3-completion-date'
+};
+
+// LPBO-478: the Examination tab's simplified QA and Fact-check sections use copy that
+// differs from the shared questions, which are also rendered by the Timetable journey
+// (title is the row heading shown on the tab). Clone with the Examination tab titles so
+// edits here do not affect other journeys.
+caseQuestions.qaDateExam = { ...caseQuestions.qaDate, title: 'Report sent to QA inspector', url: 'qa-date-exam' };
+caseQuestions.sentToPanelDateExam = {
+	...caseQuestions.sentToPanelDate,
+	title: 'Report sent to QA panel',
+	url: 'report-sent-to-panel-date-exam'
+};
+caseQuestions.panelResponseSentToInspectorExam = {
+	...caseQuestions.panelResponseSentToInspector,
+	title: 'QA response sent to Inspector',
+	url: 'panel-response-to-inspector-date-exam'
+};
+caseQuestions.factCheckDateReceivedFromInspectorExam = {
+	...caseQuestions.factCheckDateReceivedFromInspector,
+	title: 'Report sent to QA for fact-check',
+	url: 'fact-check-date-received-from-inspector-exam'
+};
+caseQuestions.factCheckDueDateExam = {
+	...caseQuestions.factCheckDueDate,
+	title: 'LPA response due',
+	url: 'fact-check-due-date-exam'
+};
+caseQuestions.factCheckReceivedBackFromLPADateExam = {
+	...caseQuestions.factCheckReceivedBackFromLPADate,
+	title: 'LPA response received',
+	url: 'fact-check-received-back-from-lpa-date-exam'
 };
 
 export const fileUploadQuestionProperties = Object.fromEntries(
@@ -1845,6 +1904,42 @@ export function createGateway3DecisionQuestion(submissionId: number, pageCaption
 	return decisionQuestion;
 }
 
+/**
+ * Create the add QA inspector questions with the plan reference as the page caption.
+ * Created per request so the shared questions are not changed; forms-question.njk shows
+ * `question.viewData.pageCaption` above the question heading.
+ * @param pageCaption - the page caption shown above the question title.
+ * @returns the qaInspectorName and qaInspectorAppointmentDate questions.
+ */
+export function createQaInspectorQuestions(pageCaption: string): Record<string, Question> {
+	const qaQuestions = createQuestions(
+		Object.fromEntries(
+			['qaInspectorName', 'qaInspectorAppointmentDate'].map((key) => [
+				key,
+				{ ...caseQuestions[key], viewData: { ...caseQuestions[key].viewData, pageCaption } }
+			])
+		),
+		allQuestionClasses,
+		{},
+		{ continueButtonText: 'Save and continue' }
+	);
+
+	Object.values(qaQuestions).forEach(exposeViewDataOnQuestion);
+	return qaQuestions;
+}
+
+// LPBO-478: unanswered rows in the Examination tab's simplified QA/Fact-check sections show 'Not provided'
+// (these clones are only used by the examination journey, so the text override does not affect other journeys)
+for (const key of [
+	'qaDateExam',
+	'sentToPanelDateExam',
+	'panelResponseSentToInspectorExam',
+	'factCheckDateReceivedFromInspectorExam',
+	'factCheckDueDateExam',
+	'factCheckReceivedBackFromLPADateExam'
+]) {
+	questions[key].notStartedText = 'Not provided';
+}
 // Some questions require different submit button text
 for (const prefix of ['examinationPauseDetail', 'examinationRestartDetail']) {
 	const questionsStartingWithPrefix = Object.fromEntries(
