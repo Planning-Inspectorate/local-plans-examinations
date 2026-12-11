@@ -13,6 +13,12 @@ export type QaInspectorRecord = {
 	createdDate: Date;
 };
 
+export type QaInspectorOverview = {
+	name: string;
+	actionText: 'Add' | 'Change';
+	link: string;
+};
+
 type QaInspectorDb = Pick<PrismaClient, 'examinationInfo' | 'qaInspector'>;
 
 const QA_INSPECTOR_SELECT = {
@@ -39,15 +45,66 @@ export function getQaInspectorRemoveUrl(reference: string, id: string) {
 	return `${getQaInspectorUrls(reference).removeUrl}/${encodeURIComponent(id)}`;
 }
 
+function sortQaInspectors(records: QaInspectorRecord[]): QaInspectorRecord[] {
+	return [...records].sort(
+		(a, b) => new Date(a.createdDate).getTime() - new Date(b.createdDate).getTime() || a.id.localeCompare(b.id)
+	);
+}
+
 export async function getQaInspectors(db: QaInspectorDb, caseId: string): Promise<QaInspectorRecord[]> {
 	const examinationInfo = await db.examinationInfo.findUnique({
 		where: { caseId },
 		select: { qaInspectors: { select: QA_INSPECTOR_SELECT } }
 	});
 
-	return [...(examinationInfo?.qaInspectors ?? [])].sort(
-		(a, b) => new Date(a.createdDate).getTime() - new Date(b.createdDate).getTime() || a.id.localeCompare(b.id)
-	);
+	return sortQaInspectors(examinationInfo?.qaInspectors ?? []);
+}
+
+export async function buildQaInspectorOverview(
+	service: ManageService,
+	req: Request,
+	reference: string,
+	records: QaInspectorRecord[]
+): Promise<QaInspectorOverview> {
+	const firstInspector = sortQaInspectors(records)[0];
+	const urls = getQaInspectorUrls(reference);
+	if (!firstInspector) {
+		return {
+			name: 'Not provided',
+			actionText: 'Add',
+			link: `${urls.questionUrl}?returnTo=overview`
+		};
+	}
+
+	const query = new URLSearchParams({
+		mode: 'change',
+		inspectorId: firstInspector.id,
+		returnTo: 'overview'
+	});
+	return {
+		name: await resolveQaInspectorDisplayName(service, req, firstInspector.name),
+		actionText: 'Change',
+		link: `${urls.questionUrl}?${query.toString()}`
+	};
+}
+
+export async function updateQaInspector(
+	db: QaInspectorDb,
+	caseId: string,
+	id: string,
+	details: Pick<QaInspectorRecord, 'name' | 'appointmentDate'>
+): Promise<QaInspectorRecord | null> {
+	const inspector = await db.qaInspector.findFirst({
+		where: { id, examinationInfo: { caseId } },
+		select: QA_INSPECTOR_SELECT
+	});
+	if (!inspector) return null;
+
+	return db.qaInspector.update({
+		where: { id },
+		data: details,
+		select: QA_INSPECTOR_SELECT
+	});
 }
 
 export async function addQaInspector(

@@ -50,9 +50,6 @@ export function createOverviewJourney(req: Request, response: JourneyResponse, q
 				.addQuestion(questions.examiningInspector1)
 				.addQuestion(questions.examiningInspector2)
 				.addQuestion(questions.examiningInspector3)
-				.addQuestion(questions.qaInspector1)
-				.addQuestion(questions.qaInspector2)
-				.addQuestion(questions.qaInspector3)
 		],
 		journeyTemplate: 'views/layouts/forms-question.njk',
 		taskListTemplate: 'views/layouts/case-overview.njk',
@@ -805,6 +802,12 @@ export function createQaInspectorJourney(req: Request, response: JourneyResponse
 	const qaInspectorNameUrl = `${qaInspectorUrl}/${COMMON_CONSTS.QA_INSPECTOR_SECTION}/${questions.qaInspectorName.url}`;
 	const checkUrl = `${qaInspectorUrl}/check`;
 	const returnToCheck = req.query?.returnTo === 'check';
+	const returnToOverview = req.query?.returnTo === 'overview';
+	const initialBackUrl = returnToCheck
+		? checkUrl
+		: returnToOverview
+			? `${req.baseUrl}/${COMMON_CONSTS.OVERVIEW}`
+			: examinationUrl;
 
 	const journey = new Journey({
 		journeyId: COMMON_CONSTS.QA_INSPECTOR_JOURNEY_ID,
@@ -819,7 +822,7 @@ export function createQaInspectorJourney(req: Request, response: JourneyResponse
 		journeyTitle: 'QA inspector',
 		returnToListing: false,
 		makeBaseUrl: () => qaInspectorUrl,
-		initialBackLink: returnToCheck ? checkUrl : examinationUrl,
+		initialBackLink: initialBackUrl,
 		response
 	});
 
@@ -827,12 +830,8 @@ export function createQaInspectorJourney(req: Request, response: JourneyResponse
 		req.session.currentJourney = COMMON_CONSTS.QA_INSPECTOR_JOURNEY_ID;
 	}
 
-	return getBackLinksAndSetReference(
-		journey,
-		returnToCheck ? checkUrl : examinationUrl,
-		req.params.reference,
-		({ question }) =>
-			!returnToCheck && question === questions.qaInspectorAppointmentDate.url ? qaInspectorNameUrl : undefined
+	return getBackLinksAndSetReference(journey, initialBackUrl, req.params.reference, ({ question }) =>
+		!returnToCheck && question === questions.qaInspectorAppointmentDate.url ? qaInspectorNameUrl : undefined
 	);
 }
 
@@ -847,10 +846,7 @@ const overviewQuestionNames = new Set<string>([
 	'examinationWebsite',
 	'assessorGateway2',
 	'assessorGateway3',
-	...EXAMINING_INSPECTOR_FIELDS,
-	'qaInspector1',
-	'qaInspector2',
-	'qaInspector3'
+	...EXAMINING_INSPECTOR_FIELDS
 ]);
 
 const gateway1QuestionNames = new Set<string>([
@@ -914,9 +910,6 @@ const examinationQuestionNames = new Set<string>([
 	'letterSentToMHCLGDate',
 	'letterIssueDate',
 	'qaDate',
-	'qaInspector1',
-	'qaInspector2',
-	'qaInspector3',
 	'sentToPanelDate',
 	'panelResponseSentToInspector',
 	'factCheckDateReceivedFromInspector',

@@ -195,6 +195,74 @@ describe('case-overview.njk assessors block', () => {
 	});
 });
 
+describe('case-overview.njk QA inspector row', () => {
+	function renderOverview(qaInspectorOverview: Record<string, string>) {
+		return configureNunjucks().render('views/layouts/case-overview.njk', {
+			planTitle: 'somePlan',
+			reference: 'someCaseReference',
+			journeyResponse: { answers: { workshops: [], hearings: [] } },
+			summaryListData: {
+				sections: [{ heading: 'Contacts', list: { rows: [] } }]
+			},
+			qaInspectorOverview
+		});
+	}
+
+	it('shows Add and no legacy numbered rows when no QA inspector exists', () => {
+		const html = renderOverview({
+			name: 'Not provided',
+			actionText: 'Add',
+			link: '/case/someCaseReference/examination/qa-inspector/qa-inspector/who-is-the-qa-inspector?returnTo=overview'
+		});
+
+		assert.match(html, /QA inspector\s*<\/dt>/);
+		assert.match(html, /Not provided\s*<\/dd>/);
+		assert.match(html, />Add<span/);
+		assert.ok(!html.includes('QA inspector 1'));
+		assert.ok(!html.includes('QA inspector 2'));
+		assert.ok(!html.includes('QA inspector 3'));
+	});
+
+	it('shows only the first QA inspector and a Change action when inspectors exist', () => {
+		const html = renderOverview({
+			name: 'Inspector 1',
+			actionText: 'Change',
+			link: '/case/someCaseReference/examination/qa-inspector/qa-inspector/who-is-the-qa-inspector?mode=change&inspectorId=first&returnTo=overview'
+		});
+
+		assert.match(html, /QA inspector\s*<\/dt>/);
+		assert.match(html, /Inspector 1\s*<\/dd>/);
+		assert.match(html, />Change<span/);
+		assert.ok(!html.includes('QA inspector 1'));
+		assert.ok(!html.includes('Inspector 2'));
+	});
+
+	it('renders the QA inspector row when it is supplied on the journey response', () => {
+		const html = configureNunjucks().render('views/layouts/case-overview.njk', {
+			planTitle: 'somePlan',
+			reference: 'someCaseReference',
+			journeyResponse: {
+				answers: {
+					workshops: [],
+					hearings: [],
+					qaInspectorOverview: {
+						name: 'Not provided',
+						actionText: 'Add',
+						link: '/add-qa-inspector'
+					}
+				}
+			},
+			summaryListData: {
+				sections: [{ heading: 'Contacts', list: { rows: [] } }]
+			}
+		});
+
+		assert.match(html, /QA inspector\s*<\/dt>/);
+		assert.match(html, /Not provided\s*<\/dd>/);
+		assert.ok(html.includes('href="/add-qa-inspector"'));
+	});
+});
+
 describe('remove-assessor.njk', () => {
 	it('asks for confirmation with the assessor name and ways back to the tab', () => {
 		const html = configureNunjucks().render('views/layouts/remove-assessor.njk', {

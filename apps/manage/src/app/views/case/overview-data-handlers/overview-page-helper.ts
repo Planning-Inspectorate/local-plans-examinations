@@ -41,9 +41,14 @@ export async function getOverviewData(db: PrismaClient, reference: string) {
 					examiningInspector3: true,
 					examinationWebsite: true,
 					examinationWebsiteUrl: true,
-					qaInspector1: true,
-					qaInspector2: true,
-					qaInspector3: true
+					qaInspectors: {
+						select: {
+							id: true,
+							name: true,
+							appointmentDate: true,
+							createdDate: true
+						}
+					}
 				}
 			},
 			notes: true

@@ -126,6 +126,21 @@
                     {% endif %}
                   {% endfor %}
 
+                  {% set qaInspector = qaInspectorOverview or journeyResponse.answers.qaInspectorOverview %}
+                  {% if section.heading == 'Contacts' and qaInspector %}
+                    {% set _ = formattedRows.push({
+                      key: { text: 'QA inspector' },
+                      value: { text: qaInspector.name },
+                      actions: {
+                        items: [{
+                          href: qaInspector.link,
+                          text: qaInspector.actionText,
+                          visuallyHiddenText: 'QA inspector'
+                        }]
+                      }
+                    }) %}
+                  {% endif %}
+
                   <h2 class="govuk-heading-l">{{ section.heading }}</h2>
 
                   {% if caseNote %}<h2 class="govuk-heading-s govuk-!-margin-bottom-2">Case Notes</h2>{{ caseNote | safe }}{% endif %}
@@ -185,7 +200,7 @@
                       {{ govukSummaryList({ rows: miqsRow }) }}
                     {% endif %}
                   {% else %}
-                    {% if section.list.rows.length %}
+                    {% if section.list.rows.length or (section.heading == 'Contacts' and qaInspector) %}
                       {{ govukSummaryList({
                             rows: formattedRows,
                             attributes: { "data-cy": "overview-details" } if section.heading == 'Overview' else {}

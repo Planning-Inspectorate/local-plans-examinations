@@ -716,7 +716,6 @@ describe('resolveCaseHeaderStatus', () => {
 		const pastDate = new Date(Date.now() - 60_000);
 
 		const examinationStatus: ExaminationStage = {
-			qaInspector1: 'Alice',
 			panelResponseToInspectorDate: DATE
 		};
 
@@ -1043,7 +1042,6 @@ describe('resolveExaminationStage', () => {
 				submissionForExaminationDate: null,
 				examiningInspector1: null,
 				QADate: null,
-				qaInspector1: null,
 				panelResponseToInspectorDate: null,
 				finalReportIssueDate: null,
 				adoptionDate: null
@@ -1065,9 +1063,6 @@ describe('resolveExaminationStage', () => {
 			['examiningInspector1', 'inspector-1', 'Exam in progress'],
 			['examiningInspector2', 'inspector-2', 'Exam in progress'],
 			['examiningInspector3', 'inspector-3', 'Exam in progress'],
-			['qaInspector1', 'qa-1', null],
-			['qaInspector2', 'qa-2', null],
-			['qaInspector3', 'qa-3', null],
 			['QADate', DATE, 'QA'],
 			['panelResponseToInspectorDate', DATE, 'Fact check'],
 			['finalReportIssueDate', DATE, 'Report issued'],
@@ -1082,12 +1077,9 @@ describe('resolveExaminationStage', () => {
 	});
 
 	describe('multiple fields set', () => {
-		it('does not advance beyond Exam in progress when QA Inspectors are assigned without a report-sent date', () => {
+		it('does not advance beyond Exam in progress without a report-sent date', () => {
 			const status: ExaminationStage = {
 				examiningInspector1: 'inspector-1',
-				qaInspector1: 'qa-1',
-				qaInspector2: 'qa-2',
-				qaInspector3: 'qa-3',
 				QADate: null
 			};
 
@@ -1097,7 +1089,6 @@ describe('resolveExaminationStage', () => {
 		it('returns the label of the furthest stage reached', () => {
 			const status: ExaminationStage = {
 				examiningInspector1: 'inspector-1',
-				qaInspector1: 'qa-1',
 				panelResponseToInspectorDate: DATE,
 				finalReportIssueDate: DATE
 			};
@@ -1111,9 +1102,6 @@ describe('resolveExaminationStage', () => {
 				examiningInspector2: 'inspector-2',
 				examiningInspector3: 'inspector-3',
 				QADate: DATE,
-				qaInspector1: 'qa-1',
-				qaInspector2: 'qa-2',
-				qaInspector3: 'qa-3',
 				panelResponseToInspectorDate: DATE,
 				finalReportIssueDate: DATE,
 				adoptionDate: DATE
@@ -1138,10 +1126,6 @@ describe('resolveExaminationStage', () => {
 	});
 
 	describe('value handling', () => {
-		it('does not advance for an empty QA Inspector name', () => {
-			assert.strictEqual(resolveExaminationStage({ qaInspector1: '' }, true), null);
-		});
-
 		it('treats undefined as not set', () => {
 			const status: ExaminationStage = { QADate: DATE, finalReportIssueDate: undefined };
 

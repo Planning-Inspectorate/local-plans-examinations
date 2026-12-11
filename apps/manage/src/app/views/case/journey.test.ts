@@ -393,9 +393,6 @@ describe('createExaminationJourney', () => {
 			'letter-sent-to-mhclg-date',
 			'letter-issue-date',
 			'qa-date',
-			'qa-inspector-1',
-			'qa-inspector-2',
-			'qa-inspector-3',
 			'report-sent-to-panel-date',
 			'panel-response-to-inspector-date',
 			'fact-check-date-received-from-inspector',
@@ -448,6 +445,20 @@ describe('createQaInspectorJourney', () => {
 				}
 			}),
 			'/case/LP-TEST-001/examination/qa-inspector/check'
+		);
+	});
+
+	it('returns to the Overview tab when started there', () => {
+		const journey = createQaInspectorJourneyForTest({ returnTo: 'overview' });
+
+		assert.equal(
+			journey.getBackLink({
+				params: {
+					section: COMMON_CONSTS.QA_INSPECTOR_SECTION,
+					question: questions.qaInspectorName.url
+				}
+			}),
+			'/case/LP-TEST-001/overview'
 		);
 	});
 });

@@ -23,7 +23,8 @@ import {
 	getQaInspectorUrls,
 	getQaInspectors,
 	removeQaInspector,
-	resolveQaInspectorDisplayName
+	resolveQaInspectorDisplayName,
+	updateQaInspector
 } from './qa-inspector-helper.ts';
 import { escapeHtml } from './assessor-helper.ts';
 
@@ -31,7 +32,7 @@ const CONFIRM_TEMPLATE = 'views/layouts/submit-documents-check-your-answers';
 const REMOVE_TEMPLATE = 'views/layouts/remove-qa-inspector.njk';
 
 type QaInspectorCase = { id: string; planTitle: string | null };
-type QaInspectorDraft = { name: string; appointmentDate: Date };
+type QaInspectorDraft = { name: string; appointmentDate: Date; inspectorId?: string; returnTo?: 'overview' };
 
 const SESSION_KEY = 'qaInspectorDrafts';
 
@@ -47,7 +48,12 @@ function getDraft(req: Request, reference: string): QaInspectorDraft | undefined
 	const draft = getDrafts(req)?.[draftKey(reference)];
 	const appointmentDate = draft && toDate(draft.appointmentDate);
 	if (!draft || typeof draft.name !== 'string' || !appointmentDate) return undefined;
-	return { name: draft.name, appointmentDate };
+	return {
+		name: draft.name,
+		appointmentDate,
+		...(typeof draft.inspectorId === 'string' ? { inspectorId: draft.inspectorId } : {}),
+		...(draft.returnTo === 'overview' ? { returnTo: draft.returnTo } : {})
+	};
 }
 
 function toDate(value: unknown): Date | undefined {
@@ -98,19 +104,38 @@ export function registerQaInspectorJourney(router: IRouter, service: ManageServi
 	});
 
 	const setCancelLink = (req: Request, res: Response, next: NextFunction) => {
-		res.locals.cancelLink = `${req.baseUrl}/${COMMON_CONSTS.EXAMINATION_JOURNEY_ID}`;
+		const draft = getDraft(req, getParam(req.params.reference));
+		res.locals.cancelLink =
+			draft?.returnTo === 'overview' || req.query.returnTo === 'overview'
+				? `${req.baseUrl}/${COMMON_CONSTS.OVERVIEW}`
+				: `${req.baseUrl}/${COMMON_CONSTS.EXAMINATION_JOURNEY_ID}`;
 		next();
 	};
 
-	const getJourneyResponse = (req: Request, res: Response, next: NextFunction) => {
-		const draft = getDraft(req, getParam(req.params.reference));
+	const getJourneyResponse = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+		const reference = getParam(req.params.reference);
+		let draft = getDraft(req, reference);
+		const inspectorId = String(req.query.inspectorId ?? '');
+		if (!draft && inspectorId) {
+			const caseRecord = res.locals.qaInspectorCase as QaInspectorCase;
+			const inspector = (await getQaInspectors(service.db, caseRecord.id)).find((item) => item.id === inspectorId);
+			if (inspector) {
+				draft = {
+					name: inspector.name,
+					appointmentDate: inspector.appointmentDate ?? new Date(),
+					inspectorId: inspector.id,
+					...(req.query.returnTo === 'overview' ? { returnTo: 'overview' as const } : {})
+				};
+				setDraft(req, reference, draft);
+			}
+		}
 		res.locals.journeyResponse = new JourneyResponse(
 			COMMON_CONSTS.QA_INSPECTOR_JOURNEY_ID,
 			'',
 			draft ? { qaInspectorName: draft.name, qaInspectorAppointmentDate: draft.appointmentDate } : {}
 		);
 		next();
-	};
+	});
 
 	const getJourney = buildGetJourney((req, journeyResponse) =>
 		createQaInspectorJourney(req, journeyResponse, questions)
@@ -121,7 +146,14 @@ export function registerQaInspectorJourney(router: IRouter, service: ManageServi
 		const existing = getDraft(req, reference);
 		const name = String(data.answers?.qaInspectorName ?? existing?.name ?? '').trim();
 		const appointmentDate = toDate(data.answers?.qaInspectorAppointmentDate) ?? existing?.appointmentDate ?? new Date();
-		if (name) setDraft(req, reference, { name, appointmentDate });
+		if (name) {
+			setDraft(req, reference, {
+				name,
+				appointmentDate,
+				...(existing?.inspectorId ? { inspectorId: existing.inspectorId } : {}),
+				...(existing?.returnTo || req.query.returnTo === 'overview' ? { returnTo: 'overview' } : {})
+			});
+		}
 	};
 
 	const getConfirm = asyncHandler(async (req: Request, res: Response) => {
@@ -161,21 +193,35 @@ export function registerQaInspectorJourney(router: IRouter, service: ManageServi
 		if (!draft) return res.redirect(urls.questionUrl);
 
 		const caseRecord = res.locals.qaInspectorCase as QaInspectorCase;
+		const displayName = await resolveQaInspectorDisplayName(service, req, draft.name);
+		if (draft.inspectorId) {
+			const existing = await getQaInspectors(service.db, caseRecord.id);
+			if (existing.some((inspector) => inspector.id !== draft.inspectorId && inspector.name === draft.name)) {
+				return res.redirect(urls.questionUrl);
+			}
+			const updated = await updateQaInspector(service.db, caseRecord.id, draft.inspectorId, {
+				name: draft.name,
+				appointmentDate: draft.appointmentDate
+			});
+			if (!updated) return res.redirect(urls.questionUrl);
+			clearDraft(req, reference);
+			await updateCaseHistory(service, req, service.db, { qaInspectorName: null }, {}, reference, getCurrentUser(req), {
+				qaInspectorName: `QA inspector ${displayName} changed`
+			});
+			pushAlertToSession(req, 'success', 'QA inspector changed');
+			return res.redirect(draft.returnTo === 'overview' ? `${req.baseUrl}/${COMMON_CONSTS.OVERVIEW}` : urls.tabUrl);
+		}
+
 		const existing = await getQaInspectors(service.db, caseRecord.id);
 		if (existing.some((inspector) => inspector.name === draft.name)) return res.redirect(urls.questionUrl);
-
-		const displayName = await resolveQaInspectorDisplayName(service, req, draft.name);
-		await addQaInspector(service.db, caseRecord.id, {
-			name: draft.name,
-			appointmentDate: draft.appointmentDate
-		});
+		await addQaInspector(service.db, caseRecord.id, { name: draft.name, appointmentDate: draft.appointmentDate });
 		clearDraft(req, reference);
 
 		await updateCaseHistory(service, req, service.db, { qaInspectorName: null }, {}, reference, getCurrentUser(req), {
 			qaInspectorName: `QA inspector ${displayName} added`
 		});
 		pushAlertToSession(req, 'success', 'QA inspector added');
-		res.redirect(urls.tabUrl);
+		res.redirect(draft.returnTo === 'overview' ? `${req.baseUrl}/${COMMON_CONSTS.OVERVIEW}` : urls.tabUrl);
 	});
 
 	const findInspector = async (req: Request, res: Response) => {
