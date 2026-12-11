@@ -1776,6 +1776,24 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 	...gw2QuestionsWithContinue
 };
 
+// LP-1018: the examination tab's Inspectors section replaces the numbered legacy
+// inspector rows with a single add-inspector journey. The questions are cloned with
+// their own urls so the new journey is distinct from the legacy rows; the error
+// messaging stays the same as the existing pages
+caseQuestions.examiningInspectorExam = {
+	...caseQuestions.examiningInspector1,
+	question: 'Who is the examining inspector?',
+	url: 'who-is-the-examining-inspector',
+	title: 'Who is the examining inspector?',
+	validators: [new RequiredValidator('Input Examining Inspector 1')]
+};
+caseQuestions.examiningInspectorAppointmentDateExam = {
+	...caseQuestions.examiningInspectorAppointmentDate,
+	question: 'When was the inspector appointed?',
+	url: 'when-was-the-inspector-appointed',
+	title: 'When was the inspector appointed?'
+};
+
 // Some questions require copies in order to be used in different conditions.
 // e.g. isSoundNavigation and isSoundOutcome are used in different areas but are the same field/question.
 for (const key of ['isSound', 'soundUnsoundDate', 'adoptionDate', 'approvedForCILDate']) {

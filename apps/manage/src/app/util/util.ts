@@ -53,14 +53,23 @@ export async function getExaminingInspectorNames(
 		where: { reference },
 		select: {
 			examinationInfo: {
-				select: { examiningInspector1: true, examiningInspector2: true, examiningInspector3: true }
+				select: {
+					examiningInspector1: true,
+					additionalExaminingInspectors: {
+						// LP-1018: inspectors appointed after the first one are in the
+						// ExaminingInspector table, in the order they were appointed
+						orderBy: { createdDate: 'asc' },
+						select: { examiningInspector: true }
+					}
+				}
 			}
 		}
 	});
 	const info = caseRecord?.examinationInfo;
-	const ids = [info?.examiningInspector1, info?.examiningInspector2, info?.examiningInspector3].filter(
-		(id): id is string => Boolean(id)
-	);
+	const ids = [
+		info?.examiningInspector1,
+		...(info?.additionalExaminingInspectors ?? []).map((i: { examiningInspector: string }) => i.examiningInspector)
+	].filter((id): id is string => Boolean(id));
 
 	return Promise.all(
 		ids.map(async (id) => {

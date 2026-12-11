@@ -15,7 +15,8 @@ import {
 	createDeleteCaseJourney,
 	createTimetableJourney,
 	createGateway2AssessorJourney,
-	createGateway3AssessorJourney
+	createGateway3AssessorJourney,
+	createExaminingInspectorJourney
 } from './journey.ts';
 import { COMMON_CONSTS } from '../../classes/common-consts.ts';
 import { questions } from './questions.ts';
@@ -372,10 +373,8 @@ describe('createExaminationJourney', () => {
 		const gateway2Questions = [
 			'examination-expected-submission-date',
 			'examination-actual-submission-date',
-			'examining-inspector-1',
-			'examining-inspector-2',
-			'examining-inspector-3',
-			'examination-examining-inspector-appointment-date',
+			// LP-1018: the legacy inspector questions are no longer part of the examination
+			// journey - they are replaced by the add examining inspector journey
 			'letter-sent-to-mhclg-date',
 			'letter-issue-date',
 			'qa-date',
@@ -619,6 +618,7 @@ describe('assessor journeys', () => {
 		{
 			gateway: 'gateway-3',
 			createJourney: createGateway3AssessorJourney,
+			createExaminingInspectorJourney,
 			journeyId: COMMON_CONSTS.GATEWAY_3_ASSESSOR_JOURNEY_ID,
 			fieldName: questions.gateway3AssessorsName.fieldName,
 			questionUrl: 'gateway-3-assessor-name'
@@ -752,5 +752,66 @@ describe('assessor journeys', () => {
 
 		assert.equal(assessorQuestions.gateway2AssessorsName.viewData?.continueButtonText, 'Continue');
 		assert.equal(assessorQuestions.gateway3AssessorsName.viewData?.continueButtonText, 'Continue');
+	});
+});
+describe('createExaminingInspectorJourney', () => {
+	const createJourneyForTest = (session: Record<string, unknown> = {}) =>
+		createExaminingInspectorJourney(
+			{ baseUrl: '/case/LP-TEST-001', params: { reference: 'LP-TEST-001' }, session } as unknown as Request,
+			new JourneyResponse(COMMON_CONSTS.EXAMINING_INSPECTOR_JOURNEY_ID, '', {}),
+			questions
+		);
+
+	it('asks who the inspector is and when they were appointed', () => {
+		const journey = createJourneyForTest();
+
+		assert.equal(journey.journeyId, COMMON_CONSTS.EXAMINING_INSPECTOR_JOURNEY_ID);
+		assert.equal(journey.sections.length, 1);
+		assert.equal(journey.sections[0].segment, COMMON_CONSTS.EXAMINING_INSPECTOR_SECTION);
+		assert.deepEqual(
+			journey.sections[0].questions.map((question: { fieldName: string }) => question.fieldName),
+			['examiningInspector1', 'examiningInspectorAppointmentDate']
+		);
+		assert.deepEqual(
+			journey.sections[0].questions.map((question: { url: string }) => question.url),
+			['who-is-the-examining-inspector', 'when-was-the-inspector-appointed']
+		);
+	});
+
+	it('uses the plan reference as the question page caption', () => {
+		const journey = createJourneyForTest();
+
+		assert.equal(journey.sections[0].name, 'LP-TEST-001');
+		assert.equal(journey.journeyTemplate, 'views/layouts/forms-question-with-plan-reference.njk');
+	});
+
+	it('sends the inspector question on to the confirm page', () => {
+		const journey = createJourneyForTest();
+
+		assert.equal(journey.baseUrl, '/case/LP-TEST-001/examination/inspector');
+		assert.equal(journey.taskListUrl, '/case/LP-TEST-001/examination/inspector/check');
+		assert.equal(
+			journey.getCurrentQuestionUrl(COMMON_CONSTS.EXAMINING_INSPECTOR_SECTION, 'who-is-the-examining-inspector'),
+			'/case/LP-TEST-001/examination/inspector/inspector/who-is-the-examining-inspector'
+		);
+	});
+
+	it('links the inspector question back to the examination tab', () => {
+		const journey = createJourneyForTest();
+
+		assert.equal(
+			journey.getBackLink({
+				params: { section: COMMON_CONSTS.EXAMINING_INSPECTOR_SECTION, question: 'who-is-the-examining-inspector' }
+			}),
+			'/case/LP-TEST-001/examination'
+		);
+	});
+
+	it('marks the examining inspector journey as the current journey', () => {
+		const session: Record<string, unknown> = {};
+
+		createJourneyForTest(session);
+
+		assert.equal(session.currentJourney, COMMON_CONSTS.EXAMINING_INSPECTOR_JOURNEY_ID);
 	});
 });

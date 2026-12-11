@@ -5,7 +5,6 @@ import {
 	examinationReport as report,
 	examinationWebsite,
 	examinationPause,
-	examiningInspector2,
 	factCheckDateReceivedFromInspector,
 	hearingDateAndTime,
 	programmeOfficer,
@@ -15,7 +14,7 @@ import {
 import {
 	actualSubmissionDatePage,
 	examinationWebsitePage,
-	examiningInspector2Page,
+	examiningInspectorExamPage,
 	examinationPage,
 	examinationPausePages,
 	examinationProgrammeOfficerPage,
@@ -74,24 +73,22 @@ describe('Examination validation', () => {
 		actualSubmissionDatePage.verifyValidationError('Enter  a valid date');
 	});
 
-	it('shows an error when Examining Inspector 2 is blank', { tags: ['regression'] }, () => {
-		examinationPage.openActionLinkFor(examiningInspector2.row);
-		examiningInspector2Page.verifyLoaded();
-		examiningInspector2Page.verifyLookupAnswer(examiningInspector2.display);
-		examiningInspector2Page.clearLookupAnswer();
-		examiningInspector2Page.saveAndContinue();
+	it('shows an error when the examining inspector question is blank', { tags: ['regression'] }, () => {
+		examinationPage.addInspector();
+		examiningInspectorExamPage.verifyLoaded();
+		examiningInspectorExamPage.saveAndContinue();
 
-		examiningInspector2Page.verifyLoaded();
-		examiningInspector2Page.verifyValidationError('Input Examining Inspector 2');
+		examiningInspectorExamPage.verifyLoaded();
+		examiningInspectorExamPage.verifyValidationError('Input Examining Inspector 1');
 	});
 
-	it('shows an error when Examining Inspector values are duplicated', { tags: ['regression'] }, () => {
-		examinationPage.openActionLinkFor(examiningInspector2.row);
-		examiningInspector2Page.verifyLoaded();
-		examiningInspector2Page.enterLookupAnswer(examiningInspector1.value);
+	it('shows an error when the selected inspector has already been appointed', { tags: ['regression'] }, () => {
+		examinationPage.addInspector();
+		examiningInspectorExamPage.verifyLoaded();
+		examiningInspectorExamPage.enterLookupAnswer(examiningInspector1.value);
 
-		examiningInspector2Page.verifyLoaded();
-		examiningInspector2Page.verifyValidationError('This inspector has already been assigned to the examination');
+		examiningInspectorExamPage.verifyLoaded();
+		examiningInspectorExamPage.verifyValidationError('This inspector has already been assigned to the examination');
 	});
 
 	it('shows errors when the Programme officer required details are blank', { tags: ['regression'] }, () => {

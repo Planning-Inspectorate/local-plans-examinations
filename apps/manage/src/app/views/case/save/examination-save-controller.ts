@@ -5,23 +5,12 @@ import { parseDate } from '../../../util/date.ts';
 import type { ExaminationInput } from './save-inputs.ts';
 import { examinationPauseBaseUrls } from '../questions.ts';
 import { COMMON_CONSTS, NUM_EXAMINATION_HEARING_QUESTIONS } from '../../../classes/common-consts.ts';
-import {
-	DUPLICATE_EXAMINATION_INSPECTOR_ERROR,
-	EXAMINING_INSPECTOR_FIELDS
-} from '../../../classes/case-field-mappings.ts';
+import type { EXAMINING_INSPECTOR_FIELDS } from '../../../classes/case-field-mappings.ts';
 import { formatDateToString } from '../../../util/date.ts';
 import type { PlanPauseHistory } from '@pins/local-plans-database/src/client/client.ts';
 import { EXAMINATION_STATUS_ID } from '@pins/local-plans-database/src/seed/static-data/ids/index.ts';
 import { sendExaminationNotifyEmail } from '../../../notify/notify-helper.ts';
 import { syncPortalExaminationWebsite } from '../../../util/examination-website.ts';
-
-type ExaminingInspectorField = (typeof EXAMINING_INSPECTOR_FIELDS)[number];
-
-const INSPECTOR_FIELD_BY_QUESTION: Record<string, ExaminingInspectorField> = {
-	[COMMON_CONSTS.EXAMINING_INSPECTOR_1_QUESTION]: 'examiningInspector1',
-	[COMMON_CONSTS.EXAMINING_INSPECTOR_2_QUESTION]: 'examiningInspector2',
-	[COMMON_CONSTS.EXAMINING_INSPECTOR_3_QUESTION]: 'examiningInspector3'
-};
 
 /** The outcome email sent to the planning authority for each plan outcome (isSound) answer */
 const OUTCOME_TEMPLATES = {
@@ -32,22 +21,7 @@ const OUTCOME_TEMPLATES = {
 
 type IsSoundAnswer = keyof typeof OUTCOME_TEMPLATES;
 
-export { DUPLICATE_EXAMINATION_INSPECTOR_ERROR };
-
-export class DuplicateExaminationInspectorError extends Error {
-	public errorSummary: { text: string; href: string }[];
-	constructor(field: ExaminingInspectorField) {
-		super(DUPLICATE_EXAMINATION_INSPECTOR_ERROR);
-		this.name = 'DuplicateExaminationInspectorError';
-		this.errorSummary = [{ text: DUPLICATE_EXAMINATION_INSPECTOR_ERROR, href: `#${field}` }];
-	}
-}
-
-export const PENDING_EXAMINATION_INSPECTOR_NOTIFICATION = 'pendingExaminationInspectorNotification';
-
-export type PendingExaminationInspectorNotification = {
-	inspectorIds: string[];
-};
+type ExaminingInspectorField = (typeof EXAMINING_INSPECTOR_FIELDS)[number];
 
 /** Statuses that mean the examination report has already been issued, so the outcome email has already been sent */
 const REPORT_ALREADY_ISSUED_STATUSES = new Set<string>([
@@ -158,73 +132,14 @@ export class ExaminationSaveController extends SaveController {
 	}
 
 	/**
-	 * Throws a DuplicateExaminationInspectorError if any submitted examining inspector would then be assigned to the
-	 * case more than once, either because they are already assigned in another slot or because the same inspector
-	 * was submitted for more than one slot. Re-saving an inspector in the slot they already hold is allowed.
-	 *
-	 * This is a server-side backstop. On the inspector question pages the same rule is enforced first by the
-	 * SameAnswerValidator on each examining inspector question, so the error is shown inline against the field:
-	 * an error thrown from here only reaches the error summary, because dynamic-forms' buildSave does not pass
-	 * field errors to the view when saving fails.
-	 * @param answers The trimmed answers being saved
-	 */
-	protected checkForDuplicateInspectors(answers: ExaminationInput) {
-		const submittedFields = EXAMINING_INSPECTOR_FIELDS.filter((field) => String(answers[field] ?? '') !== '');
-		if (submittedFields.length === 0) return;
-
-		// The inspectors that would be assigned once these answers are saved
-		const assignedInspectors: Record<ExaminingInspectorField, string> = Object.fromEntries(
-			EXAMINING_INSPECTOR_FIELDS.map((field) => [
-				field,
-				String((field in answers ? answers[field] : this.previousExaminationInfo?.[field]) ?? '').trim()
-			])
-		) as Record<ExaminingInspectorField, string>;
-
-		for (const field of submittedFields) {
-			const inspector = assignedInspectors[field];
-			const isDuplicate = EXAMINING_INSPECTOR_FIELDS.some(
-				(otherField) => otherField !== field && assignedInspectors[otherField] === inspector
-			);
-			if (isDuplicate) {
-				throw new DuplicateExaminationInspectorError(field);
-			}
-		}
-	}
-
-	/**
 	 * Called after the answers have been written to the database. Compares the answers with the values from
 	 * before the save, so notification work is only triggered when something has actually changed.
 	 */
 	protected async fireNotifications(answers: ExaminationInput) {
-		this.queueInspectorAppointment(answers);
+		// LP-1018: the appointed inspector notification is sent from the
+		// add-inspector journey's confirm page, which writes directly to the
+		// examination record instead of going through this save controller
 		await this.notifyExaminationOutcome(answers);
-	}
-
-	/**
-	 * Remembers newly appointed inspectors until the appointment is confirmed. Only the confirmation action sends
-	 * the Notify emails.
-	 */
-	private queueInspectorAppointment(answers: ExaminationInput) {
-		const field = INSPECTOR_FIELD_BY_QUESTION[String(this.req.params.question)];
-		if (!field) return;
-
-		const appointedInspector = String(answers[field] ?? '').trim();
-		if (!appointedInspector) return;
-
-		const previous = this.previousExaminationInfo;
-		const alreadyAppointed = EXAMINING_INSPECTOR_FIELDS.some(
-			(inspectorField) => previous?.[inspectorField] === appointedInspector
-		);
-		if (alreadyAppointed) return;
-		if (!this.req.session) return;
-
-		const session = this.req.session as typeof this.req.session & {
-			[PENDING_EXAMINATION_INSPECTOR_NOTIFICATION]?: PendingExaminationInspectorNotification;
-		};
-		const inspectorIds = session[PENDING_EXAMINATION_INSPECTOR_NOTIFICATION]?.inspectorIds ?? [];
-		session[PENDING_EXAMINATION_INSPECTOR_NOTIFICATION] = {
-			inspectorIds: [...new Set([...inspectorIds, appointedInspector])]
-		};
 	}
 
 	/**
@@ -430,7 +345,8 @@ export class ExaminationSaveController extends SaveController {
 			};
 		}
 		const trimmedAnswers = this.trimStringValues(answers as ExaminationInput);
-		this.checkForDuplicateInspectors(trimmedAnswers);
+		// LP-1018: duplicate inspector checks moved to the add examining inspector
+		// journey (a table-aware validator on the question page and re-checked at confirm)
 		return trimmedAnswers;
 	}
 	protected saveToSession(answers: ExaminationInput) {
