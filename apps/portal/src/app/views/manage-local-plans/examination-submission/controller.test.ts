@@ -405,7 +405,7 @@ describe('buildGetJourneyResponseFromCase', () => {
 		await handler(req, res, mock.fn() as unknown as NextFunction);
 
 		assert.deepEqual((res.status as any).mock.calls[0].arguments, [404]);
-		assert.equal((res.render as any).mock.calls[0].arguments[0], 'views/layouts/error');
+		assert.equal((res.render as any).mock.calls[0].arguments[0], 'views/static/error/404-error');
 		assert.equal(service.db.case.findUnique.mock.callCount(), 0);
 	});
 
@@ -422,7 +422,7 @@ describe('buildGetJourneyResponseFromCase', () => {
 		await handler(req, res, mock.fn() as unknown as NextFunction);
 
 		assert.deepEqual((res.status as any).mock.calls[0].arguments, [404]);
-		assert.equal((res.render as any).mock.calls[0].arguments[0], 'views/layouts/error');
+		assert.equal((res.render as any).mock.calls[0].arguments[0], 'views/static/error/404-error');
 	});
 });
 
@@ -1173,7 +1173,7 @@ describe('examination document handlers', () => {
 		middleware.uploadDocumentForCase(req, res, mock.fn() as unknown as NextFunction);
 
 		assert.deepEqual((res.status as any).mock.calls[0].arguments, [404]);
-		assert.equal((res.render as any).mock.calls[0].arguments[0], 'views/layouts/error');
+		assert.equal((res.render as any).mock.calls[0].arguments[0], 'views/static/error/404-error');
 	});
 
 	it('downloads a persisted examination document', async () => {
