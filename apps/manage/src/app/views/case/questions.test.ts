@@ -14,6 +14,7 @@ import { createExaminationJourney } from './journey.ts';
 import { COMMON_CONSTS } from '../../classes/common-consts.ts';
 import { DUPLICATE_EXAMINATION_INSPECTOR_ERROR } from '../../classes/case-field-mappings.ts';
 import { configureNunjucks } from '../../nunjucks.ts';
+import DateRangeValidator from '../validators/date-range-validator.ts';
 
 async function validate(key: string, body: Record<string, unknown>) {
 	const question = questions[key];
@@ -636,5 +637,37 @@ describe('Examining inspector questions', () => {
 		assert.match(select, /govuk-select--error/);
 		assert.match(select, /aria-describedby="examiningInspector2-error"/);
 		assert.match(html, /href="#examiningInspector2"/);
+	});
+});
+
+describe('Examination pause date range validation', () => {
+	for (const key of ['examinationPauseStartDate-1', 'examinationPauseEndDate-1']) {
+		it(`runs the date range validator on ${key}`, () => {
+			const question = questions[key];
+			assert.ok(
+				question.validators.some((validator: unknown) => validator instanceof DateRangeValidator),
+				`${key} does not run the date range validator`
+			);
+		});
+	}
+
+	it('rejects a restart date before the saved pause start date', async () => {
+		const question = questions['examinationPauseEndDate-1'];
+		const req = {
+			body: {
+				'planPauseEndDate-1_day': '18',
+				'planPauseEndDate-1_month': '11',
+				'planPauseEndDate-1_year': '2026'
+			},
+			res: { locals: { journeyResponse: { answers: { 'planPauseDate-1': new Date('2026-11-19T00:00:00.000Z') } } } }
+		};
+		for (const validator of question.validators) {
+			const chains = [validator.validate(question)].flat();
+			for (const chain of chains) await chain.run(req);
+		}
+		assert.equal(
+			validationResult(req).mapped()['planPauseEndDate-1_day']?.msg,
+			'The restart date must be on or after the pause start date'
+		);
 	});
 });
