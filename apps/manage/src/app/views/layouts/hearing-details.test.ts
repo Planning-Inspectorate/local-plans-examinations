@@ -183,7 +183,20 @@ describe('Hearing templates', () => {
 				]
 			}
 		});
-		assert.ok(html.includes('22 Oct 2026, 13:34'));
-		assert.ok(html.includes('>22 Oct 2026</td>'));
+		assert.equal((html.match(/22 Oct 2026, 13:34/g) ?? []).length, 2);
+		assert.ok(!html.includes('>22 Oct 2026</td>'));
+	});
+
+	it('shows case history time in London during Greenwich Mean Time', () => {
+		const html = configureNunjucks().render('views/layouts/case-overview.njk', {
+			config: { headerTitle: 'Manage', footerLinks: [] },
+			navigation: [],
+			currentSection: 'case-history',
+			currentCase: {
+				caseHistories: [{ date: new Date('2026-12-22T12:34:00Z'), event: 'Other update', username: 'Test user' }]
+			}
+		});
+		assert.ok(html.includes('22 Dec 2026, 12:34'));
+		assert.ok(!html.includes('>22 Dec 2026</td>'));
 	});
 });
