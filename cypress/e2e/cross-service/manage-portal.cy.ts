@@ -12,6 +12,7 @@ import { manageToPortalLogin, portalLoginForExistingCase } from '../../flows/por
 import { gateway2CoverLetterPage } from '../../page-objects/portal/gw2-application/gateway-2-uploads-page.ts';
 import { portalDeclarationPage } from '../../page-objects/portal/gw2-application/declaration-page.ts';
 import { applicationCompletePage } from '../../page-objects/portal/gw2-application/application-complete-page.ts';
+import { gateway2SubmissionDocumentsPage } from '../../page-objects/manage/gateway-2/gateway-2-submission-documents-page.ts';
 
 export const CREATE_CASE_TEST_EMAIL = 'test@planninginspectorate.gov.uk';
 export const FIXTURE_TEST_EMAIL = 'cypress@test.com';
@@ -80,7 +81,10 @@ describe('Cross-service Manage and Portal', () => {
 				cy.contains('h1', 'Submitted GW2 documents').should('be.visible');
 				cy.contains('.govuk-summary-list__row', 'Gateway 2 cover letter')
 					.contains('.govuk-summary-list__value a', fileName)
-					.should('be.visible');
+					.should('be.visible')
+					.invoke('prop', 'href');
+			}).then((url) => {
+				gateway2SubmissionDocumentsPage.verifyFileDownload(String(url), fileName);
 			});
 		});
 	});

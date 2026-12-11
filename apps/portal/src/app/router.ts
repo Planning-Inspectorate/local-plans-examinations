@@ -68,5 +68,9 @@ export function buildRouter(service: PortalService): IRouter {
 	router.use('/', createContactRoutes());
 	router.use('/error', createErrorRoutes(service));
 
+	router.use((_req, res) => {
+		res.status(404).render('views/static/error/404-error');
+	});
+
 	return router;
 }

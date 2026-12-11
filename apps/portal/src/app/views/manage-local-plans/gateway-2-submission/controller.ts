@@ -702,13 +702,7 @@ function getPlanReference(req: Request): string | undefined {
 
 // Renders the standard page not found screen.
 function renderNotFound(res: Response) {
-	return res.status(404).render('views/layouts/error', {
-		pageTitle: 'Page not found',
-		messages: [
-			'If you typed the web address, check it is correct.',
-			'If you pasted the web address, check you copied the entire address.'
-		]
-	});
+	return res.status(404).render('views/static/error/404-error');
 }
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {

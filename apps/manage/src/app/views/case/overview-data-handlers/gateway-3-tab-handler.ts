@@ -109,11 +109,14 @@ export const compileGateway3Data = async (
 
 	const gateway3Info = await db.gateway3Info.findUnique({
 		where: { caseId: currentData.caseId },
-		select: { examinationWebsiteUrl: true }
+		select: {
+			examinationWebsiteUrl: true,
+			submissions: { select: { submittedDate: true, completionDate: true } }
+		}
 	});
 	const examinationInfo = await db.examinationInfo.findUnique({
 		where: { caseId: currentData.caseId },
-		select: { examinationWebsite: true, examinationWebsiteUrl: true }
+		select: { examinationWebsite: true, examinationWebsiteUrl: true, status: true }
 	});
 
 	const documentsBySetId = new Map<string, typeof documents>();

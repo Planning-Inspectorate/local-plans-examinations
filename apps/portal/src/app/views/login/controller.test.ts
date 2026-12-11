@@ -569,8 +569,7 @@ describe('buildSubmitOtpPage', () => {
 		assert.strictEqual(res.status.mock.calls[0].arguments[0], 404);
 		assert.strictEqual(res.render.mock.callCount(), 1);
 		const [view, data] = res.render.mock.calls[0].arguments;
-		assert.strictEqual(view, 'views/layouts/error');
-		assert.strictEqual(data.pageTitle, 'Page not found');
+		assert.strictEqual(view, 'views/static/error/404-error');
 		assert.strictEqual(service.db.oneTimePassword.findUnique.mock.callCount(), 0);
 	});
 
@@ -1007,8 +1006,7 @@ describe('buildEnterOtpPage', () => {
 		assert.strictEqual(res.status.mock.calls[0].arguments[0], 404);
 		assert.strictEqual(res.render.mock.callCount(), 1);
 		const [view, data] = res.render.mock.calls[0].arguments;
-		assert.strictEqual(view, 'views/layouts/error');
-		assert.strictEqual(data.pageTitle, 'Page not found');
+		assert.strictEqual(view, 'views/static/error/404-error');
 	});
 
 	it('should render enter-otp page when email is in session', async () => {

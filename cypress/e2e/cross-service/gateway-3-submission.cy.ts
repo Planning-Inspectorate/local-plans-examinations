@@ -38,6 +38,7 @@ describe('Cross-service Gateway 3 submission', () => {
 			openGateway3Page(plan.reference, plan.title);
 			gateway3Page.verifyHeaderStatus('GW3 pending');
 			gateway3Page.verifyNoSubmissionDocumentsReviewLink();
+			gateway3Page.verifySummaryRowContains(examinationWebsite.row, 'Not started');
 			submitGateway3InPortal(plan.reference);
 
 			openGateway3Page(plan.reference, plan.title);

@@ -146,10 +146,9 @@ export class BasePage {
 		this.summaryRowValue(key).find('a').should('be.visible').should('have.attr', 'href').and(assertion, href);
 	}
 
-	verifyFileDownload(link: Cypress.Chainable, fileName: string) {
-		link
-			.should('be.visible')
-			.invoke('attr', 'href')
+	verifyFileDownload(link: Cypress.Chainable | string, fileName: string) {
+		const downloadUrl = typeof link === 'string' ? cy.wrap(link) : link.should('be.visible').invoke('attr', 'href');
+		downloadUrl
 			.then((href) => cy.request({ url: String(href), encoding: 'binary' }))
 			.then(({ status, headers, body }) => {
 				expect(status).to.equal(200);

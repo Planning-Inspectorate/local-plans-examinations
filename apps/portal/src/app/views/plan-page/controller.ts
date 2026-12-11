@@ -27,7 +27,7 @@ export function buildPlanPage(service: PortalService): AsyncRequestHandler {
 		const plan = (rawPlans as Plan[]).find((plan) => plan.refNum === planRef);
 		if (!validPlan(plan)) {
 			logger.warn({ planRef }, 'Plan not found');
-			res.status(404).send('Plan not found');
+			res.status(404).render('views/static/error/404-error');
 			return;
 		}
 

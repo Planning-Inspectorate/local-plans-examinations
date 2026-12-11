@@ -25,7 +25,8 @@ export class ExaminationTabHandler extends OverviewPageLoadHandler {
 				programmeOfficerLastName: true,
 				programmeOfficerEmail: true,
 				programmeOfficerPhone: true,
-				examinationWebsiteUrl: true
+				examinationWebsiteUrl: true,
+				submissions: { select: { submittedDate: true, completionDate: true } }
 			}
 		});
 		if (!journey4Data) {

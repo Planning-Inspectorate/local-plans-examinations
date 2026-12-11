@@ -28,7 +28,8 @@ export async function getOverviewData(db: PrismaClient, reference: string) {
 					programmeOfficerLastName: true,
 					programmeOfficerEmail: true,
 					assessorName: true,
-					examinationWebsiteUrl: true
+					examinationWebsiteUrl: true,
+					submissions: { select: { submittedDate: true, completionDate: true } }
 				}
 			},
 			caseHistories: {
@@ -48,7 +49,8 @@ export async function getOverviewData(db: PrismaClient, reference: string) {
 							appointmentDate: true,
 							createdDate: true
 						}
-					}
+					},
+					status: true
 				}
 			},
 			notes: true

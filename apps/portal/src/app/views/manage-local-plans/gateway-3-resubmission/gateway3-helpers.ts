@@ -23,13 +23,7 @@ export function formatDisplayDate(date: Date | null | undefined) {
 }
 
 export function renderNotFound(res: Response) {
-	return res.status(404).render('views/layouts/error', {
-		pageTitle: 'Page not found',
-		messages: [
-			'If you typed the web address, check it is correct.',
-			'If you pasted the web address, check you copied the entire address.'
-		]
-	});
+	return res.status(404).render('views/static/error/404-error');
 }
 
 export function fileUploaderSessionKey(req: ResubmissionRequest) {
