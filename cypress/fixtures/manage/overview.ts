@@ -130,28 +130,6 @@ export const examiningInspector3 = {
 	field: 'examiningInspector3'
 } as const;
 
-export const qaInspector1 = {
-	row: 'QA Inspector 1',
-	path: 'qa-inspector-1',
-	heading: 'Which Inspector is assigned for QA?',
-	field: 'qaInspector1',
-	value: 'Inspector 1'
-} as const;
-
-export const qaInspector2 = {
-	row: 'QA Inspector 2',
-	path: 'qa-inspector-2',
-	heading: 'Which Inspector is assigned for QA?',
-	field: 'qaInspector2'
-} as const;
-
-export const qaInspector3 = {
-	row: 'QA Inspector 3',
-	path: 'qa-inspector-3',
-	heading: 'Which Inspector is assigned for QA?',
-	field: 'qaInspector3'
-} as const;
-
 export const deleteCaseReason = {
 	row: 'Reason for deletion',
 	path: 'delete-case-reason',
@@ -186,8 +164,5 @@ export const overviewSummaryRows = [
 	{ row: examiningInspector2.row },
 	{ row: examiningInspector3.row },
 	{ row: assessorGateway2.row },
-	{ row: assessorGateway3.row },
-	{ row: qaInspector1.row },
-	{ row: qaInspector2.row },
-	{ row: qaInspector3.row }
+	{ row: assessorGateway3.row }
 ];

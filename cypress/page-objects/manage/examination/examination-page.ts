@@ -24,6 +24,59 @@ export class ExaminationPage extends GatewayBasePage {
 		return cy.getByData('add-hearing');
 	}
 
+	get qaInspectorsSection() {
+		return cy.getByData('qa-inspectors-section');
+	}
+
+	get addQaInspectorLink() {
+		return cy.getByData('add-qa-inspector');
+	}
+
+	removeQaInspectorLink(number = 1) {
+		return cy.getByData(`remove-qa-inspector-${number}`);
+	}
+
+	openAddQaInspector() {
+		this.addQaInspectorLink.should('be.visible').click();
+	}
+
+	verifyNoQaInspectors() {
+		this.qaInspectorsSection.should('be.visible');
+		this.qaInspectorsSection.find('.govuk-summary-list').should('not.exist');
+		this.addQaInspectorLink.should('be.visible').and('have.text', 'Add QA inspector');
+	}
+
+	verifyQaInspectorLinkBefore(row: string) {
+		this.addQaInspectorLink.then(($link) => {
+			this.summaryRow(row).then(($row) => {
+				const position = $link[0].compareDocumentPosition($row[0]);
+				expect(
+					position & Node.DOCUMENT_POSITION_FOLLOWING,
+					'QA inspector link precedes the QA summary row'
+				).to.be.greaterThan(0);
+			});
+		});
+	}
+
+	verifyQaInspector(number: number, name: string, appointedDate: string, removeHref?: RegExp) {
+		this.qaInspectorsSection.should('be.visible');
+		this.qaInspectorsSection.within(() => {
+			this.verifySummaryRowContains(`QA inspector ${number}`, name);
+			this.verifySummaryRowContains(`QA inspector ${number} appointed`, appointedDate);
+			this.summaryRow(`QA inspector ${number}`).find(`[data-cy="remove-qa-inspector-${number}"]`).should('be.visible');
+			this.summaryRow(`QA inspector ${number} appointed`)
+				.find(`[data-cy="remove-qa-inspector-${number}"]`)
+				.should('not.exist');
+		});
+		this.removeQaInspectorLink(number).should('be.visible').and('contain.text', 'Remove');
+		if (removeHref) this.removeQaInspectorLink(number).should('have.attr', 'href').and('match', removeHref);
+		this.addQaInspectorLink.should('be.visible');
+	}
+
+	openRemoveQaInspector(number = 1) {
+		this.removeQaInspectorLink(number).should('be.visible').click();
+	}
+
 	cancelHearingLink(hearingNumber: string) {
 		return cy.getByData(`cancelHearing${hearingNumber}`);
 	}

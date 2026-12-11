@@ -9,7 +9,6 @@ import {
 	caseOverviewProgrammeOfficerPage,
 	caseOverviewGateway2AssessorPage,
 	caseOverviewExaminingInspector1Page,
-	caseOverviewQAInspector1Page,
 	deleteCasePage,
 	deleteCaseReasonPage
 } from '../../../../page-objects/manage/case-overview/index.ts';
@@ -20,7 +19,6 @@ import {
 	caseOfficer,
 	contactDetails,
 	assessorGateway2,
-	qaInspector1,
 	examinationWebsite,
 	examiningInspector1,
 	localPlanningAuthority,
@@ -43,19 +41,13 @@ const lookupUpdateChecks = [
 		name: 'Examining inspector 1 name',
 		answer: examiningInspector1,
 		page: caseOverviewExaminingInspector1Page
-	},
-	{
-		name: 'QA inspector 1 name',
-		answer: qaInspector1,
-		page: caseOverviewQAInspector1Page
 	}
 ];
 
 const backLinkChecks = [
 	{ answer: planBand, page: caseOverviewPlanBandPage },
 	{ answer: assessorGateway2, page: caseOverviewGateway2AssessorPage },
-	{ answer: examiningInspector1, page: caseOverviewExaminingInspector1Page },
-	{ answer: qaInspector1, page: caseOverviewQAInspector1Page }
+	{ answer: examiningInspector1, page: caseOverviewExaminingInspector1Page }
 ];
 
 const openSeededCase = () => {

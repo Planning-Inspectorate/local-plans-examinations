@@ -71,9 +71,6 @@ export type examinationStatusWithPause = {
 	examiningInspector2: string | null;
 	examiningInspector3: string | null;
 	QADate: Date | null;
-	qaInspector1: string | null;
-	qaInspector2: string | null;
-	qaInspector3: string | null;
 	panelResponseToInspectorDate: Date | null;
 	finalReportIssueDate: Date | null;
 	adoptionDate: Date | null;
@@ -90,9 +87,6 @@ export const getExaminationStages = async (service: ManageService, caseId: strin
 			examiningInspector2: true,
 			examiningInspector3: true,
 			QADate: true,
-			qaInspector1: true,
-			qaInspector2: true,
-			qaInspector3: true,
 			panelResponseToInspectorDate: true,
 			finalReportIssueDate: true,
 			adoptionDate: true,

@@ -38,7 +38,7 @@ import {
 } from '@pins/local-plans-database/src/seed/static-data/ids/index.ts';
 import { checkSoundUnsoundManuallySet } from '../../util/util.ts';
 import { pushAlertToSession } from '../../util/alert.ts';
-import { EXAMINING_INSPECTOR_FIELDS, QA_INSPECTOR_FIELDS } from '../../classes/case-field-mappings.ts';
+import { EXAMINING_INSPECTOR_FIELDS } from '../../classes/case-field-mappings.ts';
 import { TimetableSaveController } from './save/timetable-save-controller.ts';
 import {
 	sendGw2AssessorAppointedNotifyEmail,
@@ -840,19 +840,6 @@ async function formatCaseHistoryValue(service: ManageService, req: Request, ques
 
 	if (typeof value === 'boolean') {
 		return value;
-	}
-
-	const qaInspectorQuestions = new Set<string>(QA_INSPECTOR_FIELDS);
-
-	const qaInspectorLabels: Record<string, string> = {
-		'inspector-1': 'Inspector 1',
-		'inspector-2': 'Inspector 2',
-		'inspector-3': 'Inspector 3',
-		'inspector-4': 'Inspector 4'
-	};
-
-	if (qaInspectorQuestions.has(question)) {
-		return qaInspectorLabels[String(value)] ?? String(value ?? '');
 	}
 
 	const entraUserQuestions = new Set(['caseOfficer', ...EXAMINING_INSPECTOR_FIELDS]);

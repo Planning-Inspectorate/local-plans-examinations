@@ -4,10 +4,7 @@ import {
 	assessorGateway3,
 	examiningInspector1,
 	examiningInspector2,
-	examiningInspector3,
-	qaInspector1,
-	qaInspector2,
-	qaInspector3
+	examiningInspector3
 } from '../../../fixtures/manage/overview.ts';
 
 const contactQuestionPath = (path: string) => new RegExp(`^/case/.+/overview/contacts/${path}$`);
@@ -40,22 +37,4 @@ export const caseOverviewExaminingInspector3Page = new SmartLookupPage(
 	contactQuestionPath(examiningInspector3.path),
 	examiningInspector3.field,
 	examiningInspector3.heading
-);
-
-export const caseOverviewQAInspector1Page = new SmartLookupPage(
-	contactQuestionPath(qaInspector1.path),
-	qaInspector1.field,
-	qaInspector1.heading
-);
-
-export const caseOverviewQAInspector2Page = new SmartLookupPage(
-	contactQuestionPath(qaInspector2.path),
-	qaInspector2.field,
-	qaInspector2.heading
-);
-
-export const caseOverviewQAInspector3Page = new SmartLookupPage(
-	contactQuestionPath(qaInspector3.path),
-	qaInspector3.field,
-	qaInspector3.heading
 );

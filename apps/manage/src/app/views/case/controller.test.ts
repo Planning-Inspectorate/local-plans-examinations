@@ -436,8 +436,7 @@ describe('updateCaseField', () => {
 					gateway3AssessorName: '  Alex Inspector  ',
 					programmeOfficerFirstName: 'Pat',
 					examinationWebsite: 'https://example.com',
-					examiningInspector1: 'Insp One',
-					qaInspector1: 'QA One'
+					examiningInspector1: 'Insp One'
 				}
 			});
 
@@ -456,7 +455,6 @@ describe('updateCaseField', () => {
 			assert.equal(args.data.gateway3Info.upsert.create.programmeOfficerFirstName, 'Pat');
 			assert.equal(args.data.examinationInfo.upsert.create.examinationWebsite, 'https://example.com');
 			assert.equal(args.data.examinationInfo.upsert.create.examiningInspector1, 'Insp One');
-			assert.equal(args.data.examinationInfo.upsert.create.qaInspector1, 'QA One');
 			assert.ok(args.data.examinationInfo.upsert.create.examiningInspectorAppointmentDate instanceof Date);
 			assert.deepEqual(service.db.examinationInfo.updateMany.mock.calls[0].arguments[0], {
 				where: {
@@ -1156,10 +1154,7 @@ describe('buildGetJourneyMiddleware', () => {
 					examiningInspector1: 'Inspector Goole',
 					examiningInspector2: 'Inspector gadget',
 					examiningInspector3: null,
-					examinationWebsite: 'some website',
-					qaInspector1: 'Inspector Goole',
-					qaInspector2: 'Inspector Goolish',
-					qaInspector3: 'Inspector Goolishish'
+					examinationWebsite: 'some website'
 				}
 			],
 			notes: [
@@ -1220,10 +1215,15 @@ describe('buildGetJourneyMiddleware', () => {
 						examiningInspector3: true,
 						examinationWebsite: true,
 						examinationWebsiteUrl: true,
-						status: true,
-						qaInspector1: true,
-						qaInspector2: true,
-						qaInspector3: true
+						qaInspectors: {
+							select: {
+								id: true,
+								name: true,
+								appointmentDate: true,
+								createdDate: true
+							}
+						},
+						status: true
 					}
 				},
 				notes: true
@@ -1263,10 +1263,7 @@ describe('buildGetJourneyMiddleware', () => {
 				examiningInspector1: 'Inspector Goole',
 				examiningInspector2: 'Inspector gadget',
 				examiningInspector3: null,
-				examinationWebsite: 'some website',
-				qaInspector1: 'Inspector Goole',
-				qaInspector2: 'Inspector Goolish',
-				qaInspector3: 'Inspector Goolishish'
+				examinationWebsite: 'some website'
 			}
 		]);
 		assert.deepEqual(ctx.res.locals.journeyResponse.answers.notes, [
