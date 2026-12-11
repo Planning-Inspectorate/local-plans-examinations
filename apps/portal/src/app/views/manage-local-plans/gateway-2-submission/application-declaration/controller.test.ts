@@ -47,7 +47,7 @@ function createReq(overrides: { params?: Record<string, string>; body?: Record<s
 	return { req, res, renderCalls, redirectCalls };
 }
 
-function createMockService() {
+function createMockService(planType = 'other') {
 	const infoCalls: string[] = [];
 	const errorCalls: string[] = [];
 	const sendCalls: Array<{ templateId: string; to: string; options?: unknown }> = [];
@@ -66,6 +66,7 @@ function createMockService() {
 				findUnique: async () => {
 					return {
 						id: 'case-1',
+						planType,
 						contacts: [
 							{
 								email: 'lpa@example.com',
@@ -163,12 +164,27 @@ describe('buildPostDeclarationPage', () => {
 			planRef: 'PLAN-123456',
 			authority_name: 'Test Planning Authority',
 			contact_info: 'team@email.co.uk',
-			planType: 'plan type',
+			planType: 'Other',
 			workshopWeekMonday: '11 November 2026',
 			teamEmailAddress: 'team email address',
 			teamPhone: 'team phone'
 		});
 		assert.equal(service.sendCalls[0].options.reference, 'gateway-2-submission:PLAN-123456');
+	});
+
+	it('formats both plan types in the Notify personalisation', async () => {
+		for (const [planType, expectedDisplayName] of [
+			['local-plan', 'Local plan'],
+			['other', 'Other']
+		] as const) {
+			const service = createMockService(planType);
+			const { req, res } = createReq();
+
+			const handler = buildPostDeclarationPage(service);
+			await handler(req, res);
+
+			assert.equal(service.sendCalls[0].options.personalisation.planType, expectedDisplayName);
+		}
 	});
 
 	it('commits the temporary Gateway 2 documents in the same transaction as the submission', async () => {
