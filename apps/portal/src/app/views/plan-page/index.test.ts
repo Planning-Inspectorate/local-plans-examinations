@@ -19,7 +19,7 @@ import {
 function initialiseTest(params: { refNum: string }, plan?: unknown) {
 	const nunjucks = configureNunjucks();
 	const mockRes = {
-		render: mock.fn((view, data) => nunjucks.render(view, data)),
+		render: mock.fn(() => mockRes),
 		status: mock.fn(function (code) {
 			return mockRes;
 		}),
@@ -96,7 +96,8 @@ describe('plan page', () => {
 		await planPage(mockReq, mockRes);
 
 		assert.deepStrictEqual(mockRes.status.mock.calls[0].arguments, [404]);
-		assert.strictEqual(mockRes.render.mock.callCount(), 0);
+		assert.strictEqual(mockRes.render.mock.callCount(), 1);
+		assert.strictEqual(mockRes.render.mock.calls[0].arguments[0], 'views/static/error/404-error');
 	});
 
 	it('should render notification banner if state = action needed', async () => {
@@ -985,8 +986,8 @@ describe('plan page', () => {
 		assert.strictEqual(logger.warn.mock.callCount(), 1);
 		assert.deepStrictEqual(logger.warn.mock.calls[0].arguments, [{ planRef: 'PLAN-999' }, 'Plan not found']);
 		assert.strictEqual(mockRes.status.mock.calls[0].arguments[0], 404);
-		assert.strictEqual(mockRes.send.mock.calls[0].arguments[0], 'Plan not found');
-		assert.strictEqual(mockRes.render.mock.callCount(), 0);
+		assert.strictEqual(mockRes.render.mock.callCount(), 1);
+		assert.strictEqual(mockRes.render.mock.calls[0].arguments[0], 'views/static/error/404-error');
 	});
 
 	it('should return 404 when plan exists but is invalid', async () => {
@@ -1001,6 +1002,7 @@ describe('plan page', () => {
 		await planPage(mockReq, mockRes);
 
 		assert.strictEqual(mockRes.status.mock.calls[0].arguments[0], 404);
-		assert.strictEqual(mockRes.send.mock.calls[0].arguments[0], 'Plan not found');
+		assert.strictEqual(mockRes.render.mock.callCount(), 1);
+		assert.strictEqual(mockRes.render.mock.calls[0].arguments[0], 'views/static/error/404-error');
 	});
 });
