@@ -196,7 +196,7 @@ export type ExaminationSubmissionDocumentsSeedOptions = {
 	documents?: readonly ExaminationSubmissionDocument[];
 	/** Examination website the LPA entered in the Portal examination submission */
 	examinationWebsiteUrl?: string;
-	/** Examination website the LPA entered earlier, in the Portal Gateway 3 submission */
+	/** Examination website the LPA entered earlier, in the Portal Gateway 3 submission, which is marked as submitted */
 	gateway3ExaminationWebsiteUrl?: string;
 	/** Examination website saved in Manage, which is only shown when the Portal has not submitted one */
 	manageExaminationWebsite?: string;
@@ -207,6 +207,8 @@ export type ExaminationSubmissionDocumentsSeedOptions = {
  * Seeds a manage case with the examination documents the LPA added in the front office.
  * Pass submitted: false to leave the submission in progress, so the documents are not yet reviewable.
  * Each website option seeds one column only, so a test can prove which one Manage reads.
+ * Manage only shows a Portal website once the LPA has submitted it, so examinationWebsiteUrl relies on the examination
+ * being submitted, and gateway3ExaminationWebsiteUrl also marks the Gateway 3 submission as submitted.
  */
 export async function seedExaminationSubmissionDocuments({
 	documents = examinationSubmissionDocuments,
@@ -266,7 +268,13 @@ export async function seedExaminationSubmissionDocuments({
 		if (gateway3ExaminationWebsiteUrl) {
 			await db.gateway3Info.update({
 				where: { caseId },
-				data: { examinationWebsiteUrl: gateway3ExaminationWebsiteUrl }
+				data: {
+					examinationWebsiteUrl: gateway3ExaminationWebsiteUrl,
+					// Matches the Gateway 3 actual date seedCy sets
+					submissions: {
+						updateMany: { where: {}, data: { submittedDate: new Date('2026-08-01T12:00:00.000Z') } }
+					}
+				}
 			});
 		}
 		return seededCase;

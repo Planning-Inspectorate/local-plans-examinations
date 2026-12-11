@@ -1209,7 +1209,8 @@ describe('buildGetJourneyMiddleware', () => {
 						programmeOfficerLastName: true,
 						programmeOfficerEmail: true,
 						assessorName: true,
-						examinationWebsiteUrl: true
+						examinationWebsiteUrl: true,
+						submissions: { select: { submittedDate: true, completionDate: true } }
 					}
 				},
 				examinationInfo: {
@@ -1219,6 +1220,7 @@ describe('buildGetJourneyMiddleware', () => {
 						examiningInspector3: true,
 						examinationWebsite: true,
 						examinationWebsiteUrl: true,
+						status: true,
 						qaInspector1: true,
 						qaInspector2: true,
 						qaInspector3: true
@@ -1426,7 +1428,15 @@ describe('buildGetJourneyMiddleware', () => {
 		ctx.service.db.gateway3Info.findUnique.mock.mockImplementation(async () => ({
 			caseId: CASE_ID,
 			examinationWebsiteUrl: 'www.lpa-example.com',
-			submissions: [{ id: 'someId', decision: undefined, completionDate: undefined, gateway3InfoId: undefined }]
+			submissions: [
+				{
+					id: 'someId',
+					decision: undefined,
+					submittedDate: new Date('2026-12-01'),
+					completionDate: undefined,
+					gateway3InfoId: undefined
+				}
+			]
 		}));
 		ctx.service.db.examinationInfo.findUnique.mock.mockImplementation(async () => ({ examinationWebsite: null }));
 		ctx.service.db.documentSet.findMany.mock.mockImplementation(async () => MOCK_DOCUMENT_SETS);
@@ -1434,6 +1444,32 @@ describe('buildGetJourneyMiddleware', () => {
 		await ctx.handler(ctx.req, ctx.res, ctx.next);
 
 		assert.equal(ctx.res.locals.journeyResponse.answers.examinationWebsite, 'www.lpa-example.com');
+		assert.equal(ctx.next.mock.callCount(), 1);
+	});
+
+	it('does not show the Gateway 3 examination website before the LPA has submitted the declaration', async () => {
+		const ctx = createMiddlewareContext({
+			url: '/gateway-3',
+			pageLoadHandler: Gateway3TabHandler
+		});
+
+		ctx.service.db.case.findUnique.mock.mockImplementation(async () => ({
+			id: CASE_ID,
+			planTitle: 'Southshire Local Plan'
+		}));
+		ctx.service.db.gateway3Info.findUnique.mock.mockImplementation(async () => ({
+			caseId: CASE_ID,
+			examinationWebsiteUrl: 'www.lpa-draft-example.com',
+			submissions: [
+				{ id: 'someId', decision: undefined, submittedDate: null, completionDate: null, gateway3InfoId: undefined }
+			]
+		}));
+		ctx.service.db.examinationInfo.findUnique.mock.mockImplementation(async () => ({ examinationWebsite: null }));
+		ctx.service.db.documentSet.findMany.mock.mockImplementation(async () => MOCK_DOCUMENT_SETS);
+
+		await ctx.handler(ctx.req, ctx.res, ctx.next);
+
+		assert.equal(ctx.res.locals.journeyResponse.answers.examinationWebsite, null);
 		assert.equal(ctx.next.mock.callCount(), 1);
 	});
 
@@ -1710,10 +1746,25 @@ describe('buildGetJourneyMiddleware', () => {
 		it('uses the website the LPA submitted in the Portal Gateway 3 submission instead of showing not started', async () => {
 			const answers = await loadExaminationAnswers(
 				{ examinationWebsite: null, examinationWebsiteUrl: null },
-				{ examinationWebsiteUrl: 'www.lpa-gateway-3.example' }
+				{
+					examinationWebsiteUrl: 'www.lpa-gateway-3.example',
+					submissions: [{ submittedDate: new Date('2026-12-01'), completionDate: null }]
+				}
 			);
 
 			assert.equal(answers.examinationWebsite, 'www.lpa-gateway-3.example');
+		});
+
+		it('does not use the Portal Gateway 3 website before the LPA has submitted the declaration', async () => {
+			const answers = await loadExaminationAnswers(
+				{ examinationWebsite: null, examinationWebsiteUrl: null },
+				{
+					examinationWebsiteUrl: 'www.lpa-gateway-3-draft.example',
+					submissions: [{ submittedDate: null, completionDate: null }]
+				}
+			);
+
+			assert.equal(answers.examinationWebsite, null);
 		});
 
 		it('uses the Portal examination submission website ahead of the Gateway 3 one', async () => {
@@ -1723,6 +1774,24 @@ describe('buildGetJourneyMiddleware', () => {
 			);
 
 			assert.equal(answers.examinationWebsite, 'www.lpa-examination.example');
+		});
+
+		it('does not show the Portal examination website before the LPA has submitted the examination', async () => {
+			const answers = await loadExaminationAnswers(
+				{ examinationWebsite: null, examinationWebsiteUrl: 'https://test.com', status: 'in-progress' },
+				null
+			);
+
+			assert.equal(answers.examinationWebsite, null);
+		});
+
+		it('shows the Portal examination website once the LPA has submitted the examination', async () => {
+			const answers = await loadExaminationAnswers(
+				{ examinationWebsite: null, examinationWebsiteUrl: 'https://test.com', status: 'submitted' },
+				null
+			);
+
+			assert.equal(answers.examinationWebsite, 'https://test.com');
 		});
 
 		it('reads the Portal website even when a different address is saved in Manage', async () => {
