@@ -1,4 +1,4 @@
-import { Gateway3SubmissionHandler } from './gateway-3-submission-handler.ts';
+import { Gateway3SubmissionHandler, getGateway3Decision } from './gateway-3-submission-handler.ts';
 import { type PageLoadContext } from './overview-page-load-handler.ts';
 import { Gateway3SaveController } from '../save/gateway-3-save-controller.ts';
 import { DocumentUtil } from '@pins/local-plans-lib/util/documents.ts';
@@ -64,5 +64,78 @@ describe('Test Gateway3SubmissionHandler', () => {
 			assert.equal(submissions[0].gateway3InfoId, 'gateway-3-info-id');
 			assert.deepEqual(redirect.mock.calls[0].arguments, [303, 'gateway-3-document-1']);
 		});
+
+		const createDecisionPostContext = (body: Record<string, unknown>) =>
+			({
+				req: {
+					method: 'POST',
+					params: { reference: 'PLAN-123456', section: 'gateway-3-submission-1', question: 'gateway-3-decision-1' },
+					originalUrl: '/case/PLAN-123456/gateway-3-report/gateway-3-submission-1/gateway-3-decision-1',
+					url: '/gateway-3-report/gateway-3-submission-1/gateway-3-decision-1',
+					body,
+					session: {}
+				},
+				res: { locals: {}, redirect: mock.fn() },
+				next: mock.fn(),
+				journeyId: 'gateway-3-report',
+				caseRecord: { id: 'case-id' },
+				service: {
+					db: {
+						gateway3Info: { findUnique: async () => ({ id: 'gateway-3-info-id', caseId: 'case-id', submissions: [] }) },
+						examinationInfo: { findUnique: async () => null },
+						documentSet: {
+							findMany: async ({ where }: { where: { folderName: { in: string[] } } }) =>
+								where.folderName.in.map((folderName) => ({ id: folderName, folderName }))
+						}
+					}
+				}
+			}) as unknown as PageLoadContext;
+
+		it('leaves the decision to validation when no decision is selected', async (t) => {
+			t.mock.method(DocumentUtil, 'loadUploadedDocuments', async () => []);
+			const prepareAndSave = t.mock.method(Gateway3SaveController.prototype, 'prepareAndSave', async () => true);
+
+			for (const body of [{}, { 'decision-1': '' }, { 'decision-1': '   ' }]) {
+				const context = createDecisionPostContext(body);
+
+				await handler.handle(context);
+
+				assert.equal((context.res.redirect as any).mock.callCount(), 0, JSON.stringify(body));
+				assert.equal((context.next as any).mock.callCount(), 1, JSON.stringify(body));
+			}
+			assert.equal(prepareAndSave.mock.callCount(), 0);
+		});
+
+		it('rejects a decision that is not one of the options', async (t) => {
+			t.mock.method(DocumentUtil, 'loadUploadedDocuments', async () => []);
+			const prepareAndSave = t.mock.method(Gateway3SaveController.prototype, 'prepareAndSave', async () => true);
+			const context = createDecisionPostContext({ 'decision-1': 'not-a-decision' });
+
+			await assert.rejects(handler.handle(context), /Invalid Gateway 3 decision/);
+
+			assert.equal(prepareAndSave.mock.callCount(), 0);
+			assert.equal((context.res.redirect as any).mock.callCount(), 0);
+		});
+	});
+});
+
+describe('getGateway3Decision', () => {
+	it('returns null when no decision is selected, so the required validator shows its error', () => {
+		assert.equal(getGateway3Decision({}, '1'), null);
+		assert.equal(getGateway3Decision({ 'decision-1': '' }, '1'), null);
+		assert.equal(getGateway3Decision({ 'decision-1': '   ' }, '1'), null);
+	});
+
+	it('returns the selected decision for the submission', () => {
+		assert.equal(getGateway3Decision({ 'decision-1': '1' }, '1'), '1');
+		assert.equal(getGateway3Decision({ 'decision-1': '1', 'decision-2': ' 2 ' }, '2'), '2');
+	});
+
+	it('ignores a decision posted for a different submission', () => {
+		assert.equal(getGateway3Decision({ 'decision-1': '1' }, '2'), null);
+	});
+
+	it('rejects a decision that is not one of the options', () => {
+		assert.throws(() => getGateway3Decision({ 'decision-1': 'not-a-decision' }, '1'), /Invalid Gateway 3 decision/);
 	});
 });

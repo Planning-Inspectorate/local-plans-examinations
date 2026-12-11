@@ -202,7 +202,7 @@ const gateway3BaseQuestions: Record<string, ManageQuestionConfig> = {
 		fieldName: 'decision', //'decision',
 		url: 'gateway-3-decision',
 		title: 'Gateway 3 decision',
-		validators: [new RequiredValidator('Select a decision')],
+		validators: [new RequiredValidator('Please select an option before you continue')],
 		continueButtonText: 'Continue'
 	},
 	gateway3CompletionDate: {
