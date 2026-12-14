@@ -61,9 +61,8 @@
 
   {% set rows = [] %}
   {% for history in currentCase.caseHistories %}
-    {% set historyDateFormat = 'd MMM yyyy, HH:mm' if 'hearing set up' in (history.event | lower) else 'd MMM yyyy' %}
     {% set row = [
-      { text: history.date | date(historyDateFormat), attributes: { "data-cy": "case-history-date" } },
+      { text: history.date | date('d MMM yyyy, HH:mm'), attributes: { "data-cy": "case-history-date" } },
       { text: history.event, attributes: { "data-cy": "case-history-event" } },
       { text: history.username, attributes: { "data-cy": "case-history-user" } }
     ] %}
