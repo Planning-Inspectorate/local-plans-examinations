@@ -64,7 +64,7 @@ Run [performance.yml](../.azure/pipelines/performance.yml) in Azure DevOps with 
 
 Manage's Test configuration sets `AUTH_RATE_LIMIT_MAX=10000` per IP over 15 minutes so the load users can share an agent without hitting the normal 600-request cap.
 
-Portal allows 10 sign-in POSTs per IP per 15 minutes (two per reader), so keep reader counts small and allow time between reruns.
+Portal's Test configuration raises the sign-in limit to 100 requests per IP per 15 minutes (two per session). Other deployed environments retain the 10-request limit.
 
 ## Pipeline
 
