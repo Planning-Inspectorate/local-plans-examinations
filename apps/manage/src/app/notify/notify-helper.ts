@@ -131,7 +131,11 @@ export async function sendGw2WorkshopSetUpNotifyEmail(
 		['workshop_end_date']: workshopEndDate ? workshopEndDate : '',
 		['workshop_type']: workshopType,
 		['if_workshop_online']: workshopType === 'remote' ? 'yes' : 'no',
-		['if_workshop_in-person']: workshopType === 'in-person' ? 'yes' : 'no'
+		['if_workshop_in-person']: workshopType === 'in-person' ? 'yes' : 'no',
+		['plan_ref']: reference,
+		['authority_name']: answers['lpaName'],
+		['team_email_address']: service.localPlansTeamEmail,
+		['contact_info']: 'If you need to contact us, call 0303 444 5000'
 	};
 
 	const gw2Info = await getGw2Info(service, reference);
@@ -166,7 +170,10 @@ export async function sendGw2AssessorAppointedNotifyEmail(
 	const personalisation = {
 		['gw2_assessor_initial']: assessorName[0],
 		['gw2_assessor_lastname']: assessorName.split(' ').slice(-1)[0],
-		['workshop_week_monday']: mondayAfterSubmissionPlusTwoWeeks.toISOString().split('T')[0]
+		['workshop_week_monday']: mondayAfterSubmissionPlusTwoWeeks.toISOString().split('T')[0],
+		['plan_ref']: reference,
+		['contact_info']: 'If you need to contact us, call 0303 444 5000',
+		['team_email_address']: service.localPlansTeamEmail
 	};
 
 	await sendNotifyEmail(service, reference, 'gw2AssessorUpdatedAssessor', {
