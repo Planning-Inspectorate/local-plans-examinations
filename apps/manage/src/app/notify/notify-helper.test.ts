@@ -8,7 +8,7 @@ import {
 } from '../views/case/controller.ts';
 import { resetGovNotifyConfig } from '../config.ts';
 import { caseRouter } from '../views/case/index.ts';
-import { type NotifyEmailTemplateKey, TemplateLogMessages } from './notify-consts.ts';
+import { type NotifyEmailTemplateKey, TemplateLogMessages, TemplatePersonalisationFields } from './notify-consts.ts';
 import {
 	sendAppointedInspectorNotifyEmail,
 	sendExaminationNotifyEmail,
@@ -273,6 +273,62 @@ describe('notify helper functions', () => {
 		await sendGw2AssessorAppointedNotifyEmail(service, request, reference, 'inspector-1');
 
 		assert.strictEqual(sendEmail.mock.calls[0].arguments[2].personalisation.workshop_week_monday, 'to be confirmed');
+	});
+
+	for (const { name, send } of [
+		{
+			name: 'GW2 assessor appointed',
+			send: (service: ReturnType<typeof createService>['service']) =>
+				sendGw2AssessorAppointedNotifyEmail(service, request, reference, 'inspector-1')
+		},
+		{
+			name: 'GW2 workshop details',
+			send: (service: ReturnType<typeof createService>['service']) =>
+				sendGw2WorkshopSetUpNotifyEmail(service, request, reference, {
+					workshops: [{}],
+					'workshopDate-1': new Date('2027-01-01T00:00:00.000Z'),
+					'workshopExpectedDaysKnown-1': 'yes',
+					'workshopExpectedDaysKnown-1_workshopExpectedDays': '2',
+					'workshopLocationType-1': 'in-person'
+				})
+		}
+	]) {
+		it(`sends every personalisation field used in the ${name} templates`, async () => {
+			const { service, sendEmail } = createService();
+
+			await send(service);
+
+			assert.strictEqual(sendEmail.mock.callCount(), 2);
+			for (const { arguments: args } of sendEmail.mock.calls) {
+				const templateKey = Object.entries(templates).find(([, id]) => id === args[0])?.[0] as NotifyEmailTemplateKey;
+				const fields = TemplatePersonalisationFields[templateKey];
+				assert.ok(fields?.length, `no personalisation fields declared for ${templateKey}`);
+				for (const field of fields) {
+					assert.ok(
+						typeof args[2].personalisation[field] === 'string' && args[2].personalisation[field] !== '',
+						`${templateKey} is missing ${field}`
+					);
+				}
+			}
+			assert.strictEqual(service.logger.error.mock.callCount(), 0);
+		});
+	}
+
+	it('logs the personalisation fields a template is missing', async () => {
+		const { service } = createService();
+
+		await sendNotifyEmail(service, reference, 'gw2AssessorUpdatedLpa', {
+			personalisation: { gw2_assessor_initial: 'J', gw2_assessor_lastname: '' }
+		});
+
+		assert.deepStrictEqual(service.logger.error.mock.calls[0].arguments, [
+			{
+				reference,
+				templateKey: 'gw2AssessorUpdatedLpa',
+				missingFields: ['gw2_assessor_lastname', 'workshop_week_monday']
+			},
+			'Notify email is missing personalisation'
+		]);
 	});
 
 	it('sends workshop-documents-uploaded emails to unique LPA contacts', async () => {

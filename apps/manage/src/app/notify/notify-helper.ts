@@ -6,9 +6,10 @@ import type { Request } from 'express';
 import { getExaminingInspectorContacts } from '#util/util.ts';
 import { getExaminingInspectorNames } from '../util/util.ts';
 import { formatDateToString, parseDate } from '../util/date.ts';
-import { type NotifyEmailTemplateKey, TemplateLogMessages } from './notify-consts.ts';
+import { type NotifyEmailTemplateKey, TemplateLogMessages, TemplatePersonalisationFields } from './notify-consts.ts';
 
 const TO_BE_CONFIRMED = 'to be confirmed';
+const CONTACT_INFO = 'If you need to contact us, call 0303 444 5000';
 
 // Display text for the workshop location type answers, matching the options on the location type question
 const WORKSHOP_TYPE_TEXT: Record<string, string> = {
@@ -168,6 +169,34 @@ export function buildWorkshopPersonalisation(answers: Record<string, any>, works
 	};
 }
 
+type NotifyCase = Awaited<ReturnType<typeof getNotifyCase>>;
+
+function getNotifyCase(service: ManageService, reference: string) {
+	return service.db.case.findUnique({
+		where: { reference },
+		select: {
+			id: true,
+			lpas: true,
+			planType: true,
+			contacts: true
+		}
+	});
+}
+
+/**
+ * The plan details shown in the GW2 templates: reference, planning authority and plan type.
+ */
+function buildCasePersonalisation(reference: string, caseRecord: NotifyCase) {
+	return {
+		['plan_ref']: reference,
+		['authority_name']: (caseRecord?.lpas.map((lpa) => lpa.lpaName) ?? []).join(', '),
+		['plan_type']: (caseRecord?.planType ?? '')
+			.split('-')
+			.map((word: string) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+			.join(' ')
+	};
+}
+
 export const sendNotifyEmail = async (
 	service: ManageService,
 	reference: string,
@@ -182,31 +211,27 @@ export const sendNotifyEmail = async (
 	if (!portalUrl) throw new Error('PORTAL_URL environment variable is not set');
 	if (!templateId) throw new Error(`${templateEnvVarName(templateKey)} environment variable is not set`);
 
-	const caseRecord = await service.db.case.findUnique({
-		where: { reference },
-		select: {
-			id: true,
-			lpas: true,
-			planType: true,
-			contacts: true
-		}
-	});
-	const caseLpas = caseRecord?.lpas.map((lpa) => lpa.lpaName) ?? [];
+	const caseRecord = await getNotifyCase(service, reference);
 	const recipients = options.recipients ?? [...new Set(caseRecord!.contacts.map((contact) => contact.email))];
 
 	const notifyReference = `create-case:${reference}`;
-	const personalisationDetails = {
+	const personalisationDetails: Record<string, any> = {
 		portalLoginURL: `${portalUrl}/login`,
-		['plan_ref']: reference,
-		['authority_name']: caseLpas.join(', '),
-		['plan_type']: caseRecord!.planType
-			.split('-')
-			.map((word: string) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
-			.join(' '),
+		...buildCasePersonalisation(reference, caseRecord),
 		['team_email_address']: service.localPlansTeamEmail,
-		['contact_info']: 'If you need to contact us, call 0303 444 5000',
+		['contact_info']: CONTACT_INFO,
 		...options.personalisation
 	};
+
+	const missingFields = (TemplatePersonalisationFields[templateKey] ?? []).filter(
+		(field) =>
+			personalisationDetails[field] === undefined ||
+			personalisationDetails[field] === null ||
+			personalisationDetails[field] === ''
+	);
+	if (missingFields.length) {
+		service.logger.error({ reference, templateKey, missingFields }, 'Notify email is missing personalisation');
+	}
 
 	const { emailSent, failedToSend } = TemplateLogMessages[templateKey];
 
@@ -233,8 +258,13 @@ export async function sendGw2WorkshopSetUpNotifyEmail(
 ) {
 	if (!getNotifyConfig(service)) return;
 
-	// plan_ref, authority_name, plan_type, team_email_address and contact_info are added by sendNotifyEmail
-	const personalisation = buildWorkshopPersonalisation(answers, getWorkshopId(req, answers));
+	// GW2 workshop details template
+	const personalisation = {
+		...buildCasePersonalisation(reference, await getNotifyCase(service, reference)),
+		...buildWorkshopPersonalisation(answers, getWorkshopId(req, answers)),
+		['team_email_address']: service.localPlansTeamEmail,
+		['contact_info']: CONTACT_INFO
+	};
 
 	const gw2Info = await getGw2Info(service, reference);
 	const assessorEmail = await getAssessorEmail(service, req, gw2Info?.assessorName);
@@ -260,11 +290,13 @@ export async function sendGw2AssessorAppointedNotifyEmail(
 	const assessorEmail = await getAssessorEmail(service, req, assessorName);
 	const { initial, lastname } = await getAssessorNamePersonalisation(service, req, assessorName);
 
-	// plan_ref, authority_name, plan_type, team_email_address and contact_info are added by sendNotifyEmail
+	// GW2 assessor appointed template
 	const personalisation = {
+		...buildCasePersonalisation(reference, await getNotifyCase(service, reference)),
 		['gw2_assessor_initial']: initial,
 		['gw2_assessor_lastname']: lastname,
-		['workshop_week_monday']: getWorkshopWeekMonday(gw2Info?.actualDate)
+		['workshop_week_monday']: getWorkshopWeekMonday(gw2Info?.actualDate),
+		['contact_info']: CONTACT_INFO
 	};
 
 	await sendNotifyEmail(service, reference, 'gw2AssessorUpdatedAssessor', {
