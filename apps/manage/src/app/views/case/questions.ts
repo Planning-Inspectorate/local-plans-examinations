@@ -55,6 +55,7 @@ import {
 } from '../../classes/case-field-mappings.ts';
 import { FRONT_OFFICE_GW2_QUESTIONS, FRONT_OFFICE_GW2_TEXT_QUESTIONS } from '@pins/local-plans-lib/app/questions.ts';
 import { fileUploadCountFormat } from '@pins/local-plans-lib/forms/custom-components/file-uploader/question.ts';
+import DateRangeValidator from '../validators/date-range-validator.ts';
 
 type ManageQuestionConfig = BaseQuestionProps & Record<string, any>;
 
@@ -448,6 +449,15 @@ for (let workshopId = 1; workshopId < NUM_GW2_WORKSHOP_QUESTIONS; workshopId++) 
 		}
 	}
 }
+
+const pauseDateRangeValidator = new DateRangeValidator({
+	startField: 'planPauseDate',
+	endField: 'planPauseEndDate',
+	messages: {
+		start: 'The pause start date must be on or before the restart date',
+		end: 'The restart date must be on or after the pause start date'
+	}
+});
 // Examination pause
 const examinationPauseBaseQuestions: Record<string, ManageQuestionConfig> = {
 	examinationPauseStartDate: {
@@ -465,7 +475,8 @@ const examinationPauseBaseQuestions: Record<string, ManageQuestionConfig> = {
 				noYearErrorMessage: 'The pause start date must include a year',
 				noDayMonthErrorMessage: 'The pause start date must include a day and month',
 				noDayYearErrorMessage: 'The pause start date must include a day and year'
-			})
+			}),
+			pauseDateRangeValidator
 		],
 		inputAttributes: { 'data-cy': 'examination-pause-start-date' }
 	},
@@ -505,7 +516,8 @@ const examinationPauseBaseQuestions: Record<string, ManageQuestionConfig> = {
 				noYearErrorMessage: 'The restart date must include a year',
 				noDayMonthErrorMessage: 'The restart date must include a day and month',
 				noDayYearErrorMessage: 'The restart date must include a day and year'
-			})
+			}),
+			pauseDateRangeValidator
 		],
 		inputAttributes: { 'data-cy': 'examination-pause-end-date' }
 	},
