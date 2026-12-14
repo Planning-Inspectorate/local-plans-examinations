@@ -20,10 +20,9 @@ export function createLoginRoutes(service: PortalService): IRouter {
 	const submitOTP = buildSubmitOtpPage(service);
 	const requestNewCode = buildRequestNewCode(service);
 
-	// Rate limiter for auth endpoints - only applied in production
 	const authRateLimiter = rateLimit({
 		windowMs: 15 * 60 * 1000, // 15 minutes
-		max: service.nodeEnv === 'production' ? 10 : 1000, // 10 in production, high limit for E2E tests
+		max: service.auth.rateLimitMax,
 		message: 'Too many requests, please try again later',
 		standardHeaders: true,
 		legacyHeaders: false
