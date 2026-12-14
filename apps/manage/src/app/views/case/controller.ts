@@ -453,7 +453,6 @@ export function updateCaseField(service: ManageService): SaveDataFn {
 				if (firstSegmentUrl === COMMON_CONSTS.GATEWAY_3_JOURNEY_ID) {
 					await sendGw3AssessorAppointedNotifyEmail(service, req, reference, data.answers.assessorName);
 				} else if (firstSegmentUrl === COMMON_CONSTS.GATEWAY_2_JOURNEY_ID) {
-					console.log(`sending notify email for assessorName: ${data.answers.assessorName}`);
 					await sendGw2AssessorAppointedNotifyEmail(service, req, reference, data.answers.assessorName);
 				}
 			}

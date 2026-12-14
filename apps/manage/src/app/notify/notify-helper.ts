@@ -1,10 +1,21 @@
+import { addDays } from 'date-fns';
 import { type GovTemplateIdsKeys, loadGovNotifyConfig } from '../config.ts';
 import type { AuthSession } from '#util/cached-entra-client.ts';
 import type { ManageService } from '#service';
 import type { Request } from 'express';
 import { getExaminingInspectorContacts } from '#util/util.ts';
 import { getExaminingInspectorNames } from '../util/util.ts';
+import { formatDateToString, parseDate } from '../util/date.ts';
 import { type NotifyEmailTemplateKey, TemplateLogMessages } from './notify-consts.ts';
+
+const TO_BE_CONFIRMED = 'to be confirmed';
+
+// Display text for the workshop location type answers, matching the options on the location type question
+const WORKSHOP_TYPE_TEXT: Record<string, string> = {
+	'in-person': 'In-person',
+	hybrid: 'Hybrid',
+	remote: 'Remote'
+};
 
 export interface SendNotifyEmailOptions {
 	recipients?: string[];
@@ -56,6 +67,105 @@ async function getAssessorEmail(service: ManageService, req: Request, assessorId
 	const allInspectors = await entraClient.listAllGroupMembers(service.entraGroupIds.inspectors ?? '');
 	const inspectorId = allInspectors.find((inspector) => inspector.id === assessorId)?.id;
 	return entraClient.getUserEmailFromId(inspectorId ?? '');
+}
+
+/**
+ * The assessor is saved as their Entra user id, so look up their name to build the initial and last name.
+ * Falls back to their Entra display name (or the saved value itself) when Entra has no given name or surname.
+ */
+async function getAssessorNamePersonalisation(
+	service: ManageService,
+	req: Request,
+	assessorId: string
+): Promise<{ initial: string; lastname: string }> {
+	const entraClient = service.getEntraClient(req.session as AuthSession);
+	let firstName: string | null | undefined;
+	let lastName: string | null | undefined;
+	try {
+		({ givenName: firstName, surname: lastName } = (await entraClient?.getUserName(assessorId)) ?? {});
+	} catch (error) {
+		service.logger.warn({ assessorId, ...notifyErrorDetails(error) }, 'Could not look up the assessor name in Entra');
+	}
+	if (!firstName && !lastName) {
+		let displayName = assessorId;
+		try {
+			const inspectors = (await entraClient?.listAllGroupMembers(service.entraGroupIds.inspectors ?? '')) ?? [];
+			displayName = inspectors.find((inspector) => inspector.id === assessorId)?.displayName || assessorId;
+		} catch {
+			/* use the saved value */
+		}
+		const nameParts = displayName.trim().split(/\s+/);
+		firstName = nameParts[0];
+		lastName = nameParts.length > 1 ? nameParts.at(-1) : '';
+	}
+	return {
+		initial: firstName?.charAt(0).toUpperCase() ?? '',
+		lastname: lastName ?? ''
+	};
+}
+
+/**
+ * The week the GW2 workshop is likely to be in, as shown on the portal's GW2 submission complete page
+ * (see getWorkshopWeekMonday in the portal's gateway-2-submission utils).
+ */
+export function getWorkshopWeekMonday(submissionDate: Date | null | undefined): string {
+	return submissionDate ? formatDateToString(addDays(submissionDate, 2)) : TO_BE_CONFIRMED;
+}
+
+function toDate(value: unknown): Date | undefined {
+	if (value instanceof Date) {
+		return Number.isNaN(value.getTime()) ? undefined : value;
+	}
+	if (typeof value === 'string' && value.trim()) {
+		try {
+			return parseDate(value.trim());
+		} catch {
+			return undefined;
+		}
+	}
+	return undefined;
+}
+
+/**
+ * The workshop id is the number at the end of the check your answers url (check-your-answers-<id>).
+ * Only that workshop's answers are unpacked to the root of the journey answers.
+ */
+function getWorkshopId(req: Request, answers: Record<string, any>): number {
+	const workshopId = parseInt(
+		String(req.url ?? '')
+			.split('?')[0]
+			.split('-')
+			.at(-1) ?? '',
+		10
+	);
+	return Number.isNaN(workshopId) ? ((answers.workshops as unknown[] | undefined)?.length ?? 1) : workshopId;
+}
+
+/**
+ * Builds the workshop dates and format personalisation for the workshop being confirmed.
+ * There is no end date question, so the end date is worked out from the start date and the expected number of days.
+ */
+export function buildWorkshopPersonalisation(answers: Record<string, any>, workshopId: number) {
+	const startDate = toDate(answers[`workshopDate-${workshopId}`]);
+	const expectedDaysKnown = answers[`workshopExpectedDaysKnown-${workshopId}`];
+	const expectedDays = Number(
+		answers[`workshopExpectedDaysKnown-${workshopId}_workshopExpectedDays`] ??
+			answers[`workshopExpectedDays-${workshopId}`]
+	);
+	const endDate =
+		startDate && expectedDaysKnown !== 'no' && Number.isInteger(expectedDays) && expectedDays > 0
+			? addDays(startDate, expectedDays - 1)
+			: undefined;
+	const workshopType = String(answers[`workshopLocationType-${workshopId}`] ?? '');
+
+	return {
+		['workshop_start_date']: startDate ? formatDateToString(startDate) : TO_BE_CONFIRMED,
+		['workshop_end_date']: endDate ? formatDateToString(endDate) : TO_BE_CONFIRMED,
+		['workshop_type']: WORKSHOP_TYPE_TEXT[workshopType] ?? workshopType,
+		// a hybrid workshop needs both an online meeting link and a venue
+		['if_workshop_online']: workshopType === 'remote' || workshopType === 'hybrid' ? 'yes' : 'no',
+		['if_workshop_in-person']: workshopType === 'in-person' || workshopType === 'hybrid' ? 'yes' : 'no'
+	};
 }
 
 export const sendNotifyEmail = async (
@@ -123,20 +233,8 @@ export async function sendGw2WorkshopSetUpNotifyEmail(
 ) {
 	if (!getNotifyConfig(service)) return;
 
-	const workshopCount = (answers.workshops as []).length;
-	const workshopEndDate = answers[`workshopEndDate-${workshopCount}`];
-	const workshopType = answers[`workshopLocationType-${workshopCount}`];
-	const personalisation = {
-		['workshop_start_date']: answers[`workshopDate-${workshopCount}`],
-		['workshop_end_date']: workshopEndDate ? workshopEndDate : '',
-		['workshop_type']: workshopType,
-		['if_workshop_online']: workshopType === 'remote' ? 'yes' : 'no',
-		['if_workshop_in-person']: workshopType === 'in-person' ? 'yes' : 'no',
-		['plan_ref']: reference,
-		['authority_name']: answers['lpaName'],
-		['team_email_address']: service.localPlansTeamEmail,
-		['contact_info']: 'If you need to contact us, call 0303 444 5000'
-	};
+	// plan_ref, authority_name, plan_type, team_email_address and contact_info are added by sendNotifyEmail
+	const personalisation = buildWorkshopPersonalisation(answers, getWorkshopId(req, answers));
 
 	const gw2Info = await getGw2Info(service, reference);
 	const assessorEmail = await getAssessorEmail(service, req, gw2Info?.assessorName);
@@ -160,20 +258,13 @@ export async function sendGw2AssessorAppointedNotifyEmail(
 
 	const gw2Info = await getGw2Info(service, reference);
 	const assessorEmail = await getAssessorEmail(service, req, assessorName);
+	const { initial, lastname } = await getAssessorNamePersonalisation(service, req, assessorName);
 
-	const mondayAfterSubmissionPlusTwoWeeks = new Date(gw2Info?.actualDate?.getDate() ?? Date.now());
-	mondayAfterSubmissionPlusTwoWeeks.setDate(mondayAfterSubmissionPlusTwoWeeks.getDate() + 14);
-	mondayAfterSubmissionPlusTwoWeeks.setDate(
-		mondayAfterSubmissionPlusTwoWeeks.getDate() + ((1 + 7 - mondayAfterSubmissionPlusTwoWeeks.getDay()) % 7)
-	);
-
+	// plan_ref, authority_name, plan_type, team_email_address and contact_info are added by sendNotifyEmail
 	const personalisation = {
-		['gw2_assessor_initial']: assessorName[0],
-		['gw2_assessor_lastname']: assessorName.split(' ').slice(-1)[0],
-		['workshop_week_monday']: mondayAfterSubmissionPlusTwoWeeks.toISOString().split('T')[0],
-		['plan_ref']: reference,
-		['contact_info']: 'If you need to contact us, call 0303 444 5000',
-		['team_email_address']: service.localPlansTeamEmail
+		['gw2_assessor_initial']: initial,
+		['gw2_assessor_lastname']: lastname,
+		['workshop_week_monday']: getWorkshopWeekMonday(gw2Info?.actualDate)
 	};
 
 	await sendNotifyEmail(service, reference, 'gw2AssessorUpdatedAssessor', {

@@ -99,7 +99,7 @@ const inspectorNames: Record<string, { givenName: string | null; surname: string
 function createService() {
 	const sendEmail = mock.fn(async () => ({}));
 	const entraClient = {
-		listAllGroupMembers: mock.fn(async () => [{ id: 'inspector-id' }]),
+		listAllGroupMembers: mock.fn(async () => [{ id: 'inspector-id', displayName: 'Pat Taylor' }]),
 		getUserEmailFromId: mock.fn(async (_id: string) => ' inspector@example.com '),
 		getUserName: mock.fn(async (id: string) => inspectorNames[id] ?? { givenName: null, surname: null })
 	};
@@ -149,8 +149,9 @@ describe('notify helper functions', () => {
 		const { service, sendEmail } = createService();
 		const answers = {
 			workshops: [{}],
-			'workshopDate-1': '1 January 2027',
-			'workshopEndDate-1': '2 January 2027',
+			'workshopDate-1': new Date('2027-01-01T00:00:00.000Z'),
+			'workshopExpectedDaysKnown-1': 'yes',
+			'workshopExpectedDaysKnown-1_workshopExpectedDays': '2',
 			'workshopLocationType-1': 'remote'
 		};
 
@@ -164,14 +165,69 @@ describe('notify helper functions', () => {
 				[templates.gw2WorkshopLpa, 'lpa@example.com']
 			]
 		);
-		assert.strictEqual(sendEmail.mock.calls[0].arguments[2].personalisation.workshop_type, 'remote');
-		assert.strictEqual(sendEmail.mock.calls[0].arguments[2].personalisation.if_workshop_online, 'yes');
+		for (const { arguments: args } of sendEmail.mock.calls) {
+			assert.deepStrictEqual(args[2].personalisation, {
+				portalLoginURL: 'https://portal.example.com/login',
+				plan_ref: reference,
+				authority_name: 'Test Council',
+				plan_type: 'Local Plan',
+				team_email_address: 'team@example.com',
+				contact_info: 'If you need to contact us, call 0303 444 5000',
+				workshop_start_date: '1 January 2027',
+				workshop_end_date: '2 January 2027',
+				workshop_type: 'Remote',
+				if_workshop_online: 'yes',
+				'if_workshop_in-person': 'no'
+			});
+		}
+	});
+
+	it('sends the details of the workshop being confirmed, not the latest workshop', async () => {
+		const { service, sendEmail } = createService();
+		const answers = {
+			workshops: [{}, {}],
+			'workshopDate-1': '2027-03-15T00:00:00.000Z',
+			'workshopExpectedDaysKnown-1': 'no',
+			'workshopLocationType-1': 'in-person'
+		};
+
+		await sendGw2WorkshopSetUpNotifyEmail(
+			service,
+			{ ...request, url: '/gateway-2/set-up-workshop/check-your-answers-1' },
+			reference,
+			answers
+		);
+
+		const { personalisation } = sendEmail.mock.calls[0].arguments[2];
+		assert.strictEqual(personalisation.workshop_start_date, '15 March 2027');
+		assert.strictEqual(personalisation.workshop_end_date, 'to be confirmed');
+		assert.strictEqual(personalisation.workshop_type, 'In-person');
+		assert.strictEqual(personalisation.if_workshop_online, 'no');
+		assert.strictEqual(personalisation['if_workshop_in-person'], 'yes');
+	});
+
+	it('shows both the online and in-person content for a hybrid workshop', async () => {
+		const { service, sendEmail } = createService();
+		const answers = {
+			workshops: [{}],
+			'workshopDate-1': new Date('2027-01-04T00:00:00.000Z'),
+			'workshopExpectedDays-1': '3',
+			'workshopLocationType-1': 'hybrid'
+		};
+
+		await sendGw2WorkshopSetUpNotifyEmail(service, request, reference, answers);
+
+		const { personalisation } = sendEmail.mock.calls[0].arguments[2];
+		assert.strictEqual(personalisation.workshop_end_date, '6 January 2027');
+		assert.strictEqual(personalisation.workshop_type, 'Hybrid');
+		assert.strictEqual(personalisation.if_workshop_online, 'yes');
+		assert.strictEqual(personalisation['if_workshop_in-person'], 'yes');
 	});
 
 	it('sends assessor-appointed emails to the assessor and unique LPA contacts', async () => {
 		const { service, sendEmail } = createService();
 
-		await sendGw2AssessorAppointedNotifyEmail(service, request, reference, 'inspector-id');
+		await sendGw2AssessorAppointedNotifyEmail(service, request, reference, 'inspector-1');
 
 		assert.strictEqual(sendEmail.mock.callCount(), 2);
 		assert.deepStrictEqual(
@@ -181,7 +237,42 @@ describe('notify helper functions', () => {
 				[templates.gw2AssessorUpdatedLpa, 'lpa@example.com']
 			]
 		);
-		assert.strictEqual(sendEmail.mock.calls[0].arguments[2].personalisation.plan_ref, reference);
+		for (const { arguments: args } of sendEmail.mock.calls) {
+			assert.deepStrictEqual(args[2].personalisation, {
+				portalLoginURL: 'https://portal.example.com/login',
+				plan_ref: reference,
+				authority_name: 'Test Council',
+				plan_type: 'Local Plan',
+				team_email_address: 'team@example.com',
+				contact_info: 'If you need to contact us, call 0303 444 5000',
+				gw2_assessor_initial: 'J',
+				gw2_assessor_lastname: 'Smith',
+				// the GW2 submission (actualDate) was on 1 March 2026; matches the portal submission complete page
+				workshop_week_monday: '3 March 2026'
+			});
+		}
+	});
+
+	it('uses the Entra display name for the GW2 assessor when Entra has no given name or surname', async () => {
+		const { service, sendEmail } = createService();
+
+		await sendGw2AssessorAppointedNotifyEmail(service, request, reference, 'inspector-id');
+
+		const { personalisation } = sendEmail.mock.calls[0].arguments[2];
+		assert.strictEqual(personalisation.gw2_assessor_initial, 'P');
+		assert.strictEqual(personalisation.gw2_assessor_lastname, 'Taylor');
+	});
+
+	it('shows the workshop week as to be confirmed when the GW2 submission date is missing', async () => {
+		const { service, sendEmail } = createService();
+		service.db.gateway2Info.findUnique.mock.mockImplementation(async () => ({
+			assessorName: 'inspector-1',
+			actualDate: null
+		}));
+
+		await sendGw2AssessorAppointedNotifyEmail(service, request, reference, 'inspector-1');
+
+		assert.strictEqual(sendEmail.mock.calls[0].arguments[2].personalisation.workshop_week_monday, 'to be confirmed');
 	});
 
 	it('sends workshop-documents-uploaded emails to unique LPA contacts', async () => {
