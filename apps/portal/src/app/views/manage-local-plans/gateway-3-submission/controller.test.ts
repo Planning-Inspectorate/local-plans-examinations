@@ -260,7 +260,7 @@ describe('buildGetJourneyResponseFromCase', () => {
 		assert.strictEqual(calls[0].method, 'status');
 		assert.strictEqual(calls[0].args[0], 404);
 		assert.strictEqual(calls[1].method, 'render');
-		assert.strictEqual(calls[1].args[0], 'views/layouts/error');
+		assert.strictEqual(calls[1].args[0], 'views/static/error/404-error');
 	});
 
 	it('renders 404 when no case matches the reference', async () => {
@@ -273,7 +273,7 @@ describe('buildGetJourneyResponseFromCase', () => {
 		assert.strictEqual(calls[0].method, 'status');
 		assert.strictEqual(calls[0].args[0], 404);
 		assert.strictEqual(calls[1].method, 'render');
-		assert.strictEqual(calls[1].args[0], 'views/layouts/error');
+		assert.strictEqual(calls[1].args[0], 'views/static/error/404-error');
 	});
 });
 

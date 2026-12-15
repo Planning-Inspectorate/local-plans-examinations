@@ -97,7 +97,7 @@ describe('buildGetApplicationCompletePage', () => {
 		await applicationCompletePage(mockReq as Request, mockRes as unknown as Response);
 
 		assert.equal(mockRes.status.mock.calls[0].arguments[0], 404);
-		assert.equal(mockRes.render.mock.calls[0].arguments[0], 'views/layouts/error');
+		assert.equal(mockRes.render.mock.calls[0].arguments[0], 'views/static/error/404-error');
 		assert.equal(mockRes.send.mock.callCount(), 0);
 	});
 

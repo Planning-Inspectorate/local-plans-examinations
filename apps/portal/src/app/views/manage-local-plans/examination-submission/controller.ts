@@ -153,13 +153,7 @@ function getRouteFileUploadQuestion(req: Request): ExaminationFileUploadQuestion
 }
 
 function renderNotFound(res: Response) {
-	return res.status(404).render('views/layouts/error', {
-		pageTitle: 'Page not found',
-		messages: [
-			'If you typed the web address, check it is correct.',
-			'If you pasted the web address, check you copied the entire address.'
-		]
-	});
+	return res.status(404).render('views/static/error/404-error');
 }
 
 function redirectToFileUploaderQuestion(req: Request) {
@@ -730,7 +724,7 @@ export function buildExaminationMiddleware(service: PortalService) {
 			if (!documentId || typeof documentId !== 'string') {
 				throw new Error('Missing documentId for download');
 			}
-			await DocumentUtil.downloadDocumentToResponse(service, documentId, res);
+			await DocumentUtil.downloadDocumentToResponse(service, { documentGuid: documentId }, res);
 		}),
 		validate,
 		validationErrorHandler,

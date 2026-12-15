@@ -935,10 +935,12 @@ describe('updateCaseHistory', () => {
 
 		const entries = service.db.case.update.mock.calls[0].arguments[0].data.caseHistories.create;
 
-		assert.equal(entries[0].event, 'Fact Check date received from Inspector updated to 6 January 2026');
-		assert.equal(entries[1].event, 'Fact Check due date updated to 7 January 2026');
+		// the case history labels follow the row headings shown on the Examination tab (LPBO-478),
+		// which for the examination journey's QA/fact-check questions are the simplified titles
+		assert.equal(entries[0].event, 'Report sent to QA for fact-check updated to 6 January 2026');
+		assert.equal(entries[1].event, 'LPA response due updated to 7 January 2026');
 		assert.equal(entries[2].event, 'Fact Check actual date updated to 8 January 2026');
-		assert.equal(entries[3].event, 'Fact Check received back from LPA updated to 9 January 2026');
+		assert.equal(entries[3].event, 'LPA response received updated to 9 January 2026');
 		assert.equal(entries[4].event, 'Final report issue date updated to 10 January 2026');
 	});
 
@@ -1209,7 +1211,8 @@ describe('buildGetJourneyMiddleware', () => {
 						programmeOfficerLastName: true,
 						programmeOfficerEmail: true,
 						assessorName: true,
-						examinationWebsiteUrl: true
+						examinationWebsiteUrl: true,
+						submissions: { select: { submittedDate: true, completionDate: true } }
 					}
 				},
 				examinationInfo: {
@@ -1219,6 +1222,7 @@ describe('buildGetJourneyMiddleware', () => {
 						examiningInspector3: true,
 						examinationWebsite: true,
 						examinationWebsiteUrl: true,
+						status: true,
 						qaInspector1: true,
 						qaInspector2: true,
 						qaInspector3: true
@@ -1426,7 +1430,15 @@ describe('buildGetJourneyMiddleware', () => {
 		ctx.service.db.gateway3Info.findUnique.mock.mockImplementation(async () => ({
 			caseId: CASE_ID,
 			examinationWebsiteUrl: 'www.lpa-example.com',
-			submissions: [{ id: 'someId', decision: undefined, completionDate: undefined, gateway3InfoId: undefined }]
+			submissions: [
+				{
+					id: 'someId',
+					decision: undefined,
+					submittedDate: new Date('2026-12-01'),
+					completionDate: undefined,
+					gateway3InfoId: undefined
+				}
+			]
 		}));
 		ctx.service.db.examinationInfo.findUnique.mock.mockImplementation(async () => ({ examinationWebsite: null }));
 		ctx.service.db.documentSet.findMany.mock.mockImplementation(async () => MOCK_DOCUMENT_SETS);
@@ -1434,6 +1446,32 @@ describe('buildGetJourneyMiddleware', () => {
 		await ctx.handler(ctx.req, ctx.res, ctx.next);
 
 		assert.equal(ctx.res.locals.journeyResponse.answers.examinationWebsite, 'www.lpa-example.com');
+		assert.equal(ctx.next.mock.callCount(), 1);
+	});
+
+	it('does not show the Gateway 3 examination website before the LPA has submitted the declaration', async () => {
+		const ctx = createMiddlewareContext({
+			url: '/gateway-3',
+			pageLoadHandler: Gateway3TabHandler
+		});
+
+		ctx.service.db.case.findUnique.mock.mockImplementation(async () => ({
+			id: CASE_ID,
+			planTitle: 'Southshire Local Plan'
+		}));
+		ctx.service.db.gateway3Info.findUnique.mock.mockImplementation(async () => ({
+			caseId: CASE_ID,
+			examinationWebsiteUrl: 'www.lpa-draft-example.com',
+			submissions: [
+				{ id: 'someId', decision: undefined, submittedDate: null, completionDate: null, gateway3InfoId: undefined }
+			]
+		}));
+		ctx.service.db.examinationInfo.findUnique.mock.mockImplementation(async () => ({ examinationWebsite: null }));
+		ctx.service.db.documentSet.findMany.mock.mockImplementation(async () => MOCK_DOCUMENT_SETS);
+
+		await ctx.handler(ctx.req, ctx.res, ctx.next);
+
+		assert.equal(ctx.res.locals.journeyResponse.answers.examinationWebsite, null);
 		assert.equal(ctx.next.mock.callCount(), 1);
 	});
 
@@ -1710,10 +1748,25 @@ describe('buildGetJourneyMiddleware', () => {
 		it('uses the website the LPA submitted in the Portal Gateway 3 submission instead of showing not started', async () => {
 			const answers = await loadExaminationAnswers(
 				{ examinationWebsite: null, examinationWebsiteUrl: null },
-				{ examinationWebsiteUrl: 'www.lpa-gateway-3.example' }
+				{
+					examinationWebsiteUrl: 'www.lpa-gateway-3.example',
+					submissions: [{ submittedDate: new Date('2026-12-01'), completionDate: null }]
+				}
 			);
 
 			assert.equal(answers.examinationWebsite, 'www.lpa-gateway-3.example');
+		});
+
+		it('does not use the Portal Gateway 3 website before the LPA has submitted the declaration', async () => {
+			const answers = await loadExaminationAnswers(
+				{ examinationWebsite: null, examinationWebsiteUrl: null },
+				{
+					examinationWebsiteUrl: 'www.lpa-gateway-3-draft.example',
+					submissions: [{ submittedDate: null, completionDate: null }]
+				}
+			);
+
+			assert.equal(answers.examinationWebsite, null);
 		});
 
 		it('uses the Portal examination submission website ahead of the Gateway 3 one', async () => {
@@ -1723,6 +1776,24 @@ describe('buildGetJourneyMiddleware', () => {
 			);
 
 			assert.equal(answers.examinationWebsite, 'www.lpa-examination.example');
+		});
+
+		it('does not show the Portal examination website before the LPA has submitted the examination', async () => {
+			const answers = await loadExaminationAnswers(
+				{ examinationWebsite: null, examinationWebsiteUrl: 'https://test.com', status: 'in-progress' },
+				null
+			);
+
+			assert.equal(answers.examinationWebsite, null);
+		});
+
+		it('shows the Portal examination website once the LPA has submitted the examination', async () => {
+			const answers = await loadExaminationAnswers(
+				{ examinationWebsite: null, examinationWebsiteUrl: 'https://test.com', status: 'submitted' },
+				null
+			);
+
+			assert.equal(answers.examinationWebsite, 'https://test.com');
 		});
 
 		it('reads the Portal website even when a different address is saved in Manage', async () => {
@@ -2185,23 +2256,28 @@ describe('downloadDocument', () => {
 		const mockDownload = mock.method(DocumentUtil, 'downloadDocumentToResponse', async () => {});
 		const req = {
 			params: {
-				documentId: 'some-document'
+				documentNameOrGuid: 'some-document'
 			}
 		};
 		const res = {};
 		await downloadDocument(service)(req as unknown as Request, res as Response);
-		assert.deepEqual(mockDownload.mock.calls[0].arguments, [service, 'some-document', res, { includeDeleted: true }]);
+		assert.deepEqual(mockDownload.mock.calls[0].arguments, [
+			service,
+			{ documentName: 'some-document', documentGuid: 'some-document' }, // Would be good to refactor this so only one gets sent
+			res,
+			{ includeDeleted: true }
+		]);
 	});
-	it('rejects when the documentId is not found in the request', async () => {
+	it('rejects when the documentNameOrGuid is not found in the request', async () => {
 		const service = createService();
-		const mockDownload = mock.method(DocumentUtil, 'downloadDocumentToResponse', async () => {});
+		mock.method(DocumentUtil, 'downloadDocumentToResponse', async () => {});
 		const req = {
 			params: {}
 		};
 		const res = {};
 		assert.rejects(async () => {
 			await downloadDocument(service)(req as unknown as Request, res as Response);
-		}, /Missing a documentId from the download-case-document endpoint/);
+		}, /Missing a documentNameOrGuid from the download-case-document endpoint/);
 	});
 });
 

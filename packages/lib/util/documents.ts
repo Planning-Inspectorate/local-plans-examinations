@@ -13,6 +13,8 @@ export type RequestWithCurrentCase = Request & {
 	};
 };
 
+export type DocumentGuidOrName = { documentGuid: string; documentName?: string };
+
 type DocumentVersionRow = {
 	version: number;
 	originalFilename: string | null;
@@ -254,9 +256,18 @@ export class DocumentUtil {
 
 	public static async getLatestDocumentBlobDetails(
 		service: Service,
-		documentId: string,
+		documentGuidOrName: DocumentGuidOrName,
 		{ includeDeleted = false }: { includeDeleted?: boolean } = {}
 	) {
+		const nameQuery = { name: documentGuidOrName.documentName };
+		const guidQuery = { guid: documentGuidOrName.documentGuid };
+		const query: Record<string, string | undefined>[] = [];
+		if (documentGuidOrName.documentName) {
+			query.push(nameQuery);
+		}
+		if (documentGuidOrName.documentGuid) {
+			query.push(guidQuery);
+		}
 		const latestDocument = await service.db.document.findFirst({
 			select: {
 				latestDocumentVersion: {
@@ -268,24 +279,27 @@ export class DocumentUtil {
 				}
 			},
 			where: {
-				guid: documentId,
+				...(query.length > 1 ? { OR: query } : query.at(0)),
 				...(includeDeleted ? {} : { isDeleted: false })
 			}
 		});
+		const errorDetail = documentGuidOrName.documentName
+			? `name '${documentGuidOrName.documentName}'`
+			: `guid '${documentGuidOrName.documentGuid}'`;
 		if (!latestDocument || !latestDocument.latestDocumentVersion) {
-			throw new Error(`Could not find an active document version for '${documentId}'`);
+			throw new Error(`Could not find an active document version for document with ${errorDetail}`);
 		}
 		const containerName = latestDocument.latestDocumentVersion.blobStorageContainer;
 		const blobPath = latestDocument.latestDocumentVersion.blobStoragePath;
 		const fileName = latestDocument.latestDocumentVersion.fileName;
 		if (!containerName) {
-			throw new Error(`blobStorageContainer is null for the latest version of document '${documentId}'`);
+			throw new Error(`blobStorageContainer is null for the latest version of document with ${errorDetail}`);
 		}
 		if (!blobPath) {
-			throw new Error(`blobStoragePath is null for the latest version of document '${documentId}'`);
+			throw new Error(`blobStoragePath is null for the latest version of document with ${errorDetail}`);
 		}
 		if (!fileName) {
-			throw new Error(`fileName is null for the latest version of document '${documentId}'`);
+			throw new Error(`fileName is null for the latest version of document with ${errorDetail}`);
 		}
 		return {
 			containerName: containerName,
@@ -558,11 +572,11 @@ export class DocumentUtil {
 
 	public static async downloadDocumentToResponse(
 		service: Service,
-		documentId: string,
+		documentGuidOrName: DocumentGuidOrName,
 		res: Response,
 		options: { includeDeleted?: boolean } = {}
 	) {
-		const blobDetails = await this.getLatestDocumentBlobDetails(service, documentId, options);
+		const blobDetails = await this.getLatestDocumentBlobDetails(service, documentGuidOrName, options);
 		const blobPath = blobDetails.blobPath;
 		const fileName = blobDetails.fileName;
 		const blobStorageUtil = service.createFileStorage(undefined, blobDetails.containerName);

@@ -166,13 +166,7 @@ const DECLARATION_VIEW_PATH = 'views/manage-local-plans/gateway-3-submission/dec
 const SUBMITTED_TEMPLATE = 'views/manage-local-plans/gateway-3-submission/check-your-answers-submitted.njk';
 
 function renderNotFound(res: Response) {
-	return res.status(404).render('views/layouts/error', {
-		pageTitle: 'Page not found',
-		messages: [
-			'If you typed the web address, check it is correct.',
-			'If you pasted the web address, check you copied the entire address.'
-		]
-	});
+	return res.status(404).render('views/static/error/404-error');
 }
 
 // ---------------------------------------------------------------------------

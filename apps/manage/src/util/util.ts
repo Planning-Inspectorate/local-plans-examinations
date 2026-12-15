@@ -10,6 +10,19 @@ import {
 import { EXAMINATION_STATUS_ID } from '@pins/local-plans-database/src/seed/static-data/ids/index.ts';
 
 /**
+ * Order Gateway 3 submissions by completionDate, with undefined/null completionDate values (the open submission) last
+ */
+export function compareGateway3Submissions(
+	a: { completionDate?: Date | null },
+	b: { completionDate?: Date | null }
+): number {
+	if (!(a.completionDate || b.completionDate)) return 0;
+	if (!a.completionDate) return 1;
+	if (!b.completionDate) return -1;
+	return a.completionDate.getTime() - b.completionDate.getTime();
+}
+
+/**
  * Immutably sort the given list submission details, with null completionDate values at the end
  * @returns The sorted dates, with undefined/null completionDate values at the end
  * @param submissions
@@ -23,12 +36,7 @@ export function sortGateway3Submissions(
 		gateway3InfoId: string | null;
 	}[]
 ) {
-	return submissions.toSorted((a, b) => {
-		if (!(a.completionDate || b.completionDate)) return 0;
-		if (!a.completionDate) return 1;
-		if (!b.completionDate) return -1;
-		return a.completionDate.getTime() - b.completionDate.getTime();
-	});
+	return submissions.toSorted(compareGateway3Submissions);
 }
 
 /**
