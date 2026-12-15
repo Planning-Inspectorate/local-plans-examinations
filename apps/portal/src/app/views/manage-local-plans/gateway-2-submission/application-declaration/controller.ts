@@ -7,6 +7,7 @@ import { DocumentUtil } from '@pins/local-plans-lib/util/documents.ts';
 import { gateway2FileUploadQuestionConfigs } from '../controller.ts';
 import { renderSubmissionFailurePage } from '../../../static/error/submission-failure.ts';
 import { ODWServiceBusDataSender } from '@pins/local-plans-lib/odw/odw-service-bus.ts';
+import { getPlanTypeDisplayName } from '../../../../../../../manage/src/app/util/util.ts';
 
 const VIEW_PATH = 'views/manage-local-plans/gateway-2-submission/application-declaration/application-declaration.njk';
 
@@ -53,7 +54,8 @@ export function buildPostDeclarationPage(service: PortalService): RequestHandler
 							email: true,
 							lpa: { select: { lpaCode: true, lpaName: true } }
 						}
-					}
+					},
+					planType: true
 				}
 			});
 		} catch (error) {
@@ -100,7 +102,7 @@ export function buildPostDeclarationPage(service: PortalService): RequestHandler
 							planRef: reference,
 							['authority_name']: contact.lpa.lpaName || contact.lpa.lpaCode,
 							['contact_info']: govNotify.localPlansTeamEmail,
-							planType: 'plan type',
+							planType: getPlanTypeDisplayName(caseRecord.planType),
 							workshopWeekMonday: getWorkshopWeekMonday(submissionDate),
 							teamEmailAddress: 'team email address',
 							teamPhone: 'team phone'
