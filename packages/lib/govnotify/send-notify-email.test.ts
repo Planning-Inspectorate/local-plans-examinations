@@ -117,13 +117,19 @@ describe('sendNotifyEmail', () => {
 		assert.strictEqual(service.notifyClient.sendEmail.mock.callCount(), 0);
 	});
 
-	it('throws when PORTAL_URL, the template ID or the case is missing', async () => {
+	it('sends without portalLoginURL when PORTAL_URL is not set', async () => {
 		delete process.env.PORTAL_URL;
-		await assert.rejects(sendNotifyEmail(createService(), reference, 'gw3Pass'), {
-			message: 'PORTAL_URL environment variable is not set'
-		});
+		const service = createService();
 
-		process.env.PORTAL_URL = testEnv.PORTAL_URL;
+		await sendNotifyEmail(service, reference, 'gw3Pass');
+
+		assert.strictEqual(service.notifyClient.sendEmail.mock.callCount(), 2);
+		const { personalisation } = service.notifyClient.sendEmail.mock.calls[0].arguments[2];
+		assert.strictEqual('portalLoginURL' in personalisation, false);
+		assert.strictEqual(personalisation.plan_ref, reference);
+	});
+
+	it('throws when the template ID or the case is missing', async () => {
 		delete process.env.GOV_NOTIFY_GW3_PASS_TEMPLATE_ID;
 		await assert.rejects(sendNotifyEmail(createService(), reference, 'gw3Pass'), {
 			message: 'GOV_NOTIFY_GW3_PASS_TEMPLATE_ID environment variable is not set'

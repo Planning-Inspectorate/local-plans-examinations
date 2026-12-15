@@ -72,10 +72,8 @@ export async function sendNotifyEmail<TemplateKey extends string>(
 	}
 	if (process.env.GOV_NOTIFY_DISABLED === 'true') return;
 
-	const portalUrl = process.env.PORTAL_URL;
 	const envVarName = templateEnvVarName(templateKey);
 	const templateId = process.env[envVarName];
-	if (!portalUrl) throw new Error('PORTAL_URL environment variable is not set');
 	if (!templateId) throw new Error(`${envVarName} environment variable is not set`);
 
 	const caseRecord = await db.case.findUnique({
@@ -88,8 +86,9 @@ export async function sendNotifyEmail<TemplateKey extends string>(
 	const recipients = options.recipients ?? caseRecord.contacts.map((contact) => contact.email);
 	const uniqueRecipients = [...new Set(recipients.map((email) => email?.trim()).filter(Boolean))];
 
+	const portalUrl = process.env.PORTAL_URL;
 	const personalisation = {
-		portalLoginURL: `${portalUrl}/login`,
+		...(portalUrl && { portalLoginURL: `${portalUrl}/login` }),
 		['plan_ref']: reference,
 		['authority_name']: caseRecord.lpas.map((lpa) => lpa.lpaName).join(', '),
 		['plan_type']: formatPlanType(caseRecord.planType),
@@ -105,7 +104,6 @@ export async function sendNotifyEmail<TemplateKey extends string>(
 				await notifyClient.sendEmail(templateId, email, { personalisation, reference: notifyReference });
 				logger.info({ email, templateKey }, logMessages.emailSent);
 			} catch (error) {
-				console.error(error);
 				logger.error({ email, templateKey, ...notifyErrorDetails(error) }, logMessages.failedToSend);
 				throw error;
 			}

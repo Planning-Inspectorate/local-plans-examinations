@@ -42,18 +42,23 @@ async function getAssessorEmail(service: ManageService, req: Request, assessorId
 
 /**
  * Sends a manage case email through the shared Notify helper, with manage's log messages and Notify reference.
+ * Manage emails link to the portal login, so PORTAL_URL is required here.
  */
-export const sendNotifyEmail = (
+export const sendNotifyEmail = async (
 	service: ManageService,
 	reference: string,
 	templateKey: NotifyEmailTemplateKey,
 	options: SendNotifyEmailOptions = {}
-) =>
-	sendSharedNotifyEmail(service, reference, templateKey, {
+) => {
+	if (service.notifyClient && process.env.GOV_NOTIFY_DISABLED !== 'true' && !process.env.PORTAL_URL) {
+		throw new Error('PORTAL_URL environment variable is not set');
+	}
+	await sendSharedNotifyEmail(service, reference, templateKey, {
 		notifyReference: `create-case:${reference}`,
 		logMessages: TemplateLogMessages[templateKey],
 		...options
 	});
+};
 
 export async function sendGw2WorkshopSetUpNotifyEmail(
 	service: ManageService,

@@ -25,7 +25,6 @@ export async function sendCOEmail(service: PortalService, reference: string): Pr
 			}
 		});
 	} catch (error) {
-		console.error(error);
 		service.logger.error({ error, reference }, 'failed to send gateway 2 submission CO email');
 	}
 }

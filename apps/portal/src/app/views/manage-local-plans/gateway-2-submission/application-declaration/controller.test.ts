@@ -14,9 +14,14 @@ const VIEW_PATH = 'views/manage-local-plans/gateway-2-submission/application-dec
 process.env.SESSION_SECRET = 'not-a-real-secret';
 process.env.GOV_NOTIFY_AUTH_CODE_TEMPLATE_ID = 'abc';
 process.env.GOV_NOTIFY_GW2_SUBMISSION_TEMPLATE_ID = '123';
+process.env.GOV_NOTIFY_GW2_SUBMISSION_CO_TEMPLATE_ID = '456';
 process.env.GOV_NOTIFY_API_KEY = 'xyz';
 process.env.LOCAL_PLANS_TEAM_EMAIL = 'team@email.co.uk';
-process.env.PORTAL_URL = 'https://portal.example.com';
+// portal does not set PORTAL_URL, so its emails are sent without a portal login link
+delete process.env.PORTAL_URL;
+
+const LPA_TEMPLATE_ID = '123';
+const CO_TEMPLATE_ID = '456';
 
 function createReq(overrides: { params?: Record<string, string>; body?: Record<string, unknown> } = {}) {
 	const req = {
@@ -104,6 +109,10 @@ function createMockService() {
 	} as unknown as PortalService & { infoCalls: string[]; errorCalls: string[]; sendCalls: any[] };
 }
 
+function sendCallsFor(service: ReturnType<typeof createMockService>, templateId: string) {
+	return service.sendCalls.filter((call) => call.templateId === templateId);
+}
+
 describe('buildGetDeclarationPage', () => {
 	it('renders the declaration page with correct view data', async () => {
 		const handler = buildGetDeclarationPage();
@@ -158,18 +167,32 @@ describe('buildPostDeclarationPage', () => {
 		assert.equal(renderCalls.length, 0);
 		assert.equal(res.locals.submissionCompleted, true);
 
-		assert.equal(service.sendCalls.length, 1);
-		assert.equal(service.sendCalls[0].templateId, process.env.GOV_NOTIFY_GW2_SUBMISSION_TEMPLATE_ID);
-		assert.equal(service.sendCalls[0].to, 'lpa@example.com');
-		assert.deepEqual(service.sendCalls[0].options.personalisation, {
-			portalLoginURL: 'https://portal.example.com/login',
+		const lpaCalls = sendCallsFor(service, LPA_TEMPLATE_ID);
+		assert.equal(lpaCalls.length, 1);
+		assert.equal(lpaCalls[0].to, 'lpa@example.com');
+		assert.deepEqual(lpaCalls[0].options.personalisation, {
 			plan_ref: 'PLAN-123456',
 			authority_name: 'Test Planning Authority',
 			plan_type: 'Local Plan',
 			team_email_address: 'team@email.co.uk',
 			contact_info: 'If you need to contact us, call 0303 444 5000'
 		});
-		assert.equal(service.sendCalls[0].options.reference, 'gateway-2-submission:PLAN-123456');
+		assert.equal(lpaCalls[0].options.reference, 'gateway-2-submission:PLAN-123456');
+		assert.equal(service.errorCalls.length, 0);
+	});
+
+	it('sends the CO email with the gateway 2 submission CO template', async () => {
+		const service = createMockService();
+		const { req, res } = createReq();
+
+		await buildPostDeclarationPage(service)(req, res);
+
+		const coCalls = sendCallsFor(service, CO_TEMPLATE_ID);
+		assert.equal(coCalls.length, 1);
+		assert.equal(coCalls[0].to, 'lpa@example.com');
+		assert.equal(coCalls[0].options.reference, 'gateway-2-submission:PLAN-123456');
+		assert.equal(coCalls[0].options.personalisation.plan_ref, 'PLAN-123456');
+		assert.equal(service.sendCalls.length, 2);
 	});
 
 	it('emails each LPA contact once, even when the case lists an address twice', async () => {
@@ -184,7 +207,7 @@ describe('buildPostDeclarationPage', () => {
 		await buildPostDeclarationPage(service)(req, res);
 
 		assert.deepEqual(
-			service.sendCalls.map((call) => call.to),
+			sendCallsFor(service, LPA_TEMPLATE_ID).map((call) => call.to),
 			['lpa@example.com', 'other@example.com']
 		);
 	});
@@ -201,10 +224,29 @@ describe('buildPostDeclarationPage', () => {
 			assert.equal(redirectCalls[0], '/manage-local-plans/PLAN-123456/gateway-2/confirmation');
 			assert.equal(renderCalls.length, 0);
 			assert.equal(res.locals.submissionCompleted, true);
-			assert.equal(service.sendCalls.length, 0);
+			assert.equal(sendCallsFor(service, LPA_TEMPLATE_ID).length, 0);
+			assert.equal(sendCallsFor(service, CO_TEMPLATE_ID).length, 1);
 			assert.equal(service.errorCalls.length, 1);
 		} finally {
 			process.env.GOV_NOTIFY_GW2_SUBMISSION_TEMPLATE_ID = templateId;
+		}
+	});
+
+	it('still sends the LPA email when the CO email cannot be sent', async () => {
+		const templateId = process.env.GOV_NOTIFY_GW2_SUBMISSION_CO_TEMPLATE_ID;
+		delete process.env.GOV_NOTIFY_GW2_SUBMISSION_CO_TEMPLATE_ID;
+		try {
+			const service = createMockService();
+			const { req, res, redirectCalls } = createReq();
+
+			await buildPostDeclarationPage(service)(req, res);
+
+			assert.equal(redirectCalls[0], '/manage-local-plans/PLAN-123456/gateway-2/confirmation');
+			assert.equal(sendCallsFor(service, LPA_TEMPLATE_ID).length, 1);
+			assert.equal(sendCallsFor(service, CO_TEMPLATE_ID).length, 0);
+			assert.equal(service.errorCalls.length, 1);
+		} finally {
+			process.env.GOV_NOTIFY_GW2_SUBMISSION_CO_TEMPLATE_ID = templateId;
 		}
 	});
 
@@ -218,7 +260,8 @@ describe('buildPostDeclarationPage', () => {
 		await buildPostDeclarationPage(service)(req, res);
 
 		assert.equal(redirectCalls[0], '/manage-local-plans/PLAN-123456/gateway-2/confirmation');
-		assert.equal(service.errorCalls.length, 1);
+		// one failure logged for the LPA email and one for the CO email
+		assert.equal(service.errorCalls.length, 2);
 	});
 
 	it('commits the temporary Gateway 2 documents in the same transaction as the submission', async () => {
