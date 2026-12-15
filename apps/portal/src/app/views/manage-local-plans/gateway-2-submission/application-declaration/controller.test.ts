@@ -16,6 +16,7 @@ process.env.GOV_NOTIFY_AUTH_CODE_TEMPLATE_ID = 'abc';
 process.env.GOV_NOTIFY_GW2_SUBMISSION_TEMPLATE_ID = '123';
 process.env.GOV_NOTIFY_API_KEY = 'xyz';
 process.env.LOCAL_PLANS_TEAM_EMAIL = 'team@email.co.uk';
+process.env.PORTAL_URL = 'https://portal.example.com';
 
 function createReq(overrides: { params?: Record<string, string>; body?: Record<string, unknown> } = {}) {
 	const req = {
@@ -145,8 +146,7 @@ describe('buildGetDeclarationPage', () => {
 });
 
 describe('buildPostDeclarationPage', () => {
-	it('submits without checkbox input and redirects to confirmation', async (context) => {
-		context.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-09T12:00:00.000Z') });
+	it('submits without checkbox input and redirects to confirmation', async () => {
 		const service = createMockService();
 		const handler = buildPostDeclarationPage(service);
 		const { req, res, redirectCalls, renderCalls } = createReq();
@@ -162,15 +162,63 @@ describe('buildPostDeclarationPage', () => {
 		assert.equal(service.sendCalls[0].templateId, process.env.GOV_NOTIFY_GW2_SUBMISSION_TEMPLATE_ID);
 		assert.equal(service.sendCalls[0].to, 'lpa@example.com');
 		assert.deepEqual(service.sendCalls[0].options.personalisation, {
-			planRef: 'PLAN-123456',
+			portalLoginURL: 'https://portal.example.com/login',
+			plan_ref: 'PLAN-123456',
 			authority_name: 'Test Planning Authority',
-			contact_info: 'team@email.co.uk',
-			planType: 'plan type',
-			workshopWeekMonday: '11 November 2026',
-			teamEmailAddress: 'team email address',
-			teamPhone: 'team phone'
+			plan_type: 'Local Plan',
+			team_email_address: 'team@email.co.uk',
+			contact_info: 'If you need to contact us, call 0303 444 5000'
 		});
 		assert.equal(service.sendCalls[0].options.reference, 'gateway-2-submission:PLAN-123456');
+	});
+
+	it('emails each LPA contact once, even when the case lists an address twice', async () => {
+		const service = createMockService();
+		const caseRecord = await service.db.case.findUnique({ where: { reference: 'PLAN-123456' } });
+		service.db.case.findUnique = (async () => ({
+			...caseRecord,
+			contacts: [...caseRecord.contacts, { email: ' lpa@example.com ' }, { email: 'other@example.com' }]
+		})) as any;
+		const { req, res } = createReq();
+
+		await buildPostDeclarationPage(service)(req, res);
+
+		assert.deepEqual(
+			service.sendCalls.map((call) => call.to),
+			['lpa@example.com', 'other@example.com']
+		);
+	});
+
+	it('still completes the submission when the LPA email cannot be sent', async () => {
+		const templateId = process.env.GOV_NOTIFY_GW2_SUBMISSION_TEMPLATE_ID;
+		delete process.env.GOV_NOTIFY_GW2_SUBMISSION_TEMPLATE_ID;
+		try {
+			const service = createMockService();
+			const { req, res, redirectCalls, renderCalls } = createReq();
+
+			await buildPostDeclarationPage(service)(req, res);
+
+			assert.equal(redirectCalls[0], '/manage-local-plans/PLAN-123456/gateway-2/confirmation');
+			assert.equal(renderCalls.length, 0);
+			assert.equal(res.locals.submissionCompleted, true);
+			assert.equal(service.sendCalls.length, 0);
+			assert.equal(service.errorCalls.length, 1);
+		} finally {
+			process.env.GOV_NOTIFY_GW2_SUBMISSION_TEMPLATE_ID = templateId;
+		}
+	});
+
+	it('still completes the submission when a Notify send fails', async () => {
+		const service = createMockService();
+		service.notifyClient.sendEmail = async () => {
+			throw new Error('Notify unavailable');
+		};
+		const { req, res, redirectCalls } = createReq();
+
+		await buildPostDeclarationPage(service)(req, res);
+
+		assert.equal(redirectCalls[0], '/manage-local-plans/PLAN-123456/gateway-2/confirmation');
+		assert.equal(service.errorCalls.length, 1);
 	});
 
 	it('commits the temporary Gateway 2 documents in the same transaction as the submission', async () => {
