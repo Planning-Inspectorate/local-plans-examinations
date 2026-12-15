@@ -6,7 +6,7 @@ import { DocumentUtil } from '@pins/local-plans-lib/util/documents.ts';
 import { gateway2FileUploadQuestionConfigs } from '../controller.ts';
 import { renderSubmissionFailurePage } from '../../../static/error/submission-failure.ts';
 import { ODWServiceBusDataSender } from '@pins/local-plans-lib/odw/odw-service-bus.ts';
-import { sendLPAEmail } from '#util/notify-helper.ts';
+import { sendCOEmail, sendLPAEmail } from '#util/notify-helper.ts';
 
 const VIEW_PATH = 'views/manage-local-plans/gateway-2-submission/application-declaration/application-declaration.njk';
 
@@ -96,6 +96,10 @@ export function buildPostDeclarationPage(service: PortalService): RequestHandler
 		await sendLPAEmail(service, reference).catch((error) => {
 			logger.error({ error }, `Failed to send LPA email for case ${reference}`);
 		});
+		await sendCOEmail(service, reference).catch((error) => {
+			logger.error({ error }, `Failed to send CO email for case ${reference}`);
+		});
+
 		return res.redirect(`/manage-local-plans/${encodedReference}/gateway-2/confirmation`);
 	};
 }

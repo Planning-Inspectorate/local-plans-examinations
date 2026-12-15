@@ -105,6 +105,7 @@ export async function sendNotifyEmail<TemplateKey extends string>(
 				await notifyClient.sendEmail(templateId, email, { personalisation, reference: notifyReference });
 				logger.info({ email, templateKey }, logMessages.emailSent);
 			} catch (error) {
+				console.error(error);
 				logger.error({ email, templateKey, ...notifyErrorDetails(error) }, logMessages.failedToSend);
 				throw error;
 			}
