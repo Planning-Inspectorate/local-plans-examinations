@@ -15,6 +15,7 @@ export type Config = ConfigWithBlob & {
 		templateIds: {
 			authCode: string;
 			gw2Submission: string;
+			gw2SubmissionCo: string;
 		};
 	};
 	// Microsoft Clarity tracking id (optional, set via CLARITY_ID)
@@ -52,6 +53,7 @@ export function loadConfig(): Config {
 		GOV_NOTIFY_API_KEY,
 		GOV_NOTIFY_AUTH_CODE_TEMPLATE_ID,
 		GOV_NOTIFY_GW2_SUBMISSION_TEMPLATE_ID,
+		GOV_NOTIFY_GW2_SUBMISSION_CO_TEMPLATE_ID,
 		LOCAL_PLANS_TEAM_EMAIL,
 		BLOB_STORE_CONTAINER,
 		BLOB_STORE_CONNECTION_STRING,
@@ -134,7 +136,8 @@ export function loadConfig(): Config {
 			localPlansTeamEmail: LOCAL_PLANS_TEAM_EMAIL || '',
 			templateIds: {
 				authCode: GOV_NOTIFY_AUTH_CODE_TEMPLATE_ID || '',
-				gw2Submission: GOV_NOTIFY_GW2_SUBMISSION_TEMPLATE_ID || ''
+				gw2Submission: GOV_NOTIFY_GW2_SUBMISSION_TEMPLATE_ID || '',
+				gw2SubmissionCo: GOV_NOTIFY_GW2_SUBMISSION_CO_TEMPLATE_ID || ''
 			}
 		},
 		// Microsoft Clarity id for analytics tracking (optional)

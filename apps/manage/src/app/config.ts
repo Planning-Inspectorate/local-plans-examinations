@@ -38,7 +38,6 @@ export interface Config extends ConfigWithBlob {
 		templateIds: {
 			authCode?: string;
 			gw2Submission?: string;
-			gw2SubmissionCo?: string;
 			createCase?: string;
 			gw2AssessorUpdatedAssessor?: string;
 			gw2AssessorUpdatedLpa?: string;
@@ -110,7 +109,6 @@ export function loadGovNotifyConfig(): GovNotifyConfig {
 		GOV_NOTIFY_WEBHOOK_TOKEN,
 		GOV_NOTIFY_AUTH_CODE_TEMPLATE_ID,
 		GOV_NOTIFY_GW2_SUBMISSION_TEMPLATE_ID,
-		GOV_NOTIFY_GW2_SUBMISSION_CO_ID,
 		GOV_NOTIFY_CREATE_CASE_TEMPLATE_ID,
 		GOV_NOTIFY_GW2_ASSESSOR_UPDATED_ASSESSOR_TEMPLATE_ID,
 		GOV_NOTIFY_GW2_ASSESSOR_UPDATED_LPA_TEMPLATE_ID,
@@ -143,7 +141,6 @@ export function loadGovNotifyConfig(): GovNotifyConfig {
 		templateIds: {
 			authCode: GOV_NOTIFY_AUTH_CODE_TEMPLATE_ID || '',
 			gw2Submission: GOV_NOTIFY_GW2_SUBMISSION_TEMPLATE_ID || '',
-			gw2SubmissionCo: GOV_NOTIFY_GW2_SUBMISSION_CO_ID || '',
 			createCase: GOV_NOTIFY_CREATE_CASE_TEMPLATE_ID || '',
 			gw2AssessorUpdatedAssessor: GOV_NOTIFY_GW2_ASSESSOR_UPDATED_ASSESSOR_TEMPLATE_ID || '',
 			gw2AssessorUpdatedLpa: GOV_NOTIFY_GW2_ASSESSOR_UPDATED_LPA_TEMPLATE_ID || '',
@@ -201,7 +198,6 @@ export function loadConfig(): Config {
 		GOV_NOTIFY_WEBHOOK_TOKEN,
 		GOV_NOTIFY_AUTH_CODE_TEMPLATE_ID,
 		GOV_NOTIFY_GW2_SUBMISSION_TEMPLATE_ID,
-		GOV_NOTIFY_GW2_SUBMISSION_CO_ID,
 		GOV_NOTIFY_CREATE_CASE_TEMPLATE_ID,
 		GOV_NOTIFY_GW2_ASSESSOR_UPDATED_ASSESSOR_TEMPLATE_ID,
 		GOV_NOTIFY_GW2_ASSESSOR_UPDATED_LPA_TEMPLATE_ID,
@@ -338,7 +334,6 @@ export function loadConfig(): Config {
 			templateIds: {
 				authCode: GOV_NOTIFY_AUTH_CODE_TEMPLATE_ID || '',
 				gw2Submission: GOV_NOTIFY_GW2_SUBMISSION_TEMPLATE_ID || '',
-				gw2SubmissionCo: GOV_NOTIFY_GW2_SUBMISSION_CO_ID || '',
 				createCase: GOV_NOTIFY_CREATE_CASE_TEMPLATE_ID || '',
 				gw2AssessorUpdatedAssessor: GOV_NOTIFY_GW2_ASSESSOR_UPDATED_ASSESSOR_TEMPLATE_ID || '',
 				gw2AssessorUpdatedLpa: GOV_NOTIFY_GW2_ASSESSOR_UPDATED_LPA_TEMPLATE_ID || '',
