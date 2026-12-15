@@ -132,7 +132,7 @@ export default defineConfig({
 				seedExaminationInExamination,
 				seedExaminationReportIssued,
 				seedGateway3TriggerResubmission,
-				seedUpdateGateway2Workshop: async ({ reference, workshopData }) => {
+				seedUpdateGateway2Workshop: async ({ reference, workshopData }: { reference: string; workshopData: any }) => {
 					return seedUpdateGateway2Workshop({ reference, workshopData });
 				},
 				seedStaticData: async () => {
