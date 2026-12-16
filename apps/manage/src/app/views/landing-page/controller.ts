@@ -31,7 +31,8 @@ export function buildLandingPage(service: ManageService): AsyncRequestHandler {
 						db.gateway2Info.findUnique({
 							where: { caseId: caseRecord.id },
 							include: {
-								workshops: true
+								workshops: true,
+								statusLookup: { select: { id: true, displayName: true } }
 							}
 						}),
 						db.gateway3Info.findUnique({

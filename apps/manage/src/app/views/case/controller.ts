@@ -565,7 +565,10 @@ export function buildGetJourneyMiddleware(
 		const journey1Data = await db.gateway1Info.findUnique({ where: { caseId: caseRecord.id } });
 		const journey2Data = await db.gateway2Info.findUnique({
 			where: { caseId: caseRecord.id },
-			include: { workshops: true }
+			include: {
+				workshops: true,
+				statusLookup: { select: { id: true, displayName: true } }
+			}
 		});
 		const journey3Data = await db.gateway3Info.findUnique({
 			where: { caseId: caseRecord.id },

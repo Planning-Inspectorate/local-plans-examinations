@@ -59,7 +59,8 @@ export function buildAssignedToMe(service: ManageService): AsyncRequestHandler {
 						db.gateway2Info.findUnique({
 							where: { caseId: c.id },
 							include: {
-								workshops: true
+								workshops: true,
+								statusLookup: { select: { id: true, displayName: true } }
 							}
 						}),
 						db.gateway3Info.findUnique({

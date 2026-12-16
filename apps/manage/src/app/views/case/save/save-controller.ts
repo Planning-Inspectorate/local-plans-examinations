@@ -2,6 +2,7 @@ import type { ManageService } from '#service';
 import type { Request } from 'express';
 import type { SaveInput } from './save-inputs.ts';
 import { ODWServiceBusDataSender } from '@pins/local-plans-lib/odw/odw-service-bus.ts';
+import { updateGateway2Status } from '@pins/local-plans-lib/status/gateway-2-status.ts';
 
 export abstract class SaveController {
 	protected caseReference;
@@ -29,6 +30,9 @@ export abstract class SaveController {
 
 	protected abstract saveToDatabase(answers: SaveInput, question?: string): Promise<boolean>;
 	protected fireNotifications?(answers: SaveInput): Promise<void>;
+	protected shouldUpdateGateway2Status() {
+		return false;
+	}
 
 	protected saveToSession(answers: SaveInput) {
 		this.req.session.answers = answers;
@@ -71,6 +75,9 @@ export abstract class SaveController {
 		const preparedData = await this.prepareData(answers);
 		const response = await this.save(preparedData);
 		if (response.writtenToDB) {
+			if (this.shouldUpdateGateway2Status()) {
+				await updateGateway2Status(this.service.db, await this.resolveCaseId());
+			}
 			// Try to send a message to the ODW service bus
 			await this.tryToSendMessageToTheODW(preparedData);
 		}

@@ -7,6 +7,7 @@ import { DocumentUtil } from '@pins/local-plans-lib/util/documents.ts';
 import { gateway2FileUploadQuestionConfigs } from '../controller.ts';
 import { renderSubmissionFailurePage } from '../../../static/error/submission-failure.ts';
 import { ODWServiceBusDataSender } from '@pins/local-plans-lib/odw/odw-service-bus.ts';
+import { updateGateway2Status } from '@pins/local-plans-lib/status/gateway-2-status.ts';
 
 const VIEW_PATH = 'views/manage-local-plans/gateway-2-submission/application-declaration/application-declaration.njk';
 
@@ -87,6 +88,7 @@ export function buildPostDeclarationPage(service: PortalService): RequestHandler
 			logger.error({ error }, `Failed to update submission date for case ${reference}`);
 			return renderSubmissionFailurePage(res, { planReference: reference });
 		}
+		await updateGateway2Status(db, caseRecord.id);
 		new ODWServiceBusDataSender(service).sendUpdateMessageSafe({ caseReference: reference }, false, false);
 
 		res.locals.submissionCompleted = true;

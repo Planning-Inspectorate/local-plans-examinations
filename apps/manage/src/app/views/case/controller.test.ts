@@ -1362,7 +1362,13 @@ describe('buildGetJourneyMiddleware', () => {
 
 		assert.deepEqual(ctx.service.db.gateway2Info.findUnique.mock.calls[0].arguments[0], {
 			include: {
-				workshops: true
+				workshops: true,
+				statusLookup: {
+					select: {
+						id: true,
+						displayName: true
+					}
+				}
 			},
 			where: {
 				caseId: CASE_ID
