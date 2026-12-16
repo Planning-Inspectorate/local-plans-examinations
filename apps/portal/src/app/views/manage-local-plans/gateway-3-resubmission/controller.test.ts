@@ -967,7 +967,7 @@ describe('buildPostDeclarationPage', () => {
 				case: {
 					...(declarationService.db as { case?: object }).case,
 					findUnique: mock.fn(async () => ({
-						caseOfficer: 'case.officer@example.com',
+						email: 'case.officer@example.com',
 						planType: 'local-plan',
 						lpas: [{ lpaName: 'Bristol' }],
 						contacts: [{ email: 'contact@lpa.gov.uk' }]

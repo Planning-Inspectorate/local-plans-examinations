@@ -27,7 +27,7 @@ const testEnv = {
 };
 
 const caseRecord = {
-	caseOfficer: 'case.officer@example.com',
+	email: 'case.officer@example.com',
 	planType: 'local-plan',
 	lpas: [{ lpaName: 'Bristol' }, { lpaName: 'Bath' }],
 	contacts: [{ email: 'lpa1@example.com' }, { email: ' lpa1@example.com ' }, { email: 'lpa2@example.com' }]
@@ -367,15 +367,15 @@ describe('sendGw3CaseOfficerEmail', () => {
 			assert.deepStrictEqual(sentTo(service), [[templateId, 'case.officer@example.com', notifyReference]]);
 			assert.deepStrictEqual(service.db.case.findUnique.mock.calls[0].arguments[0], {
 				where: { reference },
-				select: { caseOfficer: true }
+				select: { caseOfficer: true, email: true }
 			});
 			assert.strictEqual(service.logger.info.mock.calls[0].arguments[1], `${label} sent`);
 		});
 	}
 
-	for (const caseOfficer of ['', '   ', 'officer-1', null]) {
-		it(`does not send when the case officer is ${JSON.stringify(caseOfficer)}`, async () => {
-			const service = createService({ record: { ...caseRecord, caseOfficer } });
+	for (const email of ['', '   ', 'officer-1', null]) {
+		it(`does not send when the case email is ${JSON.stringify(email)}`, async () => {
+			const service = createService({ record: { ...caseRecord, email } });
 
 			await sendGw3CaseOfficerEmail(service, reference, 'submission');
 
