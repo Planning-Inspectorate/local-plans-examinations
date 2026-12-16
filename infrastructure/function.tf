@@ -114,9 +114,10 @@ resource "azapi_update_resource" "eventgrid_tls" {
   type        = "Microsoft.EventGrid/topics@2023-12-15-preview"
   resource_id = azurerm_eventgrid_topic.document_scan_results.id
 
-  body = jsonencode({
+  body = {
     properties = {
-      minimumTlsVersionAllowed = "TLS1_2"
+      minimumTlsVersionAllowed = "1.2"
     }
-  })
+  }
 }
+  

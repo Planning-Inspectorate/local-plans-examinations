@@ -156,10 +156,10 @@ export const letterIssueDate = {
 export const examinationLetterDates = [letterSentToMHCLGDate, letterIssueDate];
 
 export const factCheckDateReceivedFromInspector = {
-	row: 'Fact Check date received from Inspector',
+	row: 'Report sent to QA for fact-check',
 	heading: 'When did the Inspector issue the Fact Check?',
 	fieldName: 'factCheckDateReceivedFromInspector',
-	path: 'fact-check-date-received-from-inspector',
+	path: 'fact-check-date-received-from-inspector-exam',
 	input: { day: '1', month: '10', year: '2026' },
 	display: '1 October 2026',
 	updatedInput: { day: '15', month: '12', year: '2026' },
@@ -167,10 +167,10 @@ export const factCheckDateReceivedFromInspector = {
 };
 
 export const factCheckDueDate = {
-	row: 'Fact Check due date',
+	row: 'LPA response due',
 	heading: 'When is the Fact Check expected to be sent to the LPA?',
 	fieldName: 'factCheckDueDate',
-	path: 'fact-check-due-date',
+	path: 'fact-check-due-date-exam',
 	input: { day: '1', month: '11', year: '2026' },
 	display: '1 November 2026',
 	updatedInput: { day: '16', month: '12', year: '2026' },
@@ -189,10 +189,10 @@ export const factCheckActualDate = {
 };
 
 export const factCheckReceivedBackFromLpaDate = {
-	row: 'Fact Check received back from LPA',
+	row: 'LPA response received',
 	heading: 'When was the Fact Check returned?',
 	fieldName: 'factCheckReceivedBackFromLPADate',
-	path: 'fact-check-received-back-from-lpa-date',
+	path: 'fact-check-received-back-from-lpa-date-exam',
 	input: { day: '2', month: '12', year: '2026' },
 	display: '2 December 2026',
 	updatedInput: { day: '18', month: '12', year: '2026' },
@@ -214,24 +214,24 @@ export const QADateAnswers = {
 		row: 'Report sent to QA inspector',
 		heading: 'When was the report sent to the QA inspector?',
 		fieldName: 'QADate',
-		path: 'qa-date',
+		path: 'qa-date-exam',
 		input: { day: '4', month: '12', year: '2026' },
 		display: '4 December 2026'
 	},
 
 	sentToPanelDate: {
-		row: 'Sent to panel date',
+		row: 'Report sent to QA panel',
 		heading: 'When was the report sent to the panel?',
 		fieldName: 'reportSentToPanelDate',
-		path: 'report-sent-to-panel-date',
+		path: 'report-sent-to-panel-date-exam',
 		display: '5 December 2026'
 	},
 
 	QAPanelResponseDate: {
-		row: 'QA panel response sent to Inspector',
+		row: 'QA response sent to Inspector',
 		heading: 'When did the panel send its QA response to the Inspector?',
 		fieldName: 'panelResponseToInspectorDate',
-		path: 'panel-response-to-inspector-date',
+		path: 'panel-response-to-inspector-date-exam',
 		input: { day: '6', month: '12', year: '2026' },
 		display: '6 December 2026',
 		updatedInput: { day: '22', month: '12', year: '2026' },
@@ -239,46 +239,37 @@ export const QADateAnswers = {
 	}
 };
 
-export const QAInspectorsAnswers = {
-	QAInspector1: {
-		row: 'QA Inspector 1',
-		heading: 'Which Inspector is assigned for QA?',
-		fieldName: 'qaInspector1',
-		path: 'qa-inspector-1',
+export const QAInspectorAnswers = {
+	AddQAFlow: {
+		path: 'qa-inspector'
+	},
+	QAInspectorName: {
+		row: 'QA inspector',
+		addLinkCyData: 'add-qa-inspector',
+		heading: 'Who is the QA inspector?',
+		fieldName: 'qaInspectorName',
+		path: 'qa-inspector/who-is-the-qa-inspector',
 		input: 'Inspector 1',
-		display: 'Inspector 1',
-		updatedInput: 'Inspector 2',
-		updatedDisplay: 'Inspector 2'
+		display: 'Inspector 1'
 	},
-
-	QAInspector2: {
-		row: 'QA Inspector 2',
-		heading: 'Which Inspector is assigned for QA?',
-		fieldName: 'qaInspector2',
-		path: 'qa-inspector-2',
-		display: 'Inspector 2'
-	},
-
-	QAInspector3: {
-		row: 'QA Inspector 3',
-		heading: 'Which Inspector is assigned for QA?',
-		fieldName: 'qaInspector3',
-		path: 'qa-inspector-3',
-		display: 'Inspector 3'
+	QAInspectorDate: {
+		row: 'Date appointed',
+		heading: 'When was the QA inspector appointed?',
+		fieldName: 'qaInspectorAppointmentDate',
+		path: 'qa-inspector/when-was-the-qa-inspector-appointed',
+		input: { day: '11', month: '12', year: '2026' },
+		display: '11 December 2026'
 	}
 };
 
 export const examinationFactCheckDates = [
 	factCheckDateReceivedFromInspector,
 	factCheckDueDate,
-	factCheckActualDate,
-	factCheckReceivedBackFromLpaDate,
-	finalReportIssueDate
+	factCheckReceivedBackFromLpaDate
 ];
 
 export const QAExpectedAnswers = [
-	...Object.values(QADateAnswers).map(({ row, display, path }) => ({ row, display, path })),
-	...Object.values(QAInspectorsAnswers).map(({ row, display, path }) => ({ row, display, path }))
+	...Object.values(QADateAnswers).map(({ row, display, path }) => ({ row, display, path }))
 ];
 
 export const withdrawnDate = {

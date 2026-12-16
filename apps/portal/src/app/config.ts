@@ -7,6 +7,7 @@ export type Config = ConfigWithBlob & {
 	environment: string;
 	auth: {
 		otpBypassCode: string;
+		rateLimitMax: number;
 	};
 	govNotify: {
 		disabled: boolean;
@@ -26,6 +27,17 @@ export type Config = ConfigWithBlob & {
 
 // cache the config
 let config: Config | undefined;
+
+export function getAuthRateLimitMax(env = process.env): number {
+	const defaultMax = env.NODE_ENV === 'production' ? 10 : 1000;
+	if (env.ENVIRONMENT !== 'test' || !env.AUTH_RATE_LIMIT_MAX) return defaultMax;
+
+	const max = Number(env.AUTH_RATE_LIMIT_MAX);
+	if (!Number.isSafeInteger(max) || max < 1) {
+		throw new Error('AUTH_RATE_LIMIT_MAX must be a positive integer');
+	}
+	return max;
+}
 
 /**
  * Load configuration from the environment
@@ -100,7 +112,8 @@ export function loadConfig(): Config {
 		},
 		environment: ENVIRONMENT || 'local',
 		auth: {
-			otpBypassCode: OTP_BYPASS_CODE || ''
+			otpBypassCode: OTP_BYPASS_CODE || '',
+			rateLimitMax: getAuthRateLimitMax()
 		},
 		// the git sha of the current build
 		gitSha: GIT_SHA,

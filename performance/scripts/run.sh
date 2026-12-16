@@ -44,9 +44,14 @@ run_stage() {
 
 node performance/scripts/settings.ts
 node performance/scripts/data.ts seed
-run_stage "Cypress authentication" env -u ELECTRON_RUN_AS_NODE node node_modules/cypress/bin/cypress run --browser chrome \
-  --config-file performance/auth.config.ts \
-  --config chromeWebSecurity=false,experimentalModifyObstructiveThirdPartyCode=true
+for target in manage portal; do
+  count="$(node -p "require('$PERFORMANCE_PRIVATE_DIR/references.json').$target.length")"
+  if [[ "$count" -gt 0 ]]; then
+    run_stage "Cypress $target authentication" env -u ELECTRON_RUN_AS_NODE PERFORMANCE_AUTH_TARGET="$target" \
+      node node_modules/cypress/bin/cypress run --browser chrome --config-file performance/auth.config.ts \
+      --config chromeWebSecurity=false,experimentalModifyObstructiveThirdPartyCode=true
+  fi
+done
 
 jmeter_args=(-t performance/local-plans.jmx \
   -q performance/jmeter.properties -q "$PERFORMANCE_PRIVATE_DIR/jmeter.properties" \

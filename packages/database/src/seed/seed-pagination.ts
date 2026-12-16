@@ -10,6 +10,7 @@ const PAGINATION_EMAIL = 'pagination@test.com';
 export async function seedPaginationCases() {
 	const db = newDatabaseClient(loadConfig().db);
 	const caseOfficer = process.env.CYPRESS_AUTH_USER_ID || 'pagination-test-officer';
+	const createdAt = Date.now();
 
 	try {
 		await db.case.deleteMany({ where: { email: PAGINATION_EMAIL } });
@@ -19,6 +20,7 @@ export async function seedPaginationCases() {
 				planTitle: `Pagination test ${i + 1}`,
 				planType: PLAN_TYPE_ID.LOCAL_PLAN,
 				email: PAGINATION_EMAIL,
+				createdAt: new Date(createdAt - i * 1000),
 				caseOfficer
 			}))
 		});

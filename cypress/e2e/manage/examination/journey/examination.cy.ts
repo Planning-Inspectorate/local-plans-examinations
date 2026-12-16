@@ -14,22 +14,18 @@ import {
 	examinationDocuments,
 	examinationWebsite,
 	examinationPause,
-	factCheckActualDate,
 	factCheckDateReceivedFromInspector,
 	factCheckDueDate,
 	factCheckReceivedBackFromLpaDate,
-	finalReportIssueDate,
 	hearingDateAndTime,
 	letterSentToMHCLGDate,
 	programmeOfficer,
 	QADateAnswers,
-	QAInspectorsAnswers,
-	soundUnsoundDate,
 	seededExaminationInProgress,
 	seededPausedExamination,
 	seededExaminationHearing,
-	soundUnsound,
-	MIQcheckPage
+	MIQcheckPage,
+	QAInspectorAnswers
 } from '../../../../fixtures/manage/examination.ts';
 import {
 	actualSubmissionDatePage,
@@ -39,19 +35,18 @@ import {
 	examinationProgrammeOfficerPage,
 	examiningInspector1Page,
 	examinationWebsitePage,
-	factCheckActualDatePage,
 	factCheckDateReceivedFromInspectorPage,
 	factCheckDueDatePage,
 	factCheckReceivedBackFromLpaDatePage,
-	finalReportIssueDatePage,
 	letterSentToMHCLGDatePage,
-	examinationQAInspector1Page,
 	QADatePage,
 	QAPanelResponseDatePage,
-	soundUnsoundDatePage,
-	soundUnsoundPage,
 	examinationMIQCheckPage,
-	examinationMIQUploadPage
+	examinationMIQUploadPage,
+	examinationAddQAInspectorNamePage,
+	examinationAddQACheckPage,
+	examinationAddQAInspectorDatePage,
+	examinationRemoveQAPage
 } from '../../../../page-objects/manage/examination/index.ts';
 import {
 	HearingDateAndTimePage,
@@ -70,9 +65,7 @@ import {
 const factCheckUpdates = [
 	{ answer: factCheckDateReceivedFromInspector, page: factCheckDateReceivedFromInspectorPage },
 	{ answer: factCheckDueDate, page: factCheckDueDatePage },
-	{ answer: factCheckActualDate, page: factCheckActualDatePage },
-	{ answer: factCheckReceivedBackFromLpaDate, page: factCheckReceivedBackFromLpaDatePage },
-	{ answer: finalReportIssueDate, page: finalReportIssueDatePage }
+	{ answer: factCheckReceivedBackFromLpaDate, page: factCheckReceivedBackFromLpaDatePage }
 ];
 
 const updateDateAnswer = (answer: typeof actualSubmissionDate, page: typeof actualSubmissionDatePage) => {
@@ -101,6 +94,14 @@ const openCaseHistory = () => {
 
 const historyEventFor = (answer: typeof actualSubmissionDate) =>
 	`${answer.row} updated from ${answer.display} to ${answer.updatedDisplay}`;
+
+const today = new Date();
+const todayDisplay = today.toLocaleDateString('en-GB', {
+	day: 'numeric',
+	month: 'long',
+	year: 'numeric',
+	timeZone: 'GMT'
+});
 
 describe('Examination updates', () => {
 	beforeEach(() => {
@@ -267,20 +268,44 @@ describe('Examination updates', () => {
 		returnFromDatePage(factCheckDateReceivedFromInspector, factCheckDateReceivedFromInspectorPage);
 	});
 
-	it('updates QA Inspector 1 question and records case history', { tags: ['regression'] }, () => {
-		examinationPage.openActionLinkFor(QAInspectorsAnswers.QAInspector1.row);
+	it('Adds a QA inspector and removes them', { tags: ['regression'] }, () => {
+		examinationPage.addInspector();
 
-		examinationQAInspector1Page.verifyLoaded();
-		examinationQAInspector1Page.enterLookupAnswer(QAInspectorsAnswers.QAInspector1.updatedInput);
+		examinationAddQAInspectorNamePage.verifyLoaded();
+		examinationAddQAInspectorNamePage.enterLookupAnswer(QAInspectorAnswers.QAInspectorName.input);
+		examinationAddQACheckPage.verifyLoaded();
+		examinationAddQACheckPage.verifyAppointmentDetails(QAInspectorAnswers.QAInspectorName.display, todayDisplay);
+		examinationAddQACheckPage.changeAssessorDateLink();
+		examinationAddQAInspectorDatePage.verifyLoaded();
+		examinationAddQAInspectorDatePage.enterDate(QAInspectorAnswers.QAInspectorDate.input);
+		examinationAddQACheckPage.verifyLoaded();
+		examinationAddQACheckPage.verifyAppointmentDetails(
+			QAInspectorAnswers.QAInspectorName.display,
+			QAInspectorAnswers.QAInspectorDate.display
+		);
+		examinationAddQACheckPage.confirmQAInspector();
 
-		examinationPage.verifyLoaded(seededCase.planTitle);
 		examinationPage.verifySummaryRowContains(
-			QAInspectorsAnswers.QAInspector1.row,
-			QAInspectorsAnswers.QAInspector1.updatedDisplay
+			`${QAInspectorAnswers.QAInspectorName.row} 1`,
+			QAInspectorAnswers.QAInspectorName.display
+		);
+		examinationPage.verifySummaryRowContains(
+			`${QAInspectorAnswers.QAInspectorName.row} 1 appointed`,
+			QAInspectorAnswers.QAInspectorDate.display
 		);
 
 		openCaseHistory();
-		caseHistoryPage.verifyHistoryEvent('QA Inspector 1 updated from Inspector 1 to Inspector 2');
+		caseHistoryPage.verifyHistoryEvent('QA inspector Inspector 1 added');
+
+		caseHistoryPage.openServiceNavigationItem('Examination');
+		examinationPage.removeInspector('1');
+		examinationRemoveQAPage.verifyLoaded('Inspector 1');
+		examinationRemoveQAPage.removeQA();
+		examinationPage.verifyLoaded();
+		examinationPage.verifyNoQAInspectors();
+
+		openCaseHistory();
+		caseHistoryPage.verifyHistoryEvent('QA inspector Inspector 1 removed');
 	});
 
 	it(
@@ -294,36 +319,7 @@ describe('Examination updates', () => {
 		}
 	);
 
-	it('updates Important Dates and records case history', { tags: ['regression'] }, () => {
-		updateDateAnswer(soundUnsoundDate, soundUnsoundDatePage);
-
-		examinationPage.openActionLinkFor(soundUnsound.row);
-		soundUnsoundPage.verifyLoaded(soundUnsound.value);
-		soundUnsoundPage.selectAnswer(soundUnsound.updatedValue);
-
-		examinationPage.verifyLoaded(seededCase.planTitle);
-		examinationPage.verifySummaryRowContains(soundUnsound.row, soundUnsound.updatedDisplay);
-
-		openCaseHistory();
-
-		caseHistoryPage.verifyHistoryEvent(historyEventFor(soundUnsoundDate));
-		caseHistoryPage.verifyHistoryEvent(
-			`${soundUnsound.row} updated from ${soundUnsound.display} to ${soundUnsound.updatedDisplay}`
-		);
-	});
-
-	it('returns to Examination from an Important Dates page back link', { tags: ['regression'] }, () => {
-		returnFromDatePage(soundUnsoundDate, soundUnsoundDatePage);
-	});
-
 	it('uploads MIQ documents and records case history', { tags: ['regression'] }, () => {
-		const today = new Date();
-		const todayDisplay = today.toLocaleDateString('en-GB', {
-			day: 'numeric',
-			month: 'long',
-			year: 'numeric',
-			timeZone: 'GMT'
-		});
 		examinationPage.openActionLinkFor(MIQcheckPage.row);
 
 		examinationMIQUploadPage.verifyLoaded();
@@ -428,16 +424,6 @@ describe('Examination statuses', () => {
 
 	it('changes to QA only after the report-sent date is saved', { tags: ['regression'] }, () => {
 		openSeededExaminationPage(seededExaminationInProgress);
-		examinationPage.verifyHeaderStatus('Exam in progress');
-		examinationPage.openActionLinkFor(QAInspectorsAnswers.QAInspector1.row);
-		examinationQAInspector1Page.verifyLoaded();
-		examinationQAInspector1Page.enterLookupAnswer(QAInspectorsAnswers.QAInspector1.input);
-
-		examinationPage.verifyLoaded(seededCase.planTitle);
-		examinationPage.verifySummaryRowContains(
-			QAInspectorsAnswers.QAInspector1.row,
-			QAInspectorsAnswers.QAInspector1.display
-		);
 		examinationPage.verifyHeaderStatus('Exam in progress');
 		examinationPage.openActionLinkFor(QADateAnswers.QADate.row);
 		QADatePage.verifyLoaded();

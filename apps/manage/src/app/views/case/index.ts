@@ -103,6 +103,7 @@ import { TimetableTabHandler } from './overview-data-handlers/timetable-tab-hand
 import { sendGw2WorkshopSetUpNotifyEmail } from '../../notify/notify-helper.ts';
 import { registerAssessorJourney } from './assessor.ts';
 import { updateGateway2Status } from '@pins/local-plans-lib/status/gateway-2-status.ts';
+import { registerQaInspectorJourney } from './qa-inspector.ts';
 
 type JourneyFactory = (req: Request, response: JourneyResponse, questions: Record<string, any>) => Journey;
 
@@ -567,8 +568,7 @@ export function caseRouter(service: ManageService): IRouter {
 	registerAssessorJourney(router, service, 'gateway-2');
 	registerAssessorJourney(router, service, 'gateway-3');
 
-	registerAssessorJourney(router, service, 'gateway-2');
-	registerAssessorJourney(router, service, 'gateway-3');
+	registerQaInspectorJourney(router, service);
 
 	for (const config of CASE_JOURNEYS) {
 		if (
