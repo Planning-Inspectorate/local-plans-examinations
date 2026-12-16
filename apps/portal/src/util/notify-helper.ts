@@ -30,7 +30,6 @@ export async function sendCOEmail(service: PortalService, reference: string): Pr
 }
 
 //64ef83ec-bcc5-4131-9b17-72714f52a638
-
 //3fbaadbb-a9ee-48a5-ad3c-09e4e01fcff9
 
 export async function sendLPAEmailGW3(service: PortalService, reference: string): Promise<void> {
@@ -47,7 +46,6 @@ export async function sendLPAEmailGW3(service: PortalService, reference: string)
 	}
 }
 //7690727a-9d09-4566-bf3a-36598d6ba497
-
 //c275505d-d9fd-4c9a-a495-cdcfcf502f0c
 export async function sendLPAEmailCO(service: PortalService, reference: string): Promise<void> {
 	try {
