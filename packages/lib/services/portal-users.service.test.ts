@@ -7,6 +7,7 @@ import {
 	canManageUsers,
 	countAdminUsers,
 	getPortalUserByEmail,
+	getPortalUserRoleOnLpa,
 	isPortalRole,
 	MAXIMUM_ADMIN_ADMINS,
 	PortalUserPermissionError,
@@ -14,59 +15,146 @@ import {
 	updatePortalUserRole
 } from './portal-users.service.ts';
 
-type UserRow = { id: string; email: string; role: string; createdBy: string | null; createdDate: Date };
+type RoleRow = { id: string; lpaCode: string; role: string; userEmail: string };
 
-function createDb(initialUsers: { email: string; role: string }[] = []) {
-	const rows: UserRow[] = initialUsers.map((user) => ({
-		id: `id-${crypto.randomUUID().slice(0, 8)}`,
-		email: user.email.toLowerCase(),
-		role: user.role,
-		createdBy: null,
-		createdDate: new Date()
-	}));
+type UserRow = { id: string; email: string; createdBy: string | null; createdDate: Date };
+
+let rowCounter = 0;
+
+function createDb(initialRoles: { email: string; lpaCode: string; role: string }[] = []) {
+	const users: UserRow[] = [];
+	const memberships: RoleRow[] = [];
+
+	for (const initialRole of initialRoles) {
+		const email = initialRole.email.toLowerCase();
+		let user = users.find((item) => item.email === email);
+		if (!user) {
+			user = {
+				id: `user-${++rowCounter}`,
+				email,
+				createdBy: null,
+				createdDate: new Date()
+			};
+			users.push(user);
+		}
+		memberships.push({
+			id: `membership-${++rowCounter}`,
+			lpaCode: initialRole.lpaCode,
+			role: initialRole.role,
+			userEmail: email
+		});
+	}
 
 	const db = {
 		portalUser: {
+			count: mock.fn(async () => users.length),
+			findUnique: mock.fn(async ({ where, select }: { where: { email: string }; select?: unknown }) => {
+				const user = users.find((item) => item.email === where.email.toLowerCase());
+				if (!user) return null;
+				if (select) {
+					return {
+						...user,
+						lpaRoles: memberships.filter((membership) => membership.userEmail === user.email)
+					};
+				}
+				return { ...user };
+			}),
+			findMany: mock.fn(async () => [...users]),
+			upsert: mock.fn(
+				async ({
+					where,
+					create
+				}: {
+					where: { email: string };
+					create: { email: string; createdBy?: string | null };
+				}) => {
+					const existing = users.find((item) => item.email === where.email.toLowerCase());
+					if (existing) return existing;
+					const user: UserRow = {
+						id: `user-${++rowCounter}`,
+						email: (create.email as string).toLowerCase(),
+						createdBy: (create.createdBy as string | null) ?? null,
+						createdDate: new Date()
+					};
+					users.push(user);
+					return user;
+				}
+			),
+			delete: mock.fn(async ({ where }: { where: { id: string } }) => {
+				const index = users.findIndex((user) => user.id === where.id);
+				if (index === -1) throw new Error('record not found');
+				return users.splice(index, 1)[0];
+			})
+		},
+		portalUserLpa: {
 			count: mock.fn(
-				async ({ where }: { where?: { role?: string; email?: { not: string } } } = {}) =>
-					rows.filter(
-						(row) => (!where?.role || row.role === where.role) && (!where?.email || row.email !== where.email.not)
+				async ({
+					where
+				}: {
+					where?: { lpaCode?: string; role?: string; portalUserLink?: { email?: { not: string } } };
+				} = {}) =>
+					memberships.filter(
+						(membership) =>
+							(!where?.lpaCode || membership.lpaCode === where.lpaCode) &&
+							(!where?.role || membership.role === where.role) &&
+							(!where?.portalUserLink?.email?.not || membership.userEmail !== where.portalUserLink.email.not) &&
+							(!where?.lpaCode || membership.lpaCode === where.lpaCode)
 					).length
 			),
-			findUnique: mock.fn(
-				async ({ where }: { where: { email: string } }) =>
-					rows.find((row) => row.email === where.email.toLowerCase()) ?? null
+			create: mock.fn(
+				async ({
+					data
+				}: {
+					data: {
+						role: string;
+						portalUserLink: { connect: { id: string } };
+						lpa?: { connect: { lpaCode: string } };
+					};
+				}) => {
+					const user = users.find((item) => item.id === data.portalUserLink.connect.id);
+					if (!user) throw new Error('record not found');
+					const membership: RoleRow = {
+						id: `membership-${++rowCounter}`,
+						lpaCode: data.lpa?.connect.lpaCode ?? '',
+						role: data.role,
+						userEmail: user.email
+					};
+					memberships.push(membership);
+					return membership;
+				}
 			),
-			findMany: mock.fn(async () => [...rows]),
-			create: mock.fn(async ({ data }: { data: Record<string, any> }) => {
-				const row: UserRow = {
-					id: `id-${crypto.randomUUID().slice(0, 8)}`,
-					email: data.email,
-					role: data.role,
-					createdBy: data.createdBy ?? null,
-					createdDate: new Date()
-				};
-				rows.push(row);
-				return row;
+			findFirst: mock.fn(
+				async ({ where }: { where: { lpaCode: string; portalUserLink: { email: string } } }) =>
+					memberships.find(
+						(membership) =>
+							membership.lpaCode === where.lpaCode && membership.userEmail === where.portalUserLink.email.toLowerCase()
+					) ?? null
+			),
+			update: mock.fn(async ({ where, data }: { where: { id: string }; data: { role: string } }) => {
+				const membership = memberships.find((item) => item.id === where.id);
+				if (!membership) throw new Error('record not found');
+				membership.role = data.role;
+				return membership;
 			}),
-			update: mock.fn(async ({ where, data }: { where: { email: string }; data: { role: string } }) => {
-				const row = rows.find((item) => item.email === where.email.toLowerCase());
-				if (!row) throw new Error('record not found');
-				row.role = data.role;
-				return row;
-			}),
-			delete: mock.fn(async ({ where }: { where: { email: string } }) => {
-				const index = rows.findIndex((item) => item.email === where.email.toLowerCase());
+			delete: mock.fn(async ({ where }: { where: { id: string } }) => {
+				const index = memberships.findIndex((membership) => membership.id === where.id);
 				if (index === -1) throw new Error('record not found');
-				return rows.splice(index, 1)[0];
+				return memberships.splice(index, 1)[0];
 			})
-		}
+		},
+		$transaction: mock.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(db))
 	};
-	return { db, rows };
+	return { db, users, memberships };
 }
+
+const LPA = 'LPA-1';
 
 function permissionError(reason: string) {
 	return new PortalUserPermissionError(reason as never);
+}
+
+function roleOn(memberships: RoleRow[], email: string, lpaCode = LPA) {
+	return memberships.find((membership) => membership.userEmail === email && membership.lpaCode === lpaCode)?.role;
 }
 
 describe('portal roles (LP-1025)', () => {
@@ -81,20 +169,24 @@ describe('portal roles (LP-1025)', () => {
 		assert.equal(isPortalRole('unknown-role'), false);
 	});
 
-	it('the maximum number of admin users is 3', () => {
+	it('the maximum number of admin users an LPA can have is 3', () => {
 		assert.equal(MAXIMUM_ADMIN_ADMINS, 3);
 	});
 
-	it('the first three users added are automatically designated Admin', async () => {
-		const { db, rows } = createDb();
+	it('the first three users added for an LPA are automatically designated Admin, per LPA', async () => {
+		const { db, memberships } = createDb();
 
-		await addPortalUser(db as never, { email: 'one@lpa.gov.uk', role: 'editor' });
-		await addPortalUser(db as never, { email: 'Two@LPA.gov.uk', role: 'editor' });
-		await addPortalUser(db as never, { email: '  three@lpa.gov.uk ', createdBy: 'back-office' });
-		await addPortalUser(db as never, { email: 'four@lpa.gov.uk', role: 'editor' });
+		await addPortalUser(db as never, { email: 'one@lpa.gov.uk', lpaCode: LPA, role: 'editor' });
+		await addPortalUser(db as never, { email: 'Two@LPA.gov.uk', lpaCode: LPA, role: 'editor' });
+		await addPortalUser(db as never, { email: '  three@lpa.gov.uk ', lpaCode: LPA, createdBy: 'back-office' });
+		await addPortalUser(db as never, { email: 'four@lpa.gov.uk', lpaCode: LPA, role: 'editor' });
+		// a different LPA starts its own first-three sequence
+		await addPortalUser(db as never, { email: 'one@lpa.gov.uk', lpaCode: 'LPA-2', role: 'editor' });
 
 		assert.deepEqual(
-			rows.map((user) => ({ email: user.email, role: user.role })),
+			memberships
+				.filter((membership) => membership.lpaCode === LPA)
+				.map((membership) => ({ email: membership.userEmail, role: membership.role })),
 			[
 				{ email: 'one@lpa.gov.uk', role: ADMIN_ROLE },
 				{ email: 'two@lpa.gov.uk', role: ADMIN_ROLE },
@@ -102,110 +194,167 @@ describe('portal roles (LP-1025)', () => {
 				{ email: 'four@lpa.gov.uk', role: 'editor' }
 			]
 		);
+		assert.equal(roleOn(memberships, 'one@lpa.gov.uk', 'LPA-2'), ADMIN_ROLE);
+	});
+
+	it('adds a user already known to the service to another LPA without duplicating the user', async () => {
+		const { db, users, memberships } = createDb();
+
+		await addPortalUser(db as never, { email: 'One@LPA.gov.uk', lpaCode: LPA, role: 'editor' });
+		await addPortalUser(db as never, { email: 'one@lpa.gov.uk', lpaCode: 'LPA-2', role: 'editor' });
+
+		assert.equal(users.filter((user) => user.email === 'one@lpa.gov.uk').length, 1);
+		assert.equal(memberships.filter((membership) => membership.userEmail === 'one@lpa.gov.uk').length, 2);
+	});
+
+	it('cannot add the same user to the same LPA twice', async () => {
+		const { db, memberships } = createDb();
+
+		await addPortalUser(db as never, { email: 'one@lpa.gov.uk', lpaCode: LPA, role: 'editor' });
+
+		await assert.rejects(
+			() => addPortalUser(db as never, { email: 'one@lpa.gov.uk', lpaCode: LPA, role: 'editor' }),
+			/The user already has a role on this LPA/
+		);
+		assert.equal(memberships.length, 1);
 	});
 
 	it('emails are normalised for lookups', async () => {
-		const { db } = createDb([{ email: 'admin@lpa.gov.uk', role: 'admin' }]);
+		const { db } = createDb([{ email: 'admin@lpa.gov.uk', lpaCode: LPA, role: ADMIN_ROLE }]);
 
 		const user = await getPortalUserByEmail(db as never, '  Admin@LPA.gov.uk ');
-
-		assert.equal(user?.role, 'admin');
+		assert.equal(user?.email, 'admin@lpa.gov.uk');
+		assert.equal(await getPortalUserRoleOnLpa(db as never, 'Admin@LPA.gov.uk', LPA), ADMIN_ROLE);
+		assert.equal(await getPortalUserRoleOnLpa(db as never, 'admin@lpa.gov.uk', 'LPA-OTHER'), null);
 	});
 
-	it('refuses more than three admins', async () => {
-		const { db, rows } = createDb([
-			{ email: 'admin-1@lpa.gov.uk', role: ADMIN_ROLE },
-			{ email: 'admin-2@lpa.gov.uk', role: ADMIN_ROLE },
-			{ email: 'admin-3@lpa.gov.uk', role: ADMIN_ROLE }
+	it('refuses more than three admins on an LPA', async () => {
+		const { db } = createDb([
+			{ email: 'admin-1@lpa.gov.uk', lpaCode: LPA, role: ADMIN_ROLE },
+			{ email: 'admin-2@lpa.gov.uk', lpaCode: LPA, role: ADMIN_ROLE },
+			{ email: 'admin-3@lpa.gov.uk', lpaCode: LPA, role: ADMIN_ROLE }
 		]);
-		assert.equal(await countAdminUsers(db as never), MAXIMUM_ADMIN_ADMINS);
+		assert.equal(await countAdminUsers(db as never, LPA), MAXIMUM_ADMIN_ADMINS);
 
 		await assert.rejects(
-			() => addPortalUser(db as never, { email: 'fourth@lpa.gov.uk', role: ADMIN_ROLE }),
+			() => addPortalUser(db as never, { email: 'fourth@lpa.gov.uk', lpaCode: LPA, role: ADMIN_ROLE }),
 			permissionError('admin-limit')
 		);
-		assert.equal(rows.length, 3);
+		// the maximum applies per LPA, so another LPA can still appoint admins
+		const otherLpa = createDb();
+		await addPortalUser(otherLpa.db as never, { email: 'fourth@lpa.gov.uk', lpaCode: 'LPA-2', role: ADMIN_ROLE });
 	});
 
-	it('an admin can update another user’s role between admin and editor', async () => {
-		const { db, rows } = createDb([
-			{ email: 'admin@lpa.gov.uk', role: ADMIN_ROLE },
-			{ email: 'editor@lpa.gov.uk', role: 'editor' }
+	it('an admin of the LPA can update another user’s role between admin and editor', async () => {
+		const adminEmail = 'admin@lpa.gov.uk';
+		const { db, memberships } = createDb([
+			{ email: adminEmail, lpaCode: LPA, role: ADMIN_ROLE },
+			{ email: 'editor@lpa.gov.uk', lpaCode: LPA, role: 'editor' }
 		]);
 
 		await updatePortalUserRole(db as never, {
-			actorEmail: 'admin@lpa.gov.uk',
+			actorEmail: adminEmail,
+			lpaCode: LPA,
 			email: 'editor@lpa.gov.uk',
 			role: ADMIN_ROLE
 		});
-		assert.equal(rows.find((user) => user.email === 'editor@lpa.gov.uk')?.role, ADMIN_ROLE);
+		assert.equal(roleOn(memberships, 'editor@lpa.gov.uk'), ADMIN_ROLE);
 
 		await updatePortalUserRole(db as never, {
-			actorEmail: 'admin@lpa.gov.uk',
+			actorEmail: adminEmail,
+			lpaCode: LPA,
 			email: 'editor@lpa.gov.uk',
 			role: 'editor'
 		});
-		assert.equal(rows.find((user) => user.email === 'editor@lpa.gov.uk')?.role, 'editor');
+		assert.equal(roleOn(memberships, 'editor@lpa.gov.uk'), 'editor');
 	});
 
-	it('an editor cannot manage users', async () => {
-		const { db, rows } = createDb([
-			{ email: 'admin@lpa.gov.uk', role: ADMIN_ROLE },
-			{ email: 'editor@lpa.gov.uk', role: 'editor' }
+	it('only admins of the LPA can manage its users', async () => {
+		const { db, memberships } = createDb([
+			{ email: 'admin@lpa.gov.uk', lpaCode: LPA, role: ADMIN_ROLE },
+			{ email: 'editor@lpa.gov.uk', lpaCode: LPA, role: 'editor' },
+			// an admin of a different LPA is not an admin of this one
+			{ email: 'other-admin@lpa.gov.uk', lpaCode: 'LPA-OTHER', role: ADMIN_ROLE }
 		]);
 
-		await assert.rejects(
-			() =>
-				updatePortalUserRole(db as never, {
-					actorEmail: 'editor@lpa.gov.uk',
-					email: 'admin@lpa.gov.uk',
-					role: 'editor'
-				}),
-			permissionError('not-admin')
-		);
-		await assert.rejects(
-			() => removePortalUser(db as never, { actorEmail: 'editor@lpa.gov.uk', email: 'admin@lpa.gov.uk' }),
-			permissionError('not-admin')
-		);
-		assert.equal(rows.length, 2);
+		for (const actorEmail of ['editor@lpa.gov.uk', 'other-admin@lpa.gov.uk']) {
+			await assert.rejects(
+				() =>
+					updatePortalUserRole(db as never, {
+						actorEmail,
+						lpaCode: LPA,
+						email: 'admin@lpa.gov.uk',
+						role: 'editor'
+					}),
+				permissionError('not-admin')
+			);
+			await assert.rejects(
+				() =>
+					removePortalUser(db as never, {
+						actorEmail,
+						lpaCode: LPA,
+						email: 'admin@lpa.gov.uk'
+					}),
+				permissionError('not-admin')
+			);
+		}
+		assert.equal(memberships.length, 3);
 	});
 
 	it('an admin cannot change their own role or remove themselves', async () => {
-		const { db, rows } = createDb([
-			{ email: 'admin@lpa.gov.uk', role: ADMIN_ROLE },
-			{ email: 'editor@lpa.gov.uk', role: 'editor' }
-		]);
+		const { db, memberships } = createDb([{ email: 'admin@lpa.gov.uk', lpaCode: LPA, role: ADMIN_ROLE }]);
 
 		await assert.rejects(
 			() =>
 				updatePortalUserRole(db as never, {
 					actorEmail: 'admin@lpa.gov.uk',
+					lpaCode: LPA,
 					email: 'admin@lpa.gov.uk',
 					role: 'editor'
 				}),
 			permissionError('self-edit')
 		);
 		await assert.rejects(
-			() => removePortalUser(db as never, { actorEmail: 'admin@lpa.gov.uk', email: 'admin@lpa.gov.uk' }),
+			() => removePortalUser(db as never, { actorEmail: 'admin@lpa.gov.uk', lpaCode: LPA, email: 'admin@lpa.gov.uk' }),
 			permissionError('self-edit')
 		);
-		assert.equal(rows.length, 2);
+		assert.equal(memberships.length, 1);
 	});
 
-	it('removing a user keeps the other users in place', async () => {
-		const { db, rows } = createDb([
-			{ email: 'admin@lpa.gov.uk', role: ADMIN_ROLE },
-			{ email: 'leaver@lpa.gov.uk', role: 'editor' }
+	it('removing the last LPA deletes the user, other LPAs keep the user’s roles', async () => {
+		const singleLpa = createDb([
+			{ email: 'leaver@lpa.gov.uk', lpaCode: LPA, role: 'editor' },
+			{ email: 'admin@lpa.gov.uk', lpaCode: LPA, role: ADMIN_ROLE }
 		]);
 
-		const removed = await removePortalUser(db as never, {
+		const removed = await removePortalUser(singleLpa.db as never, {
 			actorEmail: 'admin@lpa.gov.uk',
+			lpaCode: LPA,
 			email: 'Leaver@LPA.gov.uk'
 		});
-		assert.equal(removed.email, 'leaver@lpa.gov.uk');
+		assert.deepEqual(removed, { userDeleted: true });
 		assert.deepEqual(
-			rows.map((user) => user.email),
+			singleLpa.users.map((user) => user.email),
 			['admin@lpa.gov.uk']
+		);
+
+		const multiLpa = createDb([
+			{ email: 'admin@lpa.gov.uk', lpaCode: LPA, role: ADMIN_ROLE },
+			{ email: 'leaver@lpa.gov.uk', lpaCode: LPA, role: 'editor' },
+			{ email: 'leaver@lpa.gov.uk', lpaCode: 'LPA-2', role: ADMIN_ROLE }
+		]);
+
+		const kept = await removePortalUser(multiLpa.db as never, {
+			actorEmail: 'admin@lpa.gov.uk',
+			lpaCode: LPA,
+			email: 'Leaver@LPA.gov.uk'
+		});
+		assert.deepEqual(kept, { userDeleted: false });
+		assert.deepEqual(
+			multiLpa.memberships
+				.filter((membership) => membership.userEmail === 'leaver@lpa.gov.uk')
+				.map((membership) => membership.lpaCode),
+			['LPA-2']
 		);
 	});
 });
