@@ -12,6 +12,7 @@ import { DOCUMENT_SET_ID } from '@pins/local-plans-database/src/seed/static-data
 import { DocumentUtil } from '@pins/local-plans-lib/util/documents.ts';
 import { sortGateway3Submissions, type Gateway3SubmissionSummary } from '#util/gateway-3-submission.ts';
 import { renderSubmissionFailurePage } from '../../static/error/submission-failure.ts';
+import { sendGw3SubmissionEmails } from '#util/notify-helper.ts';
 import { ODWServiceBusDataSender } from '@pins/local-plans-lib/odw/odw-service-bus.ts';
 import { formatDisplayDate, formatDisplayTime, formatShortDisplayDate } from '#util/date.ts';
 import {
@@ -614,6 +615,9 @@ export function buildPostDeclarationPage(service: PortalService): RequestHandler
 			return renderSubmissionFailurePage(res, { planReference });
 		}
 		new ODWServiceBusDataSender(service).sendUpdateMessageSafe({ caseId: caseId }, false, false);
+
+		// send GOV.UK Notify emails to the submitting LPA user and the case officer
+		await sendGw3SubmissionEmails(service, planReference ?? '', 'resubmission', req.session?.email);
 
 		res.locals.submissionCompleted = true;
 		return res.redirect(`/manage-local-plans/${encodedPlanReference}/gateway-3-resubmission/submission-complete`);

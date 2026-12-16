@@ -3,7 +3,13 @@
 import { mockLogger } from '@planning-inspectorate/core/testing';
 import assert from 'node:assert';
 import { afterEach, beforeEach, describe, it, mock } from 'node:test';
-import { sendCOEmail, sendLPAEmail } from './notify-helper.ts';
+import {
+	sendCOEmail,
+	sendGw3CaseOfficerEmail,
+	sendGw3LPAEmail,
+	sendGw3SubmissionEmails,
+	sendLPAEmail
+} from './notify-helper.ts';
 
 const reference = 'PLAN-123456';
 
@@ -12,11 +18,16 @@ const testEnv = {
 	GOV_NOTIFY_DISABLED: 'false',
 	GOV_NOTIFY_GW2_SUBMISSION_TEMPLATE_ID: 'gw2-submission-template',
 	GOV_NOTIFY_GW2_SUBMISSION_CO_TEMPLATE_ID: 'gw2-submission-co-template',
+	GOV_NOTIFY_GW3_SUBMISSION_TEMPLATE_ID: 'gw3-submission-template',
+	GOV_NOTIFY_GW3_SUBMISSION_CO_TEMPLATE_ID: 'gw3-submission-co-template',
+	GOV_NOTIFY_GW3_RESUBMISSION_TEMPLATE_ID: 'gw3-resubmission-template',
+	GOV_NOTIFY_GW3_RESUBMISSION_CO_TEMPLATE_ID: 'gw3-resubmission-co-template',
 	PORTAL_URL: undefined,
 	LOCAL_PLANS_TEAM_EMAIL: 'team@example.com'
 };
 
 const caseRecord = {
+	caseOfficer: 'case.officer@example.com',
 	planType: 'local-plan',
 	lpas: [{ lpaName: 'Bristol' }, { lpaName: 'Bath' }],
 	contacts: [{ email: 'lpa1@example.com' }, { email: ' lpa1@example.com ' }, { email: 'lpa2@example.com' }]
@@ -249,5 +260,211 @@ describe('sendCOEmail', () => {
 
 		assert.strictEqual(service.notifyClient.sendEmail.mock.callCount(), 0);
 		assert.strictEqual(service.logger.error.mock.callCount(), 0);
+	});
+});
+
+function sentTo(service) {
+	return service.notifyClient.sendEmail.mock.calls.map(({ arguments: [templateId, email, options] }) => [
+		templateId,
+		email,
+		options.reference
+	]);
+}
+
+describe('sendGw3LPAEmail', () => {
+	useTestEnv();
+
+	const journeys = [
+		['submission', 'gw3-submission-template', 'gateway-3-submission:PLAN-123456', 'gateway 3 submission LPA email'],
+		[
+			'resubmission',
+			'gw3-resubmission-template',
+			'gateway-3-resubmission:PLAN-123456',
+			'gateway 3 resubmission LPA email'
+		]
+	];
+
+	for (const [journey, templateId, notifyReference, label] of journeys) {
+		it(`emails only the submitting LPA user for a gateway 3 ${journey}`, async () => {
+			const service = createService();
+
+			await sendGw3LPAEmail(service, reference, journey, ' submitter@lpa.gov.uk ');
+
+			assert.deepStrictEqual(sentTo(service), [[templateId, 'submitter@lpa.gov.uk', notifyReference]]);
+			assert.strictEqual(service.logger.info.mock.calls[0].arguments[1], `${label} sent`);
+		});
+
+		it(`logs instead of throwing when the gateway 3 ${journey} LPA send fails`, async () => {
+			const sendEmail = mock.fn(async () => {
+				throw new Error('Notify unavailable');
+			});
+			const service = createService({ sendEmail });
+
+			await assert.doesNotReject(sendGw3LPAEmail(service, reference, journey, 'submitter@lpa.gov.uk'));
+
+			assert.strictEqual(service.logger.error.mock.calls[0].arguments[1], `failed to send ${label}`);
+		});
+	}
+
+	it('sends the case personalisation', async () => {
+		const service = createService();
+
+		await sendGw3LPAEmail(service, reference, 'submission', 'submitter@lpa.gov.uk');
+
+		const [, , options] = service.notifyClient.sendEmail.mock.calls[0].arguments;
+		assert.deepStrictEqual(options.personalisation, {
+			plan_ref: reference,
+			authority_name: 'Bristol, Bath',
+			plan_type: 'Local Plan',
+			team_email_address: 'team@example.com',
+			contact_info: 'If you need to contact us, call 0303 444 5000'
+		});
+	});
+
+	it('falls back to the LPA contacts on the case when the submitter email is not known', async () => {
+		const service = createService();
+
+		await sendGw3LPAEmail(service, reference, 'submission', undefined);
+
+		assert.deepStrictEqual(
+			sentTo(service).map(([, email]) => email),
+			['lpa1@example.com', 'lpa2@example.com']
+		);
+	});
+
+	it('logs instead of throwing when the template ID is not set', async () => {
+		delete process.env.GOV_NOTIFY_GW3_RESUBMISSION_TEMPLATE_ID;
+		const service = createService();
+
+		await assert.doesNotReject(sendGw3LPAEmail(service, reference, 'resubmission', 'submitter@lpa.gov.uk'));
+
+		assert.strictEqual(service.notifyClient.sendEmail.mock.callCount(), 0);
+		const [details, message] = service.logger.error.mock.calls[0].arguments;
+		assert.strictEqual(message, 'failed to send gateway 3 resubmission LPA email');
+		assert.match(details.error.message, /GOV_NOTIFY_GW3_RESUBMISSION_TEMPLATE_ID/);
+	});
+});
+
+describe('sendGw3CaseOfficerEmail', () => {
+	useTestEnv();
+
+	const journeys = [
+		['submission', 'gw3-submission-co-template', 'gateway-3-submission:PLAN-123456', 'gateway 3 submission CO email'],
+		[
+			'resubmission',
+			'gw3-resubmission-co-template',
+			'gateway-3-resubmission:PLAN-123456',
+			'gateway 3 resubmission CO email'
+		]
+	];
+
+	for (const [journey, templateId, notifyReference, label] of journeys) {
+		it(`emails the case officer for a gateway 3 ${journey}`, async () => {
+			const service = createService();
+
+			await sendGw3CaseOfficerEmail(service, reference, journey);
+
+			assert.deepStrictEqual(sentTo(service), [[templateId, 'case.officer@example.com', notifyReference]]);
+			assert.deepStrictEqual(service.db.case.findUnique.mock.calls[0].arguments[0], {
+				where: { reference },
+				select: { caseOfficer: true }
+			});
+			assert.strictEqual(service.logger.info.mock.calls[0].arguments[1], `${label} sent`);
+		});
+	}
+
+	for (const caseOfficer of ['', '   ', 'officer-1', null]) {
+		it(`does not send when the case officer is ${JSON.stringify(caseOfficer)}`, async () => {
+			const service = createService({ record: { ...caseRecord, caseOfficer } });
+
+			await sendGw3CaseOfficerEmail(service, reference, 'submission');
+
+			assert.strictEqual(service.notifyClient.sendEmail.mock.callCount(), 0);
+			assert.strictEqual(
+				service.logger.warn.mock.calls[0].arguments[1],
+				'case officer has no email address, gateway 3 submission CO email not sent'
+			);
+		});
+	}
+
+	it('does not send when the case cannot be found', async () => {
+		const service = createService({ record: null });
+
+		await sendGw3CaseOfficerEmail(service, reference, 'submission');
+
+		assert.strictEqual(service.notifyClient.sendEmail.mock.callCount(), 0);
+		assert.strictEqual(service.logger.warn.mock.callCount(), 1);
+	});
+
+	it('does not look up the case when Notify is disabled', async () => {
+		process.env.GOV_NOTIFY_DISABLED = 'true';
+		const service = createService();
+
+		await sendGw3CaseOfficerEmail(service, reference, 'submission');
+
+		assert.strictEqual(service.db.case.findUnique.mock.callCount(), 0);
+		assert.strictEqual(service.notifyClient.sendEmail.mock.callCount(), 0);
+	});
+
+	it('warns when the Notify client is not configured', async () => {
+		const service = createService({ notifyClient: null });
+
+		await sendGw3CaseOfficerEmail(service, reference, 'resubmission');
+
+		assert.strictEqual(service.db.case.findUnique.mock.callCount(), 0);
+		assert.strictEqual(service.logger.warn.mock.calls[0].arguments[0], 'Notify client not configured');
+	});
+
+	it('logs instead of throwing when the case lookup fails', async () => {
+		const service = createService();
+		service.db.case.findUnique.mock.mockImplementation(async () => {
+			throw new Error('database unavailable');
+		});
+
+		await assert.doesNotReject(sendGw3CaseOfficerEmail(service, reference, 'resubmission'));
+
+		const [details, message] = service.logger.error.mock.calls[0].arguments;
+		assert.strictEqual(message, 'failed to send gateway 3 resubmission CO email');
+		assert.strictEqual(details.reference, reference);
+	});
+});
+
+describe('sendGw3SubmissionEmails', () => {
+	useTestEnv();
+
+	it('emails the submitting LPA user and the case officer for a gateway 3 submission', async () => {
+		const service = createService();
+
+		await sendGw3SubmissionEmails(service, reference, 'submission', 'submitter@lpa.gov.uk');
+
+		assert.deepStrictEqual(sentTo(service), [
+			['gw3-submission-template', 'submitter@lpa.gov.uk', 'gateway-3-submission:PLAN-123456'],
+			['gw3-submission-co-template', 'case.officer@example.com', 'gateway-3-submission:PLAN-123456']
+		]);
+	});
+
+	it('emails the submitting LPA user and the case officer for a gateway 3 resubmission', async () => {
+		const service = createService();
+
+		await sendGw3SubmissionEmails(service, reference, 'resubmission', 'submitter@lpa.gov.uk');
+
+		assert.deepStrictEqual(sentTo(service), [
+			['gw3-resubmission-template', 'submitter@lpa.gov.uk', 'gateway-3-resubmission:PLAN-123456'],
+			['gw3-resubmission-co-template', 'case.officer@example.com', 'gateway-3-resubmission:PLAN-123456']
+		]);
+	});
+
+	it('still emails the case officer when the LPA email fails', async () => {
+		const sendEmail = mock.fn(async (templateId) => {
+			if (templateId === 'gw3-submission-template') throw new Error('Notify unavailable');
+		});
+		const service = createService({ sendEmail });
+
+		await assert.doesNotReject(sendGw3SubmissionEmails(service, reference, 'submission', 'submitter@lpa.gov.uk'));
+
+		assert.deepStrictEqual(
+			sendEmail.mock.calls.map((call) => call.arguments[1]),
+			['submitter@lpa.gov.uk', 'case.officer@example.com']
+		);
 	});
 });

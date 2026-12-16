@@ -1202,6 +1202,107 @@ describe('buildPostDeclarationPage', () => {
 		};
 	}
 
+	function withGateway3NotifyEnv() {
+		const env: Record<string, string> = {
+			GOV_NOTIFY_DISABLED: 'false',
+			GOV_NOTIFY_GW3_SUBMISSION_TEMPLATE_ID: 'gw3-submission-template',
+			GOV_NOTIFY_GW3_SUBMISSION_CO_TEMPLATE_ID: 'gw3-submission-co-template'
+		};
+		const previous = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
+		Object.assign(process.env, env);
+		return () => {
+			for (const [key, value] of Object.entries(previous)) {
+				if (value === undefined) delete process.env[key];
+				else process.env[key] = value;
+			}
+		};
+	}
+
+	function withNotify<T extends { db: object; logger: object }>(declarationService: T) {
+		const sendEmail = mock.fn(async () => ({}));
+		const service = {
+			...declarationService,
+			db: {
+				...declarationService.db,
+				case: {
+					...(declarationService.db as { case?: object }).case,
+					findUnique: mock.fn(async () => ({
+						caseOfficer: 'case.officer@example.com',
+						planType: 'local-plan',
+						lpas: [{ lpaName: 'Bristol' }],
+						contacts: [{ email: 'contact@lpa.gov.uk' }]
+					}))
+				}
+			},
+			logger: { ...declarationService.logger, warn: mock.fn(), info: mock.fn() },
+			notifyClient: { sendEmail }
+		};
+		return { service, sendEmail };
+	}
+
+	it('emails the submitting LPA user and the case officer once the submission is recorded', async () => {
+		const restoreEnv = withGateway3NotifyEnv();
+		try {
+			const { service, sendEmail } = withNotify(buildDeclarationService());
+			const handler = buildPostDeclarationPage(service as unknown as PortalService);
+			const req = {
+				currentCase: { id: 'case-1' },
+				params: { planReference: 'PLAN-001' },
+				session: { email: 'submitter@lpa.gov.uk' }
+			} as unknown as Request;
+			let redirectUrl = '';
+			const res = { locals: {}, redirect: (url: string) => (redirectUrl = url) } as Response;
+
+			await handler(req, res, () => {});
+
+			assert.deepStrictEqual(
+				sendEmail.mock.calls.map((call) => {
+					const [templateId, email, options] = call.arguments as unknown as [string, string, { reference: string }];
+					return [templateId, email, options.reference];
+				}),
+				[
+					['gw3-submission-template', 'submitter@lpa.gov.uk', 'gateway-3-submission:PLAN-001'],
+					['gw3-submission-co-template', 'case.officer@example.com', 'gateway-3-submission:PLAN-001']
+				]
+			);
+			assert.strictEqual(redirectUrl, '/manage-local-plans/PLAN-001/gateway-3-submission/submission-complete');
+		} finally {
+			restoreEnv();
+		}
+	});
+
+	it('does not send emails when the submission cannot be recorded', async () => {
+		const restoreEnv = withGateway3NotifyEnv();
+		try {
+			const { service, sendEmail } = withNotify(buildDeclarationService());
+			service.db.$transaction.mock.mockImplementation(async () => {
+				throw new Error('database unavailable');
+			});
+			const handler = buildPostDeclarationPage(service as unknown as PortalService);
+			const req = {
+				currentCase: { id: 'case-1' },
+				params: { planReference: 'PLAN-001' },
+				session: { email: 'submitter@lpa.gov.uk' }
+			} as unknown as Request;
+			const res = {
+				locals: {},
+				redirect: () => {},
+				status() {
+					return this;
+				},
+				render() {
+					return this;
+				}
+			} as unknown as Response;
+
+			await handler(req, res, () => {});
+
+			assert.strictEqual(sendEmail.mock.callCount(), 0);
+		} finally {
+			restoreEnv();
+		}
+	});
+
 	it('records a Gateway 3 submission and redirects to the submission-complete page', async () => {
 		const declarationService = buildDeclarationService();
 		const transaction = declarationService.db.$transaction;
