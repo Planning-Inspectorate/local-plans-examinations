@@ -42,7 +42,7 @@ WHERE EXISTS (
           ''g2-notice-intent'',
           ''g2-scoping-cons'',
           ''g2-cons-summ'',
-          ''g1-self-assess'',
+          ''g2-g1-self-assess'',
           ''g2-cons-of-proposed'',
           ''g2-sum-of-cons'',
           ''engagement-evidence'',

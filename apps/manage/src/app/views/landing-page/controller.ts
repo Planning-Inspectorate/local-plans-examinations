@@ -5,6 +5,7 @@ import { resolveCaseHeaderStatus } from '../../classes/status-tag-classes.ts';
 import { gateway2SetIds, gateway3SetIds } from '@pins/local-plans-database/src/seed/static-data/ids/document-set.ts';
 import { getExaminationStages } from '#util/util.ts';
 import { getPaginationDetails, getPaginationModel } from '@pins/local-plans-lib/util/pagination.ts';
+import { refreshGateway2StatusIfWorkshopPassed } from '@pins/local-plans-lib/status/gateway-2-status.ts';
 
 export const CASES_PER_PAGE = 30;
 
@@ -24,7 +25,7 @@ export function buildLandingPage(service: ManageService): AsyncRequestHandler {
 
 			const casesWithStatus = await Promise.all(
 				cases.map(async (caseRecord) => {
-					const [gateway1Info, gateway2Info, gateway3Info] = await Promise.all([
+					const [gateway1Info, initialGateway2Info, gateway3Info] = await Promise.all([
 						db.gateway1Info.findUnique({
 							where: { caseId: caseRecord.id }
 						}),
@@ -40,6 +41,16 @@ export function buildLandingPage(service: ManageService): AsyncRequestHandler {
 							include: { submissions: true }
 						})
 					]);
+					let gateway2Info = initialGateway2Info;
+					if (await refreshGateway2StatusIfWorkshopPassed(db, caseRecord.id, gateway2Info)) {
+						gateway2Info = await db.gateway2Info.findUnique({
+							where: { caseId: caseRecord.id },
+							include: {
+								workshops: true,
+								statusLookup: { select: { id: true, displayName: true } }
+							}
+						});
+					}
 
 					const gateway2Documents = await db.document.findMany({
 						where: {

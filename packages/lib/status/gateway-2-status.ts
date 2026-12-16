@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@pins/local-plans-database/src/client/client.ts';
 import { gateway2SetIds } from '@pins/local-plans-database/src/seed/static-data/ids/document-set.ts';
+import { GATEWAY_2_STATUS_ID } from '@pins/local-plans-database/src/seed/static-data/ids/index.ts';
 import { calculateGateway2Status } from '@pins/local-plans-database/src/status/gateway-2-status.ts';
 
 export { calculateGateway2Status } from '@pins/local-plans-database/src/status/gateway-2-status.ts';
@@ -9,6 +10,13 @@ export type {
 } from '@pins/local-plans-database/src/status/gateway-2-status.ts';
 
 type Gateway2StatusDatabase = Pick<PrismaClient, 'gateway1Info' | 'gateway2Info' | 'document'>;
+
+type Gateway2StatusRead = {
+	status: string;
+	workshops: Array<{
+		workshopDate: Date | null;
+	}>;
+};
 
 /** Recalculates and persists Gateway 2 status after Gateway 1/Gateway 2 data changes. */
 export async function updateGateway2Status(db: Gateway2StatusDatabase, caseId: string) {
@@ -51,4 +59,24 @@ export async function updateGateway2Status(db: Gateway2StatusDatabase, caseId: s
 
 	await db.gateway2Info.update({ where: { caseId }, data: { status } });
 	return status;
+}
+
+/** Refreshes a persisted workshop status when all of its workshop dates have passed. */
+export async function refreshGateway2StatusIfWorkshopPassed(
+	db: Gateway2StatusDatabase,
+	caseId: string,
+	gateway2Info: Gateway2StatusRead | null,
+	now = new Date()
+) {
+	if (
+		!gateway2Info ||
+		gateway2Info.status !== GATEWAY_2_STATUS_ID.WORKSHOP_CONFIRMED ||
+		gateway2Info.workshops.length === 0 ||
+		!gateway2Info.workshops.every((workshop) => workshop.workshopDate && workshop.workshopDate < now)
+	) {
+		return false;
+	}
+
+	await updateGateway2Status(db, caseId);
+	return true;
 }

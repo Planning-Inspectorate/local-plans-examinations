@@ -60,6 +60,10 @@ export abstract class SaveController {
 
 		const dataWritten = await this.saveToDatabase(answers);
 
+		if (dataWritten && this.shouldUpdateGateway2Status()) {
+			await updateGateway2Status(this.service.db, await this.resolveCaseId());
+		}
+
 		if (dataWritten) {
 			await this.fireNotifications?.(answers);
 		}
@@ -75,9 +79,6 @@ export abstract class SaveController {
 		const preparedData = await this.prepareData(answers);
 		const response = await this.save(preparedData);
 		if (response.writtenToDB) {
-			if (this.shouldUpdateGateway2Status()) {
-				await updateGateway2Status(this.service.db, await this.resolveCaseId());
-			}
 			// Try to send a message to the ODW service bus
 			await this.tryToSendMessageToTheODW(preparedData);
 		}
