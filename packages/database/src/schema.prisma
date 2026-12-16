@@ -536,3 +536,14 @@ model DocumentVersionAvScan {
   @@id([documentGuid, version])
   @@index([documentGuid], map: "documentGuid")
 }
+
+/// Front office (portal) user, added through the back office. LP-1025.
+/// `role` is a plain string matching PORTAL_ROLES in packages/lib — Prisma
+/// enums are not supported on SQL Server.
+model PortalUser {
+  id          String   @id @default(uuid()) @db.UniqueIdentifier
+  email       String   @unique @db.NVarChar(320)
+  role        String   @default("editor") @db.NVarChar(50)
+  createdBy   String?  @db.NVarChar(320)
+  createdDate DateTime @default(now())
+}
