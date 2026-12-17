@@ -6,9 +6,6 @@ export const ERROR_MESSAGES = {
 	INVALID_EMAIL_FORMAT: 'Enter an email address in the correct format, like name@example.com',
 	INVALID_EMAIL_FORMAT_SUMMARY: 'Enter an email address in the correct format, like name@example.com',
 
-	UNRECOGNISED_EMAIL: 'Enter an email address linked to a case on this service',
-	UNRECOGNISED_EMAIL_SUMMARY: 'We did not recognise that email address',
-
 	// OPT
 
 	NO_CODE_ENTERED_SUMMARY: 'You have not entered a code',

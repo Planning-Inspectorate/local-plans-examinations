@@ -1,4 +1,5 @@
 import { portalLoginEmailPage } from '../../../../page-objects/portal/login/email-page.ts';
+import { portalLoginOtpPage } from '../../../../page-objects/portal/login/otp-page.ts';
 import { ERROR_MESSAGES } from '../../../../constants/portal/error-messages.ts';
 
 describe('Portal login email validation', () => {
@@ -26,14 +27,13 @@ describe('Portal login email validation', () => {
 		portalLoginEmailPage.verifyFieldErrorContains(ERROR_MESSAGES.INVALID_EMAIL_FORMAT);
 	});
 
-	it('shows an error for an unrecognised email', { tags: ['regression'] }, () => {
+	it('continues to the code page for a valid but unrecognised email', { tags: ['regression'] }, () => {
 		portalLoginEmailPage.enterEmail('unknown@example.com');
 		portalLoginEmailPage.saveAndContinue();
 
-		portalLoginEmailPage.verifyErrorSummary(
-			ERROR_MESSAGES.THERE_IS_A_PROBLEM,
-			ERROR_MESSAGES.UNRECOGNISED_EMAIL_SUMMARY
+		portalLoginOtpPage.verifyLoaded();
+		portalLoginOtpPage.verifyHintText(
+			`If we recognise your email address, we'll send you a code. It may take a few minutes to arrive.`
 		);
-		portalLoginEmailPage.verifyFieldErrorContains(ERROR_MESSAGES.UNRECOGNISED_EMAIL);
 	});
 });

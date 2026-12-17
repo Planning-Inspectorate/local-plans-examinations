@@ -17,14 +17,6 @@ export class PortalLoginOtpPage extends BasePage {
 		return cy.getByData('request-new-code');
 	}
 
-	get supportDetails() {
-		return cy.getByData('support-details');
-	}
-
-	get notificationBanner() {
-		return cy.getByData('new-code-banner');
-	}
-
 	enterOtp(code: string) {
 		this.otpInput.clear().type(code);
 	}
@@ -37,16 +29,29 @@ export class PortalLoginOtpPage extends BasePage {
 		this.requestNewCodeLink.click();
 	}
 
+	get contactUsLink() {
+		return cy.getByData('contact-us');
+	}
+
 	verifyHintText(text: string) {
 		this.hintText.should('be.visible').and('contain.text', text);
 	}
 
-	verifyNewCodeBanner() {
-		this.notificationBanner.should('be.visible');
-	}
-
-	verifyDetailsComponent(summaryText: string) {
-		this.supportDetails.should('be.visible').and('contain.text', summaryText);
+	verifyContent() {
+		this.verifyHeading('Enter your security code');
+		this.verifyHintText(
+			`If we recognise your email address, we'll send you a code. It may take a few minutes to arrive.`
+		);
+		this.verifySaveAndContinueVisible();
+		this.verifyMainContains(
+			'If you do not receive the email:',
+			'Check the email address is correct.',
+			'Check your spam or junk folder.',
+			'If everything looks correct but you still have not received the email, you can request a new code.',
+			`If you're still having problems, contact us.`
+		);
+		this.verifyRequestNewCodeLink();
+		this.contactUsLink.should('be.visible').and('have.attr', 'href', '/contact');
 	}
 }
 

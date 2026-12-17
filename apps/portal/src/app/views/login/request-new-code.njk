@@ -1,0 +1,19 @@
+{% extends "views/layouts/main.njk" %}
+
+{% from "govuk/components/button/macro.njk" import govukButton %}
+
+{% block pageContent %}
+    <div class="govuk-grid-row">
+        <div class="govuk-grid-column-two-thirds">
+            <p class="govuk-body">Your code may take a few minutes to arrive by email. If you have not received it, you can request a new one.</p>
+            <form action="" method="post">
+                <input type="hidden" name="_csrf" value="{{ _csrf }}">
+                {{ govukButton({
+                    text: "Request a new code",
+                    type: "submit",
+                    attributes: { "data-cy": "request-new-code-submit" }
+                }) }}
+            </form>
+        </div>
+    </div>
+{% endblock %}
