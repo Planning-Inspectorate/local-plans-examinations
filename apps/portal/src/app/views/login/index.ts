@@ -4,6 +4,7 @@ import {
 	buildEnterEmailPage,
 	buildEnterOtpPage,
 	buildNoAccessPage,
+	buildRequestNewCodePage,
 	buildRequestNewCode,
 	buildSubmitEmailPage,
 	buildSubmitOtpPage
@@ -18,6 +19,7 @@ export function createLoginRoutes(service: PortalService): IRouter {
 	const otpPage = buildEnterOtpPage();
 	const noAccessPage = buildNoAccessPage();
 	const submitOTP = buildSubmitOtpPage(service);
+	const requestNewCodePage = buildRequestNewCodePage();
 	const requestNewCode = buildRequestNewCode(service);
 
 	const authRateLimiter = rateLimit({
@@ -32,7 +34,8 @@ export function createLoginRoutes(service: PortalService): IRouter {
 	router.post('/', authRateLimiter, asyncHandler(submitEmailPage));
 	router.get('/enter-code', asyncHandler(otpPage));
 	router.post('/enter-code', authRateLimiter, asyncHandler(submitOTP));
-	router.get('/request-new-code', authRateLimiter, asyncHandler(requestNewCode));
+	router.get('/request-new-code', asyncHandler(requestNewCodePage));
+	router.post('/request-new-code', authRateLimiter, asyncHandler(requestNewCode));
 	router.get('/no-access', asyncHandler(noAccessPage));
 
 	return router;

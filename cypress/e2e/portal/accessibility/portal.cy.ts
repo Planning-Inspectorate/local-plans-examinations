@@ -20,7 +20,7 @@ describe('Portal accessibility', () => {
 
 	it('checks the login page', { tags: ['accessibility'] }, () => {
 		portalLoginEmailPage.visit();
-		portalLoginEmailPage.verifyHeading('Sign-in');
+		portalLoginEmailPage.verifyHeading('Email address');
 
 		cy.checkAccessibility();
 	});
@@ -28,7 +28,7 @@ describe('Portal accessibility', () => {
 	it('checks the one-time password page', { tags: ['accessibility'] }, () => {
 		startPortalOtpLogin();
 		portalLoginOtpPage.verifyLoaded();
-		portalLoginOtpPage.verifyHeading('Enter your one-time password');
+		portalLoginOtpPage.verifyHeading('Enter your security code');
 
 		cy.checkAccessibility();
 	});

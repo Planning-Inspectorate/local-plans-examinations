@@ -162,7 +162,7 @@ export const portalLoginWithSession = (email: string) => {
 export const manageToPortalLogin = (email: string) => {
 	cy.origin(Cypress.env('portalBaseUrl'), { args: { email, otp: LOCAL_TEST_OTP } }, ({ email, otp }) => {
 		cy.visit('/login');
-		cy.get('.govuk-heading-xl').should('contain.text', 'Sign-in');
+		cy.contains('h1', 'Email address').should('be.visible');
 		cy.setCookie('cookie_consent', 'accept');
 		cy.get('[data-cy="email"]').clear().type(email);
 		cy.get('[data-cy="email"]').should('have.value', email);
