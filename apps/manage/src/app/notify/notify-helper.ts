@@ -160,6 +160,7 @@ export function buildWorkshopPersonalisation(answers: Record<string, any>, works
 	const workshopType = String(answers[`workshopLocationType-${workshopId}`] ?? '');
 
 	return {
+		['workshop_week_monday']: startDate ? formatDateToString(startDate) : TO_BE_CONFIRMED,
 		['workshop_start_date']: startDate ? formatDateToString(startDate) : TO_BE_CONFIRMED,
 		['workshop_end_date']: endDate ? formatDateToString(endDate) : TO_BE_CONFIRMED,
 		['workshop_type']: WORKSHOP_TYPE_TEXT[workshopType] ?? workshopType,
@@ -282,7 +283,8 @@ export async function sendGw2AssessorAppointedNotifyEmail(
 	service: ManageService,
 	req: Request,
 	reference: string,
-	assessorName: string
+	assessorName: string,
+	answers: Record<string, any>
 ) {
 	if (!getNotifyConfig(service)) return;
 
@@ -293,6 +295,7 @@ export async function sendGw2AssessorAppointedNotifyEmail(
 	// GW2 assessor appointed template
 	const personalisation = {
 		...buildCasePersonalisation(reference, await getNotifyCase(service, reference)),
+		...buildWorkshopPersonalisation(answers, getWorkshopId(req, answers)),
 		['gw2_assessor_initial']: initial,
 		['gw2_assessor_lastname']: lastname,
 		['workshop_week_monday']: getWorkshopWeekMonday(gw2Info?.actualDate),

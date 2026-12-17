@@ -117,6 +117,7 @@ export function updateCaseField(service: ManageService): SaveDataFn {
 		const action = req.params.manageListAction as ManageListAction;
 		const currentItemId = getParam(req.params.manageListItemId);
 		const caseId = await resolveCaseIdFromReference(db, reference);
+		const answers = res.locals.journeyResponse?.answers ?? {};
 		let existing: any = null;
 
 		if (action === 'remove') {
@@ -453,7 +454,7 @@ export function updateCaseField(service: ManageService): SaveDataFn {
 				if (firstSegmentUrl === COMMON_CONSTS.GATEWAY_3_JOURNEY_ID) {
 					await sendGw3AssessorAppointedNotifyEmail(service, req, reference, data.answers.assessorName);
 				} else if (firstSegmentUrl === COMMON_CONSTS.GATEWAY_2_JOURNEY_ID) {
-					await sendGw2AssessorAppointedNotifyEmail(service, req, reference, data.answers.assessorName);
+					await sendGw2AssessorAppointedNotifyEmail(service, req, reference, data.answers.assessorName, answers);
 				}
 			}
 		}
