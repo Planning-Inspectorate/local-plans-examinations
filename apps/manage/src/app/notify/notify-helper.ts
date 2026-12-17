@@ -105,14 +105,6 @@ async function getAssessorNamePersonalisation(
 	};
 }
 
-/**
- * The week the GW2 workshop is likely to be in, as shown on the portal's GW2 submission complete page
- * (see getWorkshopWeekMonday in the portal's gateway-2-submission utils).
- */
-export function getWorkshopWeekMonday(submissionDate: Date | null | undefined): string {
-	return submissionDate ? formatDateToString(addDays(submissionDate, 2)) : TO_BE_CONFIRMED;
-}
-
 function toDate(value: unknown): Date | undefined {
 	if (value instanceof Date) {
 		return Number.isNaN(value.getTime()) ? undefined : value;
@@ -132,14 +124,10 @@ function toDate(value: unknown): Date | undefined {
  * Only that workshop's answers are unpacked to the root of the journey answers.
  */
 function getWorkshopId(req: Request, answers: Record<string, any>): number {
-	const workshopId = parseInt(
-		String(req.url ?? '')
-			.split('?')[0]
-			.split('-')
-			.at(-1) ?? '',
-		10
-	);
-	return Number.isNaN(workshopId) ? ((answers.workshops as unknown[] | undefined)?.length ?? 1) : workshopId;
+	const workshopId = String(req.url ?? '')
+		.split('?')[0]
+		.match(/check-your-answers-([1-9]\d*)$/)?.[1];
+	return workshopId ? Number(workshopId) : (answers.workshops as unknown[] | undefined)?.length || 1;
 }
 
 /**
@@ -147,17 +135,23 @@ function getWorkshopId(req: Request, answers: Record<string, any>): number {
  * There is no end date question, so the end date is worked out from the start date and the expected number of days.
  */
 export function buildWorkshopPersonalisation(answers: Record<string, any>, workshopId: number) {
-	const startDate = toDate(answers[`workshopDate-${workshopId}`]);
-	const expectedDaysKnown = answers[`workshopExpectedDaysKnown-${workshopId}`];
+	// Assessor appointment answers contain saved workshops without unpacking their fields.
+	const workshopAnswers = answers.workshops?.[workshopId - 1] ?? {};
+	const startDate = toDate(answers[`workshopDate-${workshopId}`] ?? workshopAnswers.workshopDate);
+	const expectedDaysKnown =
+		answers[`workshopExpectedDaysKnown-${workshopId}`] ?? workshopAnswers.workshopExpectedDaysKnown;
 	const expectedDays = Number(
 		answers[`workshopExpectedDaysKnown-${workshopId}_workshopExpectedDays`] ??
-			answers[`workshopExpectedDays-${workshopId}`]
+			answers[`workshopExpectedDays-${workshopId}`] ??
+			workshopAnswers.workshopExpectedDays
 	);
 	const endDate =
 		startDate && expectedDaysKnown !== 'no' && Number.isInteger(expectedDays) && expectedDays > 0
 			? addDays(startDate, expectedDays - 1)
 			: undefined;
-	const workshopType = String(answers[`workshopLocationType-${workshopId}`] ?? '');
+	const workshopType = String(
+		answers[`workshopLocationType-${workshopId}`] ?? workshopAnswers.workshopLocationType ?? ''
+	);
 
 	return {
 		['workshop_week_monday']: startDate ? formatDateToString(startDate) : TO_BE_CONFIRMED,
@@ -284,11 +278,10 @@ export async function sendGw2AssessorAppointedNotifyEmail(
 	req: Request,
 	reference: string,
 	assessorName: string,
-	answers: Record<string, any>
+	answers: Record<string, any> = {}
 ) {
 	if (!getNotifyConfig(service)) return;
 
-	const gw2Info = await getGw2Info(service, reference);
 	const assessorEmail = await getAssessorEmail(service, req, assessorName);
 	const { initial, lastname } = await getAssessorNamePersonalisation(service, req, assessorName);
 
@@ -298,7 +291,6 @@ export async function sendGw2AssessorAppointedNotifyEmail(
 		...buildWorkshopPersonalisation(answers, getWorkshopId(req, answers)),
 		['gw2_assessor_initial']: initial,
 		['gw2_assessor_lastname']: lastname,
-		['workshop_week_monday']: getWorkshopWeekMonday(gw2Info?.actualDate),
 		['contact_info']: CONTACT_INFO
 	};
 
