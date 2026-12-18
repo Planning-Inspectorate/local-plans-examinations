@@ -71,6 +71,7 @@ gov_notify = {
     auth_id                       = "0d168913-873d-4e8e-8f3a-3ecc5c228082"
     case_created                  = "9f258ed8-295d-421f-af9c-34d3e7f9cb1e"
     gw2_submission_id             = "aebb9331-0e0e-442c-ba51-f8adfd6cb90a"
+    gw2_submission_co_id          = "94fb016a-e3d8-4f67-9bb7-3500091a5351"
     gw2_assessor_updated_assessor = "0a1fc765-4304-4f4e-a22a-69a09ed5d92f"
     gw2_assessor_updated_lpa      = "c4251953-e29b-4435-a177-4c7129b488a7"
     gw2_workshop_inspector        = "a093a8f5-1871-424e-890f-71f9dada6926"

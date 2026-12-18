@@ -1,12 +1,12 @@
 import type { Request, RequestHandler, Response } from 'express';
 import type { AsyncRequestHandler } from '@planning-inspectorate/core/util';
 import type { PortalService } from '#service';
-import { getRoutePlanReference, getWorkshopWeekMonday } from '../utils.ts';
-import { loadConfig } from '../../../../config.ts';
+import { getRoutePlanReference } from '../utils.ts';
 import { DocumentUtil } from '@pins/local-plans-lib/util/documents.ts';
 import { gateway2FileUploadQuestionConfigs } from '../controller.ts';
 import { renderSubmissionFailurePage } from '../../../static/error/submission-failure.ts';
 import { ODWServiceBusDataSender } from '@pins/local-plans-lib/odw/odw-service-bus.ts';
+import { sendCOEmail, sendLPAEmail } from '#util/notify-helper.ts';
 
 const VIEW_PATH = 'views/manage-local-plans/gateway-2-submission/application-declaration/application-declaration.njk';
 
@@ -36,8 +36,7 @@ export function buildPostDeclarationPage(service: PortalService): RequestHandler
 	return async (req: Request, res: Response) => {
 		const reference = getRoutePlanReference(req) ?? '';
 		const encodedReference = encodeURIComponent(reference);
-		const { logger, db, notifyClient } = service;
-		const { govNotify } = loadConfig();
+		const { logger, db } = service;
 
 		logger.info(`Declaration confirmed for case ${reference}`);
 
@@ -48,6 +47,8 @@ export function buildPostDeclarationPage(service: PortalService): RequestHandler
 				where: { reference },
 				select: {
 					id: true,
+					planType: true,
+					lpas: { select: { lpaName: true } },
 					contacts: {
 						select: {
 							email: true,
@@ -91,28 +92,14 @@ export function buildPostDeclarationPage(service: PortalService): RequestHandler
 
 		res.locals.submissionCompleted = true;
 
-		// send email to LPA using GOV.UK Notify
-		await Promise.allSettled(
-			caseRecord.contacts.map(async (contact) => {
-				try {
-					await notifyClient?.sendEmail(govNotify.templateIds.gw2Submission, contact.email, {
-						personalisation: {
-							planRef: reference,
-							['authority_name']: contact.lpa.lpaName || contact.lpa.lpaCode,
-							['contact_info']: govNotify.localPlansTeamEmail,
-							planType: 'plan type',
-							workshopWeekMonday: getWorkshopWeekMonday(submissionDate),
-							teamEmailAddress: 'team email address',
-							teamPhone: 'team phone'
-						},
-						reference: `gateway-2-submission:${reference}`
-					});
-					logger.info({ encodedReference }, 'gateway 2 submission - email sent');
-				} catch (error) {
-					logger.error({ error, encodedReference }, 'failed to send gateway 2 submission email');
-				}
-			})
-		);
+		// send email to LPA contacts using GOV.UK Notify
+		await sendLPAEmail(service, reference).catch((error) => {
+			logger.error({ error }, `Failed to send LPA email for case ${reference}`);
+		});
+		await sendCOEmail(service, reference).catch((error) => {
+			logger.error({ error }, `Failed to send CO email for case ${reference}`);
+		});
+
 		return res.redirect(`/manage-local-plans/${encodedReference}/gateway-2/confirmation`);
 	};
 }
