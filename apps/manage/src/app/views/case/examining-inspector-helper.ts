@@ -9,22 +9,11 @@ import { COMMON_CONSTS } from '../../classes/common-consts.ts';
 
 const questions = caseQuestions as Record<string, any>;
 
-/**
- * Examining inspectors are stored like the gateway assessors (LP-1018 follows the same
- * pattern): the first inspector and their appointment date are on the ExaminationInfo
- * row, any inspectors appointed after that are in the ExaminingInspector table.
- */
 export type ExaminingInspectorRecord = {
 	id: string;
 	examiningInspector: string;
 	appointmentDate: Date;
 	createdDate: Date;
-};
-
-export type ExaminingInspectorDetails = {
-	examiningInspector1?: string | null;
-	examiningInspectorAppointmentDate?: Date | null;
-	additionalExaminingInspectors?: ExaminingInspectorRecord[] | null;
 };
 
 export type ExaminingInspectorEntry = {
@@ -33,85 +22,27 @@ export type ExaminingInspectorEntry = {
 	appointmentDate: Date | null;
 };
 
-/** Key of the inspector stored on the ExaminationInfo row. Additional inspectors use their row id. */
-export const FIRST_INSPECTOR_KEY = 'first';
+export type ExaminingInspectorDb = Pick<PrismaClient, 'examinationInfo' | 'examiningInspector'>;
 
-export type ExaminingInspectorDb = Pick<PrismaClient, 'examinationInfo' | 'examiningInspector' | '$transaction'>;
-
-const INSPECTOR_SELECT = {
-	id: true,
-	examiningInspector1: true,
-	examiningInspectorAppointmentDate: true,
-	additionalExaminingInspectors: true
-} as const;
-
-async function findInfo(db: ExaminingInspectorDb, caseId: string) {
+export async function findInfo(db: ExaminingInspectorDb, caseId: string) {
 	return db.examinationInfo.findUnique({
 		where: { caseId },
-		select: INSPECTOR_SELECT
+		select: { id: true }
 	});
-}
-
-async function saveFirst(
-	db: ExaminingInspectorDb,
-	caseId: string,
-	details: { examiningInspector: string; appointmentDate: Date }
-) {
-	await db.examinationInfo.upsert({
-		where: { caseId },
-		update: {
-			examiningInspector1: details.examiningInspector,
-			examiningInspectorAppointmentDate: details.appointmentDate
-		},
-		create: {
-			caseId,
-			examiningInspector1: details.examiningInspector,
-			examiningInspectorAppointmentDate: details.appointmentDate
-		}
-	});
-}
-
-async function createAdditional(
-	db: ExaminingInspectorDb,
-	examinationInfoId: string,
-	details: { examiningInspector: string; appointmentDate: Date }
-) {
-	await db.examiningInspector.create({
-		data: { examinationInfoId, ...details }
-	});
-}
-
-async function deleteAdditional(db: ExaminingInspectorDb, id: string) {
-	await db.examiningInspector.delete({ where: { id } });
 }
 
 /**
  * List the examining inspectors of a case in the order they are numbered on the
- * examination tab: the first inspector, then the additional inspectors in the
- * order they were appointed.
+ * examination tab in the order they were appointed.
  */
 export function toExaminingInspectors(
-	details: ExaminingInspectorDetails | null | undefined
+	records: ExaminingInspectorRecord[] | null | undefined
 ): ExaminingInspectorEntry[] {
-	const inspectors: ExaminingInspectorEntry[] = [];
-	if (details?.examiningInspector1) {
-		inspectors.push({
-			key: FIRST_INSPECTOR_KEY,
-			examiningInspector: details.examiningInspector1,
-			appointmentDate: details.examiningInspectorAppointmentDate ?? null
-		});
-	}
-	const additional = [...(details?.additionalExaminingInspectors ?? [])].sort(
-		(a, b) => new Date(a.createdDate).getTime() - new Date(b.createdDate).getTime() || a.id.localeCompare(b.id)
-	);
-	for (const inspector of additional) {
-		inspectors.push({
-			key: inspector.id,
-			examiningInspector: inspector.examiningInspector,
-			appointmentDate: inspector.appointmentDate
-		});
-	}
-	return inspectors;
+	return [...(records ?? [])].map((inspector) => ({
+		key: inspector.id,
+		examiningInspector: inspector.examiningInspector,
+		appointmentDate: inspector.appointmentDate
+	}));
 }
 
 /** Get the examining inspectors of a case */
@@ -119,7 +50,17 @@ export async function getExaminingInspectors(
 	db: ExaminingInspectorDb,
 	caseId: string
 ): Promise<ExaminingInspectorEntry[]> {
-	return toExaminingInspectors(await findInfo(db, caseId));
+	const info = await findInfo(db, caseId);
+
+	if (info) {
+		const records = await db.examiningInspector.findMany({
+			where: { examinationInfoId: info.id },
+			orderBy: [{ createdDate: 'asc' }, { id: 'asc' }]
+		});
+
+		return toExaminingInspectors(records);
+	}
+	return [];
 }
 
 /** Add an examining inspector, keeping any inspectors already appointed */
@@ -129,55 +70,50 @@ export async function addExaminingInspector(
 	details: { examiningInspector: string; appointmentDate: Date }
 ): Promise<void> {
 	const info = await findInfo(db, caseId);
-	if (!info || toExaminingInspectors(info).length === 0) {
-		await saveFirst(db, caseId, details);
-		return;
+
+	if (!info) {
+		throw new Error(`Examination information not found`);
 	}
-	await createAdditional(db, info.id, details);
+
+	await db.examiningInspector.create({
+		data: {
+			examinationInfoId: info.id,
+			...details
+		}
+	});
 }
 
-/**
- * Remove one examining inspector, leaving the others in place. When the first
- * inspector is removed, the next inspector takes its place (and its key), so the
- * remaining inspectors keep their order. Returns the inspector that was removed,
- * or null when there is no inspector with the given key.
- */
 export async function removeExaminingInspector(
 	db: ExaminingInspectorDb,
 	caseId: string,
 	key: string
 ): Promise<ExaminingInspectorEntry | null> {
 	const info = await findInfo(db, caseId);
-	const inspectors = toExaminingInspectors(info);
-	const inspector = inspectors.find((item) => item.key === key);
+
+	if (!info) {
+		return null;
+	}
+
+	const inspector = await db.examiningInspector.findFirst({
+		where: {
+			id: key,
+			examinationInfoId: info.id
+		}
+	});
+
 	if (!inspector) {
 		return null;
 	}
-	if (inspector.key !== FIRST_INSPECTOR_KEY) {
-		await deleteAdditional(db, inspector.key);
-		return inspector;
-	}
-	const nextInspector = inspectors.find((item) => item.key !== FIRST_INSPECTOR_KEY);
-	if (!nextInspector) {
-		// the last inspector is removed: clear the ExaminationInfo fields
-		await db.examinationInfo.upsert({
-			where: { caseId },
-			update: { examiningInspector1: null, examiningInspectorAppointmentDate: null },
-			create: { caseId }
-		});
-		return inspector;
-	}
-	await db.$transaction(async (transaction) => {
-		await transaction.examinationInfo.update({
-			where: { id: (info as { id: string }).id },
-			data: {
-				examiningInspector1: nextInspector.examiningInspector,
-				examiningInspectorAppointmentDate: nextInspector.appointmentDate
-			}
-		});
-		await transaction.examiningInspector.delete({ where: { id: nextInspector.key as string } });
+
+	await db.examiningInspector.delete({
+		where: { id: inspector.id }
 	});
-	return inspector;
+
+	return {
+		key: inspector.id,
+		examiningInspector: inspector.examiningInspector,
+		appointmentDate: inspector.appointmentDate
+	};
 }
 
 export const DUPLICATE_EXAMINING_INSPECTOR_ERROR = 'This inspector has already been assigned to the examination';

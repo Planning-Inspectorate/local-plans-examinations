@@ -1210,9 +1210,22 @@ describe('buildGetJourneyMiddleware', () => {
 				},
 				examinationInfo: {
 					select: {
-						examiningInspector1: true,
-						examiningInspector2: true,
-						examiningInspector3: true,
+						examiningInspectors: {
+							orderBy: [
+								{
+									createdDate: 'asc'
+								},
+								{
+									id: 'asc'
+								}
+							],
+							select: {
+								appointmentDate: true,
+								createdDate: true,
+								examiningInspector: true,
+								id: true
+							}
+						},
 						examinationWebsite: true,
 						examinationWebsiteUrl: true,
 						qaInspector1: true,

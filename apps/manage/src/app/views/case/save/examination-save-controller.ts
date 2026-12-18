@@ -5,7 +5,6 @@ import { parseDate } from '../../../util/date.ts';
 import type { ExaminationInput } from './save-inputs.ts';
 import { examinationPauseBaseUrls } from '../questions.ts';
 import { COMMON_CONSTS, NUM_EXAMINATION_HEARING_QUESTIONS } from '../../../classes/common-consts.ts';
-import type { EXAMINING_INSPECTOR_FIELDS } from '../../../classes/case-field-mappings.ts';
 import { formatDateToString } from '../../../util/date.ts';
 import type { PlanPauseHistory } from '@pins/local-plans-database/src/client/client.ts';
 import { EXAMINATION_STATUS_ID } from '@pins/local-plans-database/src/seed/static-data/ids/index.ts';
@@ -21,8 +20,6 @@ const OUTCOME_TEMPLATES = {
 
 type IsSoundAnswer = keyof typeof OUTCOME_TEMPLATES;
 
-type ExaminingInspectorField = (typeof EXAMINING_INSPECTOR_FIELDS)[number];
-
 /** Statuses that mean the examination report has already been issued, so the outcome email has already been sent */
 const REPORT_ALREADY_ISSUED_STATUSES = new Set<string>([
 	EXAMINATION_STATUS_ID.REPORT_ISSUED,
@@ -36,7 +33,7 @@ function isIsSoundAnswer(value: unknown): value is IsSoundAnswer {
 type PreviousExaminationInfo = {
 	status: string | null;
 	isSound: string | null;
-} & Record<ExaminingInspectorField, string | null>;
+};
 
 export class ExaminationSaveController extends SaveController {
 	private caseId: string | undefined;
@@ -192,9 +189,12 @@ export class ExaminationSaveController extends SaveController {
 						hearings: true,
 						status: true,
 						isSound: true,
-						examiningInspector1: true,
-						examiningInspector2: true,
-						examiningInspector3: true
+						examiningInspectors: {
+							orderBy: [{ createdDate: 'asc' }, { id: 'asc' }],
+							select: {
+								examiningInspector: true
+							}
+						}
 					}
 				}
 			},
@@ -209,10 +209,7 @@ export class ExaminationSaveController extends SaveController {
 		this.examinationStatus = caseDetails.examinationInfo?.status;
 		this.previousExaminationInfo = {
 			status: caseDetails.examinationInfo?.status ?? null,
-			isSound: caseDetails.examinationInfo?.isSound ?? null,
-			examiningInspector1: caseDetails.examinationInfo?.examiningInspector1 ?? null,
-			examiningInspector2: caseDetails.examinationInfo?.examiningInspector2 ?? null,
-			examiningInspector3: caseDetails.examinationInfo?.examiningInspector3 ?? null
+			isSound: caseDetails.examinationInfo?.isSound ?? null
 		};
 		if (caseDetails.examinationInfo?.hearings == undefined) {
 			throw Error(`Could not find hearing data for case with reference '${this.caseReference}'`);

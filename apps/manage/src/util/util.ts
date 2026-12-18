@@ -58,9 +58,12 @@ export function isGateway3SubmissionReceived(
 export type examinationStatusWithPause = {
 	id: string | null;
 	submissionForExaminationDate: Date | null;
-	examiningInspector1: string | null;
-	examiningInspector2: string | null;
-	examiningInspector3: string | null;
+	examiningInspectors: {
+		id: string;
+		examiningInspector: string;
+		appointmentDate: Date;
+		createdDate: Date;
+	}[];
 	QADate: Date | null;
 	qaInspector1: string | null;
 	qaInspector2: string | null;
@@ -77,9 +80,15 @@ export const getExaminationStages = async (service: ManageService, caseId: strin
 		select: {
 			id: true,
 			submissionForExaminationDate: true,
-			examiningInspector1: true,
-			examiningInspector2: true,
-			examiningInspector3: true,
+			examiningInspectors: {
+				orderBy: [{ createdDate: 'asc' }, { id: 'asc' }],
+				select: {
+					id: true,
+					examiningInspector: true,
+					appointmentDate: true,
+					createdDate: true
+				}
+			},
 			QADate: true,
 			qaInspector1: true,
 			qaInspector2: true,

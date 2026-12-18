@@ -778,7 +778,14 @@ async function formatCaseHistoryEvent(
 	if (overrideLabel) {
 		return overrideLabel;
 	}
-	const label = Object.hasOwn(caseHistoryLabels, key) ? (caseHistoryLabels[key] ?? key) : key;
+
+	const isExaminingInspector = EXAMINING_INSPECTOR_FIELDS.includes(key as (typeof EXAMINING_INSPECTOR_FIELDS)[number]);
+
+	const label = isExaminingInspector
+		? 'Examining inspector'
+		: Object.hasOwn(caseHistoryLabels, key)
+			? (caseHistoryLabels[key] ?? key)
+			: key;
 
 	const formattedNewValue = await formatCaseHistoryValue(service, req, key, newValue);
 
@@ -844,7 +851,19 @@ async function formatCaseHistoryValue(service: ManageService, req: Request, ques
 		return qaInspectorLabels[String(value)] ?? String(value ?? '');
 	}
 
-	const entraUserQuestions = new Set(['caseOfficer', ...EXAMINING_INSPECTOR_FIELDS]);
+	const examiningInspectorQuestions = new Set<string>(EXAMINING_INSPECTOR_FIELDS);
+
+	const examiningInspectorLabels: Record<string, string> = {
+		'inspector-1': 'Inspector 1',
+		'inspector-2': 'Inspector 2',
+		'inspector-3': 'Inspector 3'
+	};
+
+	if (examiningInspectorQuestions.has(question)) {
+		return examiningInspectorLabels[String(value)] ?? String(value ?? '');
+	}
+
+	const entraUserQuestions = new Set(['caseOfficer']);
 	if (entraUserQuestions.has(question)) {
 		const entraClient = service.getEntraClient(req.session as authSession.SessionWithAuth);
 		if (entraClient) {

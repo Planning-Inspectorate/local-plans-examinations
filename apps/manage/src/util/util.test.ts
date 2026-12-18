@@ -216,9 +216,22 @@ describe('getExaminationStages', () => {
 			select: {
 				id: true,
 				submissionForExaminationDate: true,
-				examiningInspector1: true,
-				examiningInspector2: true,
-				examiningInspector3: true,
+				examiningInspectors: {
+					orderBy: [
+						{
+							createdDate: 'asc'
+						},
+						{
+							id: 'asc'
+						}
+					],
+					select: {
+						appointmentDate: true,
+						createdDate: true,
+						examiningInspector: true,
+						id: true
+					}
+				},
 				QADate: true,
 				qaInspector1: true,
 				qaInspector2: true,
