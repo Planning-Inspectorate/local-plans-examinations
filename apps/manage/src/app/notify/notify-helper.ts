@@ -109,6 +109,24 @@ export function getWorkshopWeekMonday(submissionDate: Date | null | undefined): 
 	return submissionDate ? formatDateToString(addDays(submissionDate, 2)) : TO_BE_CONFIRMED;
 }
 
+/**
+ * Adds whole days on the UK calendar. Dates are saved as UK midnight (23:00 UTC the day before in BST),
+ * so adding days in the server's time zone can land on the wrong day when the clocks change.
+ */
+function addUkCalendarDays(date: Date, days: number): Date {
+	const [day, month, year] = new Intl.DateTimeFormat('en-GB', {
+		timeZone: 'Europe/London',
+		day: 'numeric',
+		month: 'numeric',
+		year: 'numeric'
+	})
+		.format(date)
+		.split('/')
+		.map(Number);
+	// midday UTC is the same calendar day in the UK whether or not it is BST
+	return new Date(Date.UTC(year, month - 1, day + days, 12));
+}
+
 function toDate(value: unknown): Date | undefined {
 	if (value instanceof Date) {
 		return Number.isNaN(value.getTime()) ? undefined : value;
@@ -151,7 +169,7 @@ export function buildWorkshopPersonalisation(answers: Record<string, any>, works
 	);
 	const endDate =
 		startDate && expectedDaysKnown !== 'no' && Number.isInteger(expectedDays) && expectedDays > 0
-			? addDays(startDate, expectedDays - 1)
+			? addUkCalendarDays(startDate, expectedDays - 1)
 			: undefined;
 	const workshopType = String(
 		answers[`workshopLocationType-${workshopId}`] ?? workshopAnswers.workshopLocationType ?? ''

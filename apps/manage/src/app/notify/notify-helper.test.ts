@@ -224,6 +224,36 @@ describe('notify helper functions', () => {
 		assert.strictEqual(personalisation['if_workshop_in-person'], 'yes');
 	});
 
+	it('sends the LPA the submitted workshop dates and format when the workshop is confirmed', async () => {
+		const { service, sendEmail } = createService();
+		// dates are saved as UK midnight: 30 October 2027 is still BST, so it is saved as 23:00 UTC on the 29th
+		const answers = {
+			workshops: [{}],
+			'workshopDate-1': new Date('2027-10-29T23:00:00.000Z'),
+			'workshopExpectedDaysKnown-1': 'yes',
+			'workshopExpectedDaysKnown-1_workshopExpectedDays': '3',
+			'workshopLocationType-1': 'in-person'
+		};
+
+		await sendGw2WorkshopSetUpNotifyEmail(
+			service,
+			{ ...request, url: '/gateway-2/set-up-workshop/check-your-answers-1' },
+			reference,
+			answers
+		);
+
+		const lpaCall = sendEmail.mock.calls.find(({ arguments: args }) => args[0] === templates.gw2WorkshopLpa);
+		assert.ok(lpaCall);
+		assert.strictEqual(lpaCall.arguments[1], 'lpa@example.com');
+		const { personalisation } = lpaCall.arguments[2];
+		assert.strictEqual(personalisation.workshop_start_date, '30 October 2027');
+		// the clocks go back on 31 October, which must not pull the end date back a day
+		assert.strictEqual(personalisation.workshop_end_date, '1 November 2027');
+		assert.strictEqual(personalisation.workshop_type, 'In-person');
+		assert.strictEqual(personalisation.if_workshop_online, 'no');
+		assert.strictEqual(personalisation['if_workshop_in-person'], 'yes');
+	});
+
 	it('sends assessor-appointed emails to the assessor and unique LPA contacts', async () => {
 		const { service, sendEmail } = createService();
 
