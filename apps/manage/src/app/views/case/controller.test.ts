@@ -1755,7 +1755,8 @@ describe('buildGetJourneyMiddleware', () => {
 			},
 			include: {
 				planPauseHistory: true,
-				hearings: true
+				hearings: true,
+				examiningInspectors: { orderBy: [{ createdDate: 'asc' }, { id: 'asc' }] }
 			}
 		});
 

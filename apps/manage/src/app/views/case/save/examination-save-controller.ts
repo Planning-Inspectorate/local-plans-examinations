@@ -1,14 +1,16 @@
 import { SaveController } from './save-controller.ts';
-import { examinationHearingBaseUrls } from '../questions.ts';
+import { examinationHearingBaseUrls, questions } from '../questions.ts';
 import { sortByDateColumn } from '#util/util.ts';
 import { parseDate } from '../../../util/date.ts';
 import type { ExaminationInput } from './save-inputs.ts';
 import { examinationPauseBaseUrls } from '../questions.ts';
 import { COMMON_CONSTS, NUM_EXAMINATION_HEARING_QUESTIONS } from '../../../classes/common-consts.ts';
+import { EXAMINING_INSPECTOR_FIELDS } from '../../../classes/case-field-mappings.ts';
 import { formatDateToString } from '../../../util/date.ts';
 import type { PlanPauseHistory } from '@pins/local-plans-database/src/client/client.ts';
 import { EXAMINATION_STATUS_ID } from '@pins/local-plans-database/src/seed/static-data/ids/index.ts';
 import { sendExaminationNotifyEmail } from '../../../notify/notify-helper.ts';
+import { saveExaminingInspectorSlots } from '../examining-inspector-helper.ts';
 import { syncPortalExaminationWebsite } from '../../../util/examination-website.ts';
 
 /** The outcome email sent to the planning authority for each plan outcome (isSound) answer */
@@ -479,8 +481,16 @@ export class ExaminationSaveController extends SaveController {
 			COMMON_CONSTS.EXAMINING_INSPECTOR_2_QUESTION,
 			COMMON_CONSTS.EXAMINING_INSPECTOR_3_QUESTION
 		];
-		if (question && inspectorQuestions.includes(question)) {
-			answers.examiningInspectorAppointmentDate = new Date();
+		// LP-1018: examining inspector slots are stored in the ExaminingInspector table, and the
+		// shared appointment date applies to every appointed inspector, so neither the slot fields
+		// nor the legacy appointment date field exist on the ExaminationInfo row any more
+		const isAppointmentDateQuestion = question === questions.examiningInspectorAppointmentDate.url;
+		const slotAnswers: Partial<Record<'examiningInspector1' | 'examiningInspector2' | 'examiningInspector3', string>> =
+			{};
+		for (const field of EXAMINING_INSPECTOR_FIELDS) {
+			if (answers[field] !== undefined) {
+				slotAnswers[field] = String(answers[field] ?? '');
+			}
 		}
 		let statusUpdate: { status?: string } =
 			question && inspectorQuestions.includes(question) && this.examinationStatus === EXAMINATION_STATUS_ID.SUBMITTED
@@ -491,6 +501,10 @@ export class ExaminationSaveController extends SaveController {
 		}
 		const createData: Record<string, any> = { ...answers, ...statusUpdate };
 		const updateData: Record<string, any> = { ...answers, ...statusUpdate };
+		for (const field of [...EXAMINING_INSPECTOR_FIELDS, 'examiningInspectorAppointmentDate']) {
+			delete createData[field];
+			delete updateData[field];
+		}
 		if ('planPauseHistory' in answers) {
 			const pauses = sortByDateColumn(
 				answers.planPauseHistory as { createdAt: Date; [key: string]: any }[],
@@ -571,6 +585,17 @@ export class ExaminationSaveController extends SaveController {
 				update: { ...updateData },
 				create: { caseId: this.caseId, ...createData }
 			});
+			// LP-1018: write the slot answers to the ExaminingInspector table once the
+			// ExaminationInfo row exists (createData/updateData no longer carry them)
+			if (Object.keys(slotAnswers).length > 0) {
+				await saveExaminingInspectorSlots(this.service.db, this.caseId, slotAnswers);
+			}
+			if (isAppointmentDateQuestion && 'examiningInspectorAppointmentDate' in answers) {
+				await this.service.db.examiningInspector.updateMany({
+					where: { examinationInfo: { caseId: this.caseId } },
+					data: { appointmentDate: answers.examiningInspectorAppointmentDate as Date }
+				});
+			}
 			if ('examinationWebsite' in answers) {
 				// Manage reads the website from where the Portal submitted it, so the change is saved there too
 				await syncPortalExaminationWebsite(this.service.db, this.caseId, answers.examinationWebsite);

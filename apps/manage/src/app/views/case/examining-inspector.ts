@@ -112,7 +112,6 @@ export function registerExaminingInspectorJourney(router: IRouter, service: Mana
 			return res.redirect(urls.questionUrl);
 		}
 		const inspectorDisplayName = await resolveExaminingInspectorDisplayName(service, req, draft.inspectorId);
-		console.log('here12');
 		res.render(CONFIRM_TEMPLATE, {
 			caseReference: reference,
 			journeyId: COMMON_CONSTS.EXAMINING_INSPECTOR_JOURNEY_ID,

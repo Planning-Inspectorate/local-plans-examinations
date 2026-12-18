@@ -6,6 +6,7 @@ import type { PrismaClient } from '@pins/local-plans-database/src/client/client.
 import { questions as caseQuestions } from './questions.ts';
 import { formatDateToString } from '../../util/date.ts';
 import { COMMON_CONSTS } from '../../classes/common-consts.ts';
+import { EXAMINING_INSPECTOR_FIELDS } from '../../classes/case-field-mappings.ts';
 
 const questions = caseQuestions as Record<string, any>;
 
@@ -317,4 +318,68 @@ export function getExaminingInspectorBackUrl(reference: string, returnTo?: strin
 	const urls = getExaminingInspectorUrls(reference);
 
 	return returnTo === 'check' ? urls.checkUrl : urls.tabUrl;
+}
+
+/**
+ * LP-1018: the Examining Inspector 1-3 slot answers are stored in the ExaminingInspector
+ * table, mapped to the appointments in order of appointment. Answers that are unchanged
+ * (or for slots that do not exist) are ignored, so the save only touches the slots the
+ * user actually edited. Returns whether anything changed.
+ */
+export async function saveExaminingInspectorSlots(
+	tx: ExaminingInspectorDb,
+	caseId: string,
+	slotAnswers: Partial<Record<'examiningInspector1' | 'examiningInspector2' | 'examiningInspector3', string>>
+): Promise<boolean> {
+	const info = await findInfo(tx, caseId);
+
+	if (!info) {
+		return false;
+	}
+
+	const existing = await tx.examiningInspector.findMany({
+		where: { examinationInfoId: info.id },
+		orderBy: [{ createdDate: 'asc' }, { id: 'asc' }]
+	});
+
+	let changed = false;
+
+	for (const [index, field] of EXAMINING_INSPECTOR_FIELDS.entries()) {
+		if (slotAnswers[field] === undefined) continue;
+
+		const name = slotAnswers[field]?.trim() ?? '';
+		const current = existing[index];
+
+		if (!name) {
+			if (current) {
+				await tx.examiningInspector.delete({ where: { id: current.id } });
+				changed = true;
+			}
+			continue;
+		}
+
+		if (current) {
+			if (current.examiningInspector !== name) {
+				await tx.examiningInspector.update({
+					where: { id: current.id },
+					data: {
+						examiningInspector: name,
+						appointmentDate: new Date()
+					}
+				});
+				changed = true;
+			}
+		} else {
+			await tx.examiningInspector.create({
+				data: {
+					examinationInfoId: info.id,
+					examiningInspector: name,
+					appointmentDate: new Date()
+				}
+			});
+			changed = true;
+		}
+	}
+
+	return changed;
 }

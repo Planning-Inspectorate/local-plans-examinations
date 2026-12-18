@@ -862,7 +862,8 @@ async function formatCaseHistoryValue(service: ManageService, req: Request, ques
 	const examiningInspectorLabels: Record<string, string> = {
 		'inspector-1': 'Inspector 1',
 		'inspector-2': 'Inspector 2',
-		'inspector-3': 'Inspector 3'
+		'inspector-3': 'Inspector 3',
+		'inspector-4': 'Inspector 4'
 	};
 
 	if (examiningInspectorQuestions.has(question)) {

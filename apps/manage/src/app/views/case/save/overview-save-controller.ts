@@ -12,6 +12,7 @@ import {
 } from '../../../classes/case-field-mappings.ts';
 import { EXAMINATION_STATUS_ID } from '@pins/local-plans-database/src/seed/static-data/ids/index.ts';
 import { syncPortalExaminationWebsite } from '../../../util/examination-website.ts';
+import { saveExaminingInspectorSlots } from '../examining-inspector-helper.ts';
 
 export class OverviewSaveController extends SaveController {
 	protected async prepareData(answers: Record<string, any>) {
@@ -242,54 +243,10 @@ export class OverviewSaveController extends SaveController {
 			throw new Error(`Examination information not found for case ${caseId}`);
 		}
 
-		const existing = await tx.examiningInspector.findMany({
-			where: { examinationInfoId: info.id },
-			orderBy: [{ createdDate: 'asc' }, { id: 'asc' }]
+		return saveExaminingInspectorSlots(tx, caseId, {
+			examiningInspector1: answers.examiningInspector1,
+			examiningInspector2: answers.examiningInspector2,
+			examiningInspector3: answers.examiningInspector3
 		});
-
-		let changed = false;
-
-		for (const [index, field] of EXAMINING_INSPECTOR_FIELDS.entries()) {
-			// Only process fields included in this save request.
-
-			if (answers[field] === undefined) continue;
-
-			const name = answers[field]?.trim() ?? '';
-			const current = existing[index];
-
-			if (!name) {
-				if (current) {
-					await tx.examiningInspector.delete({
-						where: { id: current.id }
-					});
-					changed = true;
-				}
-				continue;
-			}
-
-			if (current) {
-				if (current.examiningInspector !== name) {
-					await tx.examiningInspector.update({
-						where: { id: current.id },
-						data: {
-							examiningInspector: name,
-							appointmentDate: new Date()
-						}
-					});
-					changed = true;
-				}
-			} else {
-				await tx.examiningInspector.create({
-					data: {
-						examinationInfoId: info.id,
-						examiningInspector: name,
-						appointmentDate: new Date()
-					}
-				});
-				changed = true;
-			}
-		}
-
-		return changed;
 	}
 }

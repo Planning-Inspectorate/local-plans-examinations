@@ -62,8 +62,15 @@ function createMockService(examinationStatus?: string) {
 				upsert: mock.fn(async () => ({}))
 			},
 			examinationInfo: {
-				findUnique: mock.fn(async (_args: unknown) => ({})),
+				findUnique: mock.fn(async (_args: unknown) => ({ id: 'someExamInfoId' })),
 				upsert: mock.fn(async (_args: unknown) => ({}))
+			},
+			examiningInspector: {
+				findMany: mock.fn(async (_args: unknown) => []),
+				create: mock.fn(async (_args: unknown) => ({})),
+				update: mock.fn(async (_args: unknown) => ({})),
+				delete: mock.fn(async (_args: unknown) => ({})),
+				updateMany: mock.fn(async (_args: unknown) => ({}))
 			}
 		}
 	};
@@ -152,15 +159,11 @@ describe('ExaminationSaveController', () => {
 		const mockService = createMockService();
 		const req = { params: { question: 'examining-inspector-1' } } as unknown as Request;
 		const answers = {};
-		const expectedAnswers = {
-			examiningInspectorAppointmentDate: mockDate
-		};
 		const expectedQuery = {
 			where: { caseId: 'someCaseId' },
-			update: { ...expectedAnswers },
+			update: {},
 			create: {
-				caseId: 'someCaseId',
-				...expectedAnswers
+				caseId: 'someCaseId'
 			}
 		};
 		const examinationController = new ExaminationSaveController(
@@ -177,8 +180,6 @@ describe('ExaminationSaveController', () => {
 		const req = { params: { question: 'examining-inspector-1' } } as unknown as Request;
 		const answers = { examiningInspector1: 'inspector-id' };
 		const expectedAnswers = {
-			...answers,
-			examiningInspectorAppointmentDate: mockDate,
 			status: EXAMINATION_STATUS_ID.IN_EXAMINATION
 		};
 		const examinationController = new ExaminationSaveController(
@@ -195,6 +196,14 @@ describe('ExaminationSaveController', () => {
 			create: {
 				caseId: 'someCaseId',
 				...expectedAnswers
+			}
+		});
+		// LP-1018: the inspector appointment is written to the ExaminingInspector table instead
+		assert.deepEqual(mockService.db.examiningInspector.create.mock.calls[0].arguments.at(0), {
+			data: {
+				examinationInfoId: 'someExamInfoId',
+				examiningInspector: 'inspector-id',
+				appointmentDate: mockDate
 			}
 		});
 	});
