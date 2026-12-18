@@ -623,3 +623,41 @@ describe('Examination pause date range validation', () => {
 		assert.equal(errors['planPauseDate-2_day']?.msg, 'The pause start date must be on or before the restart date');
 	});
 });
+
+describe('Examination pause date range validation', () => {
+	for (const key of ['examinationPauseStartDate-1', 'examinationPauseEndDate-1']) {
+		it(`runs the date range validator on ${key}`, () => {
+			const question = questions[key];
+			assert.ok(
+				question.validators.some((validator: unknown) => validator instanceof DateRangeValidator),
+				`${key} does not run the date range validator`
+			);
+		});
+	}
+
+	it('rejects a restart date before the saved pause start date', async () => {
+		const errors = await validate(
+			'examinationPauseEndDate-1',
+			{
+				'planPauseEndDate-1_day': '18',
+				'planPauseEndDate-1_month': '11',
+				'planPauseEndDate-1_year': '2026'
+			},
+			{ 'planPauseDate-1': new Date('2026-11-19T00:00:00.000Z') }
+		);
+		assert.equal(errors['planPauseEndDate-1_day']?.msg, 'The restart date must be on or after the pause start date');
+	});
+
+	it('rejects changing a later pause start date to after its saved restart date', async () => {
+		const errors = await validate(
+			'examinationPauseStartDate-2',
+			{
+				'planPauseDate-2_day': '20',
+				'planPauseDate-2_month': '11',
+				'planPauseDate-2_year': '2026'
+			},
+			{ 'planPauseEndDate-2': new Date('2026-11-19T00:00:00.000Z') }
+		);
+		assert.equal(errors['planPauseDate-2_day']?.msg, 'The pause start date must be on or before the restart date');
+	});
+});

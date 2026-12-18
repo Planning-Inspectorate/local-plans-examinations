@@ -10,6 +10,7 @@ import type { SeededManageCase } from '../../../../flows/manage/seeded-case-flow
 import { seededCase } from '../../../../fixtures/manage/case.ts';
 import {
 	actualSubmissionDate,
+	examiningInspector1,
 	examinationDocuments,
 	examinationWebsite,
 	examinationPause,
@@ -32,10 +33,7 @@ import {
 	examinationPage,
 	examinationPausePages,
 	examinationProgrammeOfficerPage,
-	examiningInspectorExamPage,
-	examiningInspectorConfirmPage,
-	examiningInspectorDatePage,
-	removeExaminingInspectorPage,
+	examiningInspector1Page,
 	examinationWebsitePage,
 	factCheckDateReceivedFromInspectorPage,
 	factCheckDueDatePage,
@@ -124,75 +122,28 @@ describe('Examination updates', () => {
 		returnFromDatePage(actualSubmissionDate, actualSubmissionDatePage);
 	});
 
-	it('adds an examining inspector and records case history', { tags: ['regression'] }, () => {
-		examinationPage.addInspector();
+	it('updates an Examining Inspector and records case history', { tags: ['regression'] }, () => {
+		examinationPage.openActionLinkFor(examiningInspector1.row);
 
-		examiningInspectorExamPage.verifyLoaded();
-		examiningInspectorExamPage.enterLookupAnswer('Inspector 2');
-
-		examiningInspectorConfirmPage.verifyConfirmLoaded('Inspector 2');
-		examiningInspectorConfirmPage.confirmAndNotify();
+		examiningInspector1Page.verifyLoaded();
+		examiningInspector1Page.verifyLookupAnswer(examiningInspector1.display);
+		examiningInspector1Page.enterLookupAnswer(examiningInspector1.updatedInput);
 
 		examinationPage.verifyLoaded(seededCase.planTitle);
-		examinationPage.verifySummaryRowContains('Inspector 2', 'Inspector 2');
+		examinationPage.verifySummaryRowContains(examiningInspector1.row, examiningInspector1.updatedInput);
 
 		openCaseHistory();
-		caseHistoryPage.verifyHistoryEvent('Examining inspector Inspector 2 added');
+		caseHistoryPage.verifyHistoryEvent('Examining Inspector 1 updated from inspector-1 to inspector-4');
 	});
 
-	it('returns to Examination from the Who is the examining inspector? page back link', { tags: ['regression'] }, () => {
-		examinationPage.addInspector();
-
-		examiningInspectorExamPage.verifyLoaded();
-		examiningInspectorExamPage.goBack();
-
-		examinationPage.verifyLoaded(seededCase.planTitle);
-	});
-
-	it('changes the appointment date from the confirm page and returns with it updated', { tags: ['regression'] }, () => {
-		examinationPage.addInspector();
-
-		examiningInspectorExamPage.verifyLoaded();
-		examiningInspectorExamPage.enterLookupAnswer('Inspector 3');
-
-		examiningInspectorConfirmPage.verifyConfirmLoaded('Inspector 3');
-		// the Change link on the Date appointed row takes the user to the date page
-		cy.contains('.govuk-summary-list__row', 'Date appointed').contains('a', 'Change').click();
-
-		// the date page is empty (the auto date only appears on the confirm page);
-		// entering and saving a date returns to the confirm page with it updated
-		examiningInspectorDatePage.verifyLoaded();
-		examiningInspectorDatePage.enterDate({ day: '24', month: '11', year: '2026' });
-
-		examiningInspectorConfirmPage.verifyConfirmLoaded('Inspector 3');
-		examiningInspectorConfirmPage.confirmAndNotify();
-
-		// the appointment is the second inspector row (numbered by appointment order)
-		examinationPage.verifyLoaded(seededCase.planTitle);
-		examinationPage.verifySummaryRowContains('Inspector 2 appointed', '24 November 2026');
-	});
-
-	it('removes an examining inspector, shows the banner and records case history', { tags: ['regression'] }, () => {
-		examinationPage.addInspector();
-
-		examiningInspectorExamPage.verifyLoaded();
-		examiningInspectorExamPage.enterLookupAnswer('Inspector 2');
-		examiningInspectorConfirmPage.verifyConfirmLoaded('Inspector 2');
-		examiningInspectorConfirmPage.confirmAndNotify();
+	it('returns to Examination from an Examining Inspector page back link', { tags: ['regression'] }, () => {
+		examinationPage.openActionLinkFor(examiningInspector1.row);
+		examiningInspector1Page.verifyLoaded();
+		examiningInspector1Page.verifyLookupAnswer(examiningInspector1.display);
+		examiningInspector1Page.goBack();
 
 		examinationPage.verifyLoaded(seededCase.planTitle);
-		examinationPage.verifyInspectorRemoveLink(2);
-		examinationPage.mainContent.find('[data-cy="remove-inspector-2"]').contains('Remove').click({ force: true });
-
-		removeExaminingInspectorPage.verifyRemoveLoaded('Inspector 2');
-		removeExaminingInspectorPage.confirmRemove();
-
-		examinationPage.verifyLoaded(seededCase.planTitle);
-		examinationPage.verifyNotificationBanner('Examining inspector removed');
-		examinationPage.verifySummaryRowContains('Inspector 1', 'Inspector 1');
-
-		openCaseHistory();
-		caseHistoryPage.verifyHistoryEvent('Examining inspector Inspector 2 removed');
+		examinationPage.verifySummaryRowContains(examiningInspector1.row, examiningInspector1.display);
 	});
 
 	it('saves the Programme officer details and shows them on the Examination tab', { tags: ['regression'] }, () => {
@@ -347,7 +298,7 @@ describe('Examination updates', () => {
 		caseHistoryPage.verifyHistoryEvent('QA inspector Inspector 1 added');
 
 		caseHistoryPage.openServiceNavigationItem('Examination');
-		examinationPage.removeInspectorForQa('1');
+		examinationPage.removeInspector('1');
 		examinationRemoveQAPage.verifyLoaded('Inspector 1');
 		examinationRemoveQAPage.removeQA();
 		examinationPage.verifyLoaded();
