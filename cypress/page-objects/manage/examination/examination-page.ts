@@ -115,6 +115,20 @@ export class ExaminationPage extends GatewayBasePage {
 		this.addQALink.should('be.visible').and('have.text', 'Add QA inspector').click();
 	}
 
+	// LP-1018: the Inspectors section shows appointed examining inspectors and an Add inspector link
+	addExaminingInspector() {
+		this.verifyLoaded();
+		this.mainContent.find('[data-cy="add-inspector"]').click();
+	}
+
+	verifyAddInspectorLink(href: string) {
+		this.mainContent.find('[data-cy="add-inspector"]').should('be.visible').and('have.attr', 'href', href);
+	}
+
+	verifyExaminingInspectorRemoveLink(number: number) {
+		this.mainContent.find('[data-cy="remove-inspector-' + number + '"]').should('be.visible');
+	}
+
 	removeInspector(QANumber: string) {
 		this.verifyLoaded();
 		this.removeQALink(QANumber).click();
@@ -212,19 +226,6 @@ export class ExaminationPage extends GatewayBasePage {
 	addInspectorForQa() {
 		this.verifyLoaded();
 		this.addQALink.should('be.visible').and('have.text', 'Add QA inspector').click();
-	}
-
-	// LP-1018: the Inspectors section shows appointed examining inspectors and an Add inspector link
-	addExaminingInspector() {
-		this.mainContent.find('[data-cy="add-inspector"]').click();
-	}
-
-	verifyAddInspectorLink(href: string) {
-		this.mainContent.find('[data-cy="add-inspector"]').should('be.visible').and('have.attr', 'href', href);
-	}
-
-	verifyExaminingInspectorRemoveLink(number: number) {
-		this.mainContent.find('[data-cy="remove-inspector-' + number + '"]').should('be.visible');
 	}
 }
 

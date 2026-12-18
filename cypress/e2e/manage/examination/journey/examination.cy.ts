@@ -624,7 +624,7 @@ describe('Hearing set up', () => {
 });
 
 it('adds an examining inspector and records case history', { tags: ['regression'] }, () => {
-	examinationPage.addInspector();
+	examinationPage.addExaminingInspector();
 
 	examiningInspectorExamPage.verifyLoaded();
 	examiningInspectorExamPage.enterLookupAnswer('Inspector 2');
@@ -640,7 +640,7 @@ it('adds an examining inspector and records case history', { tags: ['regression'
 });
 
 it('returns to Examination from the Who is the examining inspector? page back link', { tags: ['regression'] }, () => {
-	examinationPage.addInspector();
+	examinationPage.addExaminingInspector();
 
 	examiningInspectorExamPage.verifyLoaded();
 	examiningInspectorExamPage.goBack();
@@ -649,7 +649,7 @@ it('returns to Examination from the Who is the examining inspector? page back li
 });
 
 it('changes the appointment date from the confirm page and returns with it updated', { tags: ['regression'] }, () => {
-	examinationPage.addInspector();
+	examinationPage.addExaminingInspector();
 
 	examiningInspectorExamPage.verifyLoaded();
 	examiningInspectorExamPage.enterLookupAnswer('Inspector 3');
@@ -672,7 +672,7 @@ it('changes the appointment date from the confirm page and returns with it updat
 });
 
 it('removes an examining inspector, shows the banner and records case history', { tags: ['regression'] }, () => {
-	examinationPage.addInspector();
+	examinationPage.addExaminingInspector();
 
 	examiningInspectorExamPage.verifyLoaded();
 	examiningInspectorExamPage.enterLookupAnswer('Inspector 2');
