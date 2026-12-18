@@ -1,5 +1,6 @@
 import { createQuestions, questionClasses, type Question } from '@planning-inspectorate/dynamic-forms';
 import { CUSTOM_COMPONENT_CLASSES } from '@pins/local-plans-lib/forms/custom-components/index.ts';
+import { showAnswerAsExternalLink } from '@pins/local-plans-lib/forms/external-link-summary.ts';
 import { createDownloadDocumentSummaryFormatter as createFormatter } from '../utils.ts';
 import { FRONT_OFFICE_GW2_QUESTIONS, FRONT_OFFICE_GW2_TEXT_QUESTIONS } from '@pins/local-plans-lib/app/questions.ts';
 
@@ -35,7 +36,7 @@ export function createGateway2Questions(planReference: string | undefined) {
 		...FRONT_OFFICE_GW2_TEXT_QUESTIONS
 	};
 
-	return createQuestions(
+	const questions = createQuestions(
 		allQuestions,
 		allQuestionClasses,
 		{},
@@ -45,6 +46,10 @@ export function createGateway2Questions(planReference: string | undefined) {
 			continueButtonText: 'Save and return'
 		}
 	) as Record<string, Question>;
+
+	showAnswerAsExternalLink(questions.digitalSupportingMaterial);
+
+	return questions;
 }
 
 export function createDownloadDocumentSummaryFormatter(planReference: string | undefined) {

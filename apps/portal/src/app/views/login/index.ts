@@ -4,6 +4,7 @@ import {
 	buildEnterEmailPage,
 	buildEnterOtpPage,
 	buildNoAccessPage,
+	buildRequestNewCodePage,
 	buildRequestNewCode,
 	buildSubmitEmailPage,
 	buildSubmitOtpPage
@@ -18,12 +19,12 @@ export function createLoginRoutes(service: PortalService): IRouter {
 	const otpPage = buildEnterOtpPage();
 	const noAccessPage = buildNoAccessPage();
 	const submitOTP = buildSubmitOtpPage(service);
+	const requestNewCodePage = buildRequestNewCodePage();
 	const requestNewCode = buildRequestNewCode(service);
 
-	// Rate limiter for auth endpoints - only applied in production
 	const authRateLimiter = rateLimit({
 		windowMs: 15 * 60 * 1000, // 15 minutes
-		max: service.nodeEnv === 'production' ? 10 : 1000, // 10 in production, high limit for E2E tests
+		max: service.auth.rateLimitMax,
 		message: 'Too many requests, please try again later',
 		standardHeaders: true,
 		legacyHeaders: false
@@ -33,7 +34,8 @@ export function createLoginRoutes(service: PortalService): IRouter {
 	router.post('/', authRateLimiter, asyncHandler(submitEmailPage));
 	router.get('/enter-code', asyncHandler(otpPage));
 	router.post('/enter-code', authRateLimiter, asyncHandler(submitOTP));
-	router.get('/request-new-code', authRateLimiter, asyncHandler(requestNewCode));
+	router.get('/request-new-code', asyncHandler(requestNewCodePage));
+	router.post('/request-new-code', authRateLimiter, asyncHandler(requestNewCode));
 	router.get('/no-access', asyncHandler(noAccessPage));
 
 	return router;

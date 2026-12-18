@@ -153,6 +153,91 @@ describe('buildGetResubmissionPage', () => {
 		const previousSubmissions = data.previousSubmissions as { number: number }[];
 		assert.strictEqual(previousSubmissions.length, 1);
 		assert.strictEqual(previousSubmissions[0].number, 1);
+		assert.strictEqual(data.previousSubmissionNumber, 1);
+		assert.strictEqual(data.previousSubmissionDate, '1 October 2026');
+	});
+
+	it('renders previous submissions in descending order (LPBO-467)', () => {
+		const handler = buildGetResubmissionPage();
+		const req = {
+			params: { planReference: 'PLAN-001' },
+			currentCase: {
+				planTitle: 'East Borough Local Plan',
+				gateway3Info: {
+					submissions: [
+						{
+							completionDate: new Date('2026-06-20'),
+							submittedDate: new Date('2026-06-20'),
+							decision: GATEWAY_3_DECISION_ID.PROCEED_TO_EXAMINATION
+						},
+						{
+							completionDate: new Date('2026-07-01'),
+							submittedDate: new Date('2026-06-29'),
+							decision: GATEWAY_3_DECISION_ID.RESUBMISSION_REQUIRED
+						},
+						{ completionDate: null, submittedDate: null, decision: null }
+					]
+				},
+				documents: []
+			},
+			session: { fileUploader: {} }
+		} as unknown as Request;
+		const { res, calls } = buildMockResponse();
+
+		handler(req, res, () => {});
+
+		const [view, data] = calls[0].args as [string, Record<string, unknown>];
+		assert.ok(view.includes('resubmission.njk'));
+		assert.strictEqual(data.submissionNumber, 3);
+		assert.strictEqual(data.previousSubmissionNumber, 2);
+		assert.strictEqual(data.previousSubmissionDate, '29 June 2026');
+		const previousSubmissions = data.previousSubmissions as { number: number }[];
+		assert.deepStrictEqual(
+			previousSubmissions.map((s) => s.number),
+			[2, 1]
+		);
+	});
+
+	it('dates the report with the BO issue date rather than the upload date (LPBO-467)', () => {
+		const handler = buildGetResubmissionPage();
+		const req = {
+			params: { planReference: 'PLAN-001' },
+			currentCase: {
+				planTitle: 'East Borough Local Plan',
+				gateway3Info: {
+					submissions: [
+						{
+							submittedDate: new Date('2026-10-01T12:00:00Z'),
+							completionDate: new Date('2026-10-15T12:00:00Z'),
+							decision: GATEWAY_3_DECISION_ID.RESUBMISSION_REQUIRED
+						},
+						{ completionDate: null, submittedDate: null, decision: null }
+					]
+				},
+				documents: [
+					{
+						guid: 'report-guid',
+						name: 'GW3Report.pdf',
+						documentSetId: DOCUMENT_SET_ID.G3_DOCUMENT_1,
+						isDeleted: false,
+						latestDocumentVersion: {
+							originalFilename: 'GW3Report.pdf',
+							fileName: 'GW3Report.pdf',
+							dateCreated: new Date('2026-10-10T12:00:00Z')
+						}
+					}
+				]
+			},
+			session: { fileUploader: {} }
+		} as unknown as Request;
+		const { res, calls } = buildMockResponse();
+
+		handler(req, res, () => {});
+
+		const data = calls[0].args[1] as Record<string, unknown>;
+		const reportDocuments = data.reportDocuments as { dateIssued: string }[];
+		assert.strictEqual(reportDocuments.length, 1);
+		assert.strictEqual(reportDocuments[0].dateIssued, '15 October 2026');
 	});
 
 	it('sets backLinkUrl and saveAndComeBackUrl to plan overview', () => {
@@ -582,10 +667,12 @@ describe('buildGetPreviousSubmissionPage', () => {
 		assert.strictEqual(data.isInitialSubmission, false);
 		assert.strictEqual(data.reportSubmissionNumber, 2);
 
-		// Report: BO report for sub2 from g3-document-2
+		// Report: BO report for sub2 from g3-document-2, dated when the BO issued
+		// the decision (completionDate), not when the file was uploaded
 		const reportDocs = data.reportDocuments as Record<string, unknown>[];
 		assert.strictEqual(reportDocs.length, 1);
 		assert.strictEqual(reportDocs[0].fileName, 'GW3Report-Sub2.pdf');
+		assert.strictEqual(reportDocs[0].dateIssued, '20 October 2026');
 
 		// Previous submissions only includes submissions BEFORE sub2
 		const prevSubs = data.previousSubmissions as { number: number; url: string }[];
@@ -677,13 +764,13 @@ describe('buildGetPreviousSubmissionPage', () => {
 		assert.strictEqual(reportDocs.length, 1);
 		assert.strictEqual(reportDocs[0].fileName, 'GW3Report-Sub3.pdf');
 
-		// Previous submissions only includes sub1 and sub2 (before sub3)
+		// Previous submissions only includes sub1 and sub2 (before sub3), newest first
 		const prevSubs = data.previousSubmissions as { number: number; url: string }[];
 		assert.strictEqual(prevSubs.length, 2);
-		assert.strictEqual(prevSubs[0].number, 1);
-		assert.ok(prevSubs[0].url.includes('/submission/1'));
-		assert.strictEqual(prevSubs[1].number, 2);
-		assert.ok(prevSubs[1].url.includes('/submission/2'));
+		assert.strictEqual(prevSubs[0].number, 2);
+		assert.ok(prevSubs[0].url.includes('/submission/2'));
+		assert.strictEqual(prevSubs[1].number, 1);
+		assert.ok(prevSubs[1].url.includes('/submission/1'));
 
 		// New or updated documents: soft-deleted LPA upload from g3-document-3
 		const resubDocs = data.resubmissionDocuments as { fileName: string }[];

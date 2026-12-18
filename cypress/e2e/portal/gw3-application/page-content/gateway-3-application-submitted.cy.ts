@@ -28,6 +28,8 @@ describe('Gateway 3 application page content after submission', () => {
 				examinationWebsite.value
 			);
 
+			gateway3ApplicationPage.verifyHyperlink(examinationWebsite.value);
+
 			gateway3ApplicationPage.verifyDocumentRowContains(
 				gateway3ApplicationPage.planContentEvidenceBackgroundTable,
 				'Map of proposed local plan policies',

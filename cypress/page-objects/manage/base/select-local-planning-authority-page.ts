@@ -37,4 +37,13 @@ export class SelectLocalPlanningAuthorityBasePage extends BasePage {
 		this.localPlanningAuthoritySelect.should('be.visible').select(lpa.value);
 		this.saveAndContinue();
 	}
+
+	// Training env has real values so selecting the first value listed
+	selectLocalPlanningAuthorityOnTrainingEnv() {
+		this.localPlanningAuthoritySelect
+			.find('option:enabled:not([value=""])')
+			.first()
+			.invoke('val')
+			.then((value) => this.selectLocalPlanningAuthority({ value: String(value) }));
+	}
 }

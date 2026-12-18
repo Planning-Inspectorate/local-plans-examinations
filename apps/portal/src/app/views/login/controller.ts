@@ -9,6 +9,8 @@ import { NotifyError, NotifyErrorReason } from '@pins/local-plans-lib/govnotify/
 
 const MAX_ATTEMPTS = 3;
 const LOCAL_ONE_TIME_PASSWORD = '12345';
+const EMAIL_QUESTION_TEXT = 'Email address';
+const SECURITY_CODE_PAGE_TITLE = 'Enter your security code';
 
 export function buildEnterEmailPage(viewData = {}): AsyncRequestHandler {
 	return async (req: Request, res: Response) => {
@@ -17,8 +19,8 @@ export function buildEnterEmailPage(viewData = {}): AsyncRequestHandler {
 
 		return res.render('views/login/enter-email-page.njk', {
 			pageTitle: 'Sign-in',
-			pageHeading: 'Sign-in',
-			emailQuestionText: 'What is your email address?',
+			pageHeading: EMAIL_QUESTION_TEXT,
+			emailQuestionText: EMAIL_QUESTION_TEXT,
 			...viewData
 		});
 	};
@@ -35,8 +37,8 @@ export function buildSubmitEmailPage(service: PortalService): AsyncRequestHandle
 			logger.info('Email address not provided');
 			return res.render('views/login/enter-email-page.njk', {
 				pageTitle: 'Sign-in',
-				pageHeading: 'Sign-in',
-				emailQuestionText: 'What is your email address?',
+				pageHeading: EMAIL_QUESTION_TEXT,
+				emailQuestionText: EMAIL_QUESTION_TEXT,
 
 				errors: { email: { msg: 'Enter an email address in the correct format, like name@example.com' } },
 				errorSummaryTitle: 'There is a problem',
@@ -53,8 +55,8 @@ export function buildSubmitEmailPage(service: PortalService): AsyncRequestHandle
 			logger.info('Invalid email format');
 			return res.render('views/login/enter-email-page.njk', {
 				pageTitle: 'Sign-in',
-				pageHeading: 'Sign-in',
-				emailQuestionText: 'What is your email address?',
+				pageHeading: EMAIL_QUESTION_TEXT,
+				emailQuestionText: EMAIL_QUESTION_TEXT,
 
 				errors: { email: { msg: 'Enter an email address in the correct format, like name@example.com' } },
 				errorSummaryTitle: 'There is a problem',
@@ -70,16 +72,8 @@ export function buildSubmitEmailPage(service: PortalService): AsyncRequestHandle
 
 			if (!emailIsAssociatedToACase) {
 				logger.info('Login attempt with unrecognised email');
-				delete req.session.email;
-				return res.render('views/login/enter-email-page.njk', {
-					pageTitle: 'Sign-in',
-					pageHeading: 'Sign-in',
-					emailQuestionText: 'What is your email address?',
-
-					errors: { email: { msg: 'Enter an email address linked to a case on this service' } },
-					errorSummaryTitle: 'There is a problem',
-					errorSummary: [{ text: 'We did not recognise that email address', href: '#email' }]
-				});
+				req.session.email = sanitisedEmail;
+				return res.redirect(`${req.baseUrl}/enter-code`);
 			}
 
 			const otpRecord = await db.oneTimePassword.findUnique({
@@ -119,14 +113,12 @@ export function buildSubmitEmailPage(service: PortalService): AsyncRequestHandle
 
 			req.session.email = sanitisedEmail;
 
-			const signInUrl = `${req.protocol}://${req.get('host')}${req.baseUrl}/enter-code`;
-
 			try {
 				await sendAuthCodeNotification(service, sanitisedEmail, {
-					authCode: otp,
-					expiryMinutes: '20',
-					caseReference: emailIsAssociatedToACase.reference,
-					signInUrl
+					securityCode: otp,
+					codeExpiry: '20',
+					planRef: emailIsAssociatedToACase?.reference || '',
+					contactInfo: '0303 444 5000'
 				});
 			} catch (error) {
 				const reason = error instanceof NotifyError ? error.getReason() : undefined;
@@ -148,8 +140,8 @@ export function buildSubmitEmailPage(service: PortalService): AsyncRequestHandle
 
 			return res.render('views/login/enter-email-page.njk', {
 				pageTitle: 'Sign-in',
-				pageHeading: 'Sign-in',
-				emailQuestionText: 'What is your email address?',
+				pageHeading: EMAIL_QUESTION_TEXT,
+				emailQuestionText: EMAIL_QUESTION_TEXT,
 
 				errors: { email: { msg: 'Something went wrong. Please try again later.' } },
 				errorSummaryTitle: 'We could not sign you in',
@@ -162,13 +154,7 @@ export function buildSubmitEmailPage(service: PortalService): AsyncRequestHandle
 export function buildEnterOtpPage(viewData = {}): AsyncRequestHandler {
 	return async (req, res) => {
 		if (!req.session.email) {
-			return res.status(404).render('views/layouts/error', {
-				pageTitle: 'Page not found',
-				messages: [
-					'If you typed the web address, check it is correct.',
-					'If you pasted the web address, check you copied the entire address.'
-				]
-			});
+			return res.status(404).render('views/static/error/404-error');
 		}
 
 		const showNewCodeMessage = req.session.showNewCodeMessage || false;
@@ -186,8 +172,8 @@ export function buildEnterOtpPage(viewData = {}): AsyncRequestHandler {
 			: {};
 
 		return res.render('views/login/enter-otp.njk', {
-			pageTitle: 'Enter your one-time password',
-			pageHeading: 'Enter your one-time password',
+			pageTitle: SECURITY_CODE_PAGE_TITLE,
+			pageHeading: SECURITY_CODE_PAGE_TITLE,
 			backLinkUrl: `${req.baseUrl}`,
 			userEmail: req.session.email,
 			showNewCodeMessage,
@@ -204,13 +190,7 @@ export function buildSubmitOtpPage(service: PortalService) {
 		const email = req.session.email;
 
 		if (!email) {
-			return res.status(404).render('views/layouts/error', {
-				pageTitle: 'Page not found',
-				messages: [
-					'If you typed the web address, check it is correct.',
-					'If you pasted the web address, check you copied the entire address.'
-				]
-			});
+			return res.status(404).render('views/static/error/404-error');
 		}
 		const errorTitle = 'There is a problem';
 		const enterCorrectCodeMessage = 'Enter the code we sent to you';
@@ -218,8 +198,8 @@ export function buildSubmitOtpPage(service: PortalService) {
 		const { otp } = req.body;
 		if (!otp || typeof otp !== 'string' || otp.trim().length === 0) {
 			return res.render('views/login/enter-otp.njk', {
-				pageTitle: 'Enter your one-time password',
-				pageHeading: 'Enter your one-time password',
+				pageTitle: SECURITY_CODE_PAGE_TITLE,
+				pageHeading: SECURITY_CODE_PAGE_TITLE,
 				errors: { otp: { msg: enterCorrectCodeMessage } },
 				errorSummaryTitle: errorTitle,
 				errorSummary: [{ text: enterCorrectCodeMessage, href: '#otp' }],
@@ -234,8 +214,15 @@ export function buildSubmitOtpPage(service: PortalService) {
 			});
 			if (!emailIsAssociatedToACase) {
 				logger.info('OTP verification attempted for an unrecognised email');
-				delete req.session.email;
-				return res.redirect(`${req.baseUrl}/no-access`);
+				return res.render('views/login/enter-otp.njk', {
+					pageTitle: SECURITY_CODE_PAGE_TITLE,
+					pageHeading: SECURITY_CODE_PAGE_TITLE,
+					errors: { otp: { msg: enterCorrectCodeMessage } },
+					errorSummaryTitle: errorTitle,
+					errorSummary: [{ text: enterCorrectCodeMessage, href: '#otp' }],
+					backLinkUrl: `${req.baseUrl}`,
+					userEmail: email
+				});
 			}
 
 			if (isOneTimePasswordBypass(service, req, otp)) {
@@ -253,8 +240,8 @@ export function buildSubmitOtpPage(service: PortalService) {
 			// no OTP exists
 			if (!otpRecord) {
 				return res.render('views/login/enter-otp.njk', {
-					pageTitle: 'Enter your one-time password',
-					pageHeading: 'Enter your one-time password',
+					pageTitle: SECURITY_CODE_PAGE_TITLE,
+					pageHeading: SECURITY_CODE_PAGE_TITLE,
 					errors: { otp: { msg: enterCorrectCodeMessage } },
 					errorSummaryTitle: errorTitle,
 					errorSummary: [{ text: enterCorrectCodeMessage, href: '#otp' }],
@@ -271,8 +258,8 @@ export function buildSubmitOtpPage(service: PortalService) {
 			) {
 				logger.info('User is locked out - too many failed attempts');
 				return res.render('views/login/enter-otp.njk', {
-					pageTitle: 'Enter your one-time password',
-					pageHeading: 'Enter your one-time password',
+					pageTitle: SECURITY_CODE_PAGE_TITLE,
+					pageHeading: SECURITY_CODE_PAGE_TITLE,
 					errors: { otp: { msg: 'You have been locked out for 24 hours due to too many failed attempts' } },
 					errorSummaryTitle: 'Your account is temporarily locked',
 					errorSummary: [
@@ -294,8 +281,8 @@ export function buildSubmitOtpPage(service: PortalService) {
 			// OTP has expired
 			if (otpRecord.expiresAt.getTime() < Date.now()) {
 				return res.render('views/login/enter-otp.njk', {
-					pageTitle: 'Enter your one-time password',
-					pageHeading: 'Enter your one-time password',
+					pageTitle: SECURITY_CODE_PAGE_TITLE,
+					pageHeading: SECURITY_CODE_PAGE_TITLE,
 					errors: { otp: { msg: 'Your code has expired. Go back to request a new one.' } },
 					errorSummaryTitle: 'Your code has expired',
 					errorSummary: [{ text: 'Your code has expired. Go back to request a new one.', href: '#otp' }],
@@ -318,8 +305,8 @@ export function buildSubmitOtpPage(service: PortalService) {
 						data: { lockedOutUntil: new Date(Date.now() + 24 * 60 * 60 * 1000) }
 					});
 					return res.render('views/login/enter-otp.njk', {
-						pageTitle: 'Enter your one-time password',
-						pageHeading: 'Enter your one-time password',
+						pageTitle: SECURITY_CODE_PAGE_TITLE,
+						pageHeading: SECURITY_CODE_PAGE_TITLE,
 						errors: { otp: { msg: 'Too many failed attempts. You are locked out for 24 hours.' } },
 						errorSummaryTitle: 'Your account is temporarily locked',
 						errorSummary: [{ text: 'Too many failed attempts. You are locked out for 24 hours.', href: '#otp' }],
@@ -328,8 +315,8 @@ export function buildSubmitOtpPage(service: PortalService) {
 					});
 				}
 				return res.render('views/login/enter-otp.njk', {
-					pageTitle: 'Enter your one-time password',
-					pageHeading: 'Enter your one-time password',
+					pageTitle: SECURITY_CODE_PAGE_TITLE,
+					pageHeading: SECURITY_CODE_PAGE_TITLE,
 					errors: { otp: { msg: enterCorrectCodeMessage } },
 					errorSummaryTitle: errorTitle,
 					errorSummary: [{ text: enterCorrectCodeMessage, href: '#otp' }],
@@ -356,8 +343,8 @@ export function buildSubmitOtpPage(service: PortalService) {
 		} catch {
 			logger.error('Error during OTP verification');
 			return res.render('views/login/enter-otp.njk', {
-				pageTitle: 'Enter your one-time password',
-				pageHeading: 'Enter your one-time password',
+				pageTitle: SECURITY_CODE_PAGE_TITLE,
+				pageHeading: SECURITY_CODE_PAGE_TITLE,
 				errors: { otp: { msg: 'Something went wrong. Please try again later.' } },
 				errorSummaryTitle: 'We could not verify your code',
 				errorSummary: [{ text: 'Something went wrong. Please try again later.', href: '#otp' }],
@@ -388,6 +375,23 @@ function isOneTimePasswordBypass(service: PortalService, req: Request, otp: stri
 	return service.nodeEnv !== 'production' && isLocalHost && submittedOtp === LOCAL_ONE_TIME_PASSWORD;
 }
 
+export function buildRequestNewCodePage(): AsyncRequestHandler {
+	return async (req, res) => {
+		const email = req.session.email;
+
+		if (!email) {
+			return res.redirect(`${req.baseUrl}`);
+		}
+
+		return res.render('views/login/request-new-code.njk', {
+			pageTitle: 'Request a new code',
+			pageHeading: 'Request a new code',
+			backLinkUrl: `${req.baseUrl}/enter-code`,
+			userEmail: email
+		});
+	};
+}
+
 export function buildRequestNewCode(service: PortalService): AsyncRequestHandler {
 	const { logger, db } = service;
 	return async (req: Request, res: Response) => {
@@ -401,11 +405,14 @@ export function buildRequestNewCode(service: PortalService): AsyncRequestHandler
 			const caseRecord = await db.case.findFirst({ where: canViewCase(email) });
 			if (!caseRecord) {
 				logger.info('New code requested for unrecognised email');
+				// Keep the email in session so the user returns to the code page.
+				// Do not create an OTP or send an email for an unrecognised address.
 				return res.redirect(`${req.baseUrl}/enter-code`);
 			}
 
-			// Delete the existing OTP record to invalidate it
-			await db.oneTimePassword.delete({
+			// Invalidate any existing OTP. deleteMany is intentional: a valid plan-linked
+			// email may not have an OTP record if the previous delivery failed.
+			await db.oneTimePassword.deleteMany({
 				where: { email }
 			});
 
@@ -421,13 +428,11 @@ export function buildRequestNewCode(service: PortalService): AsyncRequestHandler
 				}
 			});
 
-			// Send the new OTP email
-			const signInUrl = `${req.protocol}://${req.get('host')}${req.baseUrl}/enter-code`;
 			await sendAuthCodeNotification(service, email, {
-				authCode: otp,
-				expiryMinutes: '20',
-				caseReference: caseRecord?.reference || '',
-				signInUrl
+				securityCode: otp,
+				codeExpiry: '20',
+				planRef: caseRecord?.reference || '',
+				contactInfo: '0303 444 5000'
 			});
 
 			logger.info('New OTP requested and sent');
@@ -440,6 +445,8 @@ export function buildRequestNewCode(service: PortalService): AsyncRequestHandler
 		} catch {
 			logger.error('Error during new code request');
 			return res.render('views/login/enter-otp.njk', {
+				pageTitle: SECURITY_CODE_PAGE_TITLE,
+				pageHeading: SECURITY_CODE_PAGE_TITLE,
 				errors: { otp: { msg: 'Something went wrong. Please try again later.' } },
 				errorSummaryTitle: 'We could not send a new code',
 				errorSummary: [{ text: 'Something went wrong. Please try again later.', href: '#otp' }],

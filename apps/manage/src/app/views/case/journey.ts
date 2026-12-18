@@ -18,6 +18,7 @@ import {
 } from '../../util/journey-util.ts';
 import { EXAMINING_INSPECTOR_FIELDS } from '../../classes/case-field-mappings.ts';
 import { NUM_GW3_SUBMISSIONS_QUESTIONS } from '@pins/local-plans-database/src/seed/static-data/ids/document-set.ts';
+import { createGateway3DecisionQuestion, createQaInspectorQuestions } from './questions.ts';
 
 type JourneyWithReference = Journey & {
 	caseReference: string;
@@ -231,11 +232,14 @@ export function createGateway3ReportJourney(req: Request, response: JourneyRespo
 		throw Error('submissionData is null');
 	}
 	const submissionId = Number(String(req.params.question).split('-').at(-1));
+	const pageCaption = `${(req.params.reference as string).replace('-', '/')} - Gateway 3, submission ${submissionId}`;
+	const decisionQuestion = createGateway3DecisionQuestion(submissionId, pageCaption);
+
 	return new Journey({
 		journeyId: COMMON_CONSTS.GATEWAY_3_REPORT_JOURNEY_ID,
 		sections: [
 			new Section('Gateway 3 report', `gateway-3-submission-${submissionId}`)
-				.addQuestion(questions[`gateway3Decision-${submissionId}`])
+				.addQuestion(decisionQuestion)
 				.addQuestion(questions[`gateway3Documents-${submissionId}`])
 		],
 		journeyTemplate: 'views/layouts/forms-question.njk',
@@ -328,10 +332,33 @@ export function createGateway2WorkshopJourney(req: Request, response: JourneyRes
 
 export function createGateway2Journey(req: Request, response: JourneyResponse, questions: Record<string, any>) {
 	const gateway2Url = req.baseUrl + '/gateway-2';
-	const gateway2DocumntUrl = req.baseUrl + '/gateway-2/gateway-2/gateway2Documents';
-	const backUrl = COMMON_CONSTS.GATEWAY_2_DOCUMENT_QUESTIONS.includes(String(req.params.question))
-		? gateway2DocumntUrl
-		: gateway2Url;
+
+	//Hide the report upload and management
+	questions.gateway2Report.taskList = false;
+	questions.gateway2ReportManage.taskList = false;
+	console.log(questions.reportIssuedDate, 'here324', response);
+
+	// View link override
+	questions.reportIssuedDate.actionLink = {
+		href: `${gateway2Url}/report/${questions.gateway2ReportManage.url}`,
+		text: response.answers.reportIssuedDate ? 'View' : 'Add'
+	};
+
+	const gateway2DocumntUrl = req.baseUrl + '/gateway-2/gateway2Documents';
+	const timetableUrl = req.baseUrl + '/timetable';
+
+	const gateway2ReportManageUrl = `${gateway2Url}/report/${questions.gateway2ReportManage.url}`;
+
+	const backUrl =
+		COMMON_CONSTS.GATEWAY_2_DOCUMENT_QUESTIONS.includes(String(req.params.question)) ||
+		String(req.params.question) === String(questions.digitalSupportingMaterial.url)
+			? gateway2DocumntUrl
+			: String(req.params.question) === String(questions.gateway2Report.url)
+				? gateway2ReportManageUrl
+				: String(req.query.returnTo) === 'timetable'
+					? timetableUrl
+					: gateway2Url;
+
 	const gateway2Section = new Section('Gateway 2', 'gateway-2')
 		.addQuestion(questions.gateway2ExpectedDate)
 		.addQuestion(questions.gateway2ActualDate)
@@ -341,12 +368,17 @@ export function createGateway2Journey(req: Request, response: JourneyResponse, q
 	createGw2DocumentQuestions(questions).forEach((question) => {
 		gateway2Section.addQuestion(question).withCondition(() => false);
 	});
+	gateway2Section.addQuestion(questions.digitalSupportingMaterial).withCondition(() => false);
 	const journey = new Journey({
 		journeyId: COMMON_CONSTS.GATEWAY_2_JOURNEY_ID,
 		sections: [
 			gateway2Section,
 			new Section('Workshop', 'workshop').addQuestion(questions.gateway2WorkshopDocuments),
-			new Section('Report', 'report').addQuestion(questions.gateway2Report).addQuestion(questions.reportPublishedDate)
+			new Section('Gateway 2 report', 'report')
+				.addQuestion(questions.gateway2ReportManage)
+				.addQuestion(questions.gateway2Report)
+				.addQuestion(questions.reportIssuedDate)
+				.addQuestion(questions.reportPublishedDate)
 		],
 		journeyTemplate: 'views/layouts/forms-question.njk',
 		taskListTemplate: 'views/layouts/case-overview.njk',
@@ -439,27 +471,23 @@ export function createExaminationJourney(req: Request, response: JourneyResponse
 				.addQuestion(questions.programmeOfficerDetailsExam)
 				.addQuestion(questions.examinationWebsite)
 				.addQuestion(questions.examinationDocumentsCheck),
-			// LP-1018: the legacy numbered inspector rows are replaced by the add
-			// examining inspector journey; the section is kept (without questions) so
-			// the tab still renders the 'Inspectors' heading with the add link
-			new Section('Inspectors', 'inspectors'),
+			new Section('Inspectors', 'inspectors')
+				.addQuestion(questions.examiningInspector1)
+				.addQuestion(questions.examiningInspector2)
+				.addQuestion(questions.examiningInspector3)
+				.addQuestion(questions.examiningInspectorAppointmentDate),
 			new Section('Hearings', 'hearings').addQuestion(questions.miqs),
 			new Section('Letters', 'letters')
 				.addQuestion(questions.letterSentToMHCLGDate)
 				.addQuestion(questions.letterIssueDate),
 			new Section('QA', 'QA')
-				.addQuestion(questions.qaDate)
-				.addQuestion(questions.qaInspector1)
-				.addQuestion(questions.qaInspector2)
-				.addQuestion(questions.qaInspector3)
-				.addQuestion(questions.sentToPanelDate)
-				.addQuestion(questions.panelResponseSentToInspector),
+				.addQuestion(questions.qaDateExam)
+				.addQuestion(questions.sentToPanelDateExam)
+				.addQuestion(questions.panelResponseSentToInspectorExam),
 			new Section('Fact Check', 'fact-check')
-				.addQuestion(questions.factCheckDateReceivedFromInspector)
-				.addQuestion(questions.factCheckDueDate)
-				.addQuestion(questions.factCheckActualDate)
-				.addQuestion(questions.factCheckReceivedBackFromLPADate)
-				.addQuestion(questions.finalReportIssueDate),
+				.addQuestion(questions.factCheckDateReceivedFromInspectorExam)
+				.addQuestion(questions.factCheckDueDateExam)
+				.addQuestion(questions.factCheckReceivedBackFromLPADateExam),
 			new Section('Outcome', 'outcome')
 				.addQuestion(questions.isSoundNavigation)
 				.addQuestion(questions.examinationReport)
@@ -470,13 +498,7 @@ export function createExaminationJourney(req: Request, response: JourneyResponse
 				.addQuestion(questions.adoptionDateOutcome)
 				.addQuestion(questions.approvedForCILDateOutcome)
 				.endMultiQuestionCondition('report-uploaded'),
-			pauseSection,
-			new Section('Important dates for this plan', 'important-dates')
-				.addQuestion(questions.withdrawnDate)
-				.addQuestion(questions.isSound)
-				.addQuestion(questions.soundUnsoundDate)
-				.addQuestion(questions.adoptionDate)
-				.addQuestion(questions.approvedForCILDate)
+			pauseSection
 		],
 		journeyTemplate: 'views/layouts/forms-question.njk',
 		taskListTemplate: 'views/layouts/case-overview.njk',
@@ -586,6 +608,17 @@ export function createTimetableJourney(req: Request, response: JourneyResponse, 
 	const sortedPauses = sortByDateColumn(pauseData as { [key: string]: any }[], 'createdAt');
 	const latestPause = sortedPauses.at(-1);
 
+	const gateway2Url = req.baseUrl + `/${COMMON_CONSTS.GATEWAY_2_JOURNEY_ID}`;
+
+	// Hide the G2 report management
+	questions.gateway2ReportManage.taskList = false;
+
+	//override action
+	questions.reportIssuedDate.actionLink = {
+		href: `${gateway2Url}/report/${questions.gateway2ReportManage.url}?returnTo=timetable`,
+		text: 'View'
+	};
+
 	const factCheckSection = new Section('Fact Check', 'fact-check')
 		.addQuestion(questions.factCheckDateReceivedFromInspector)
 		.addQuestion(questions.factCheckDueDate)
@@ -617,6 +650,7 @@ export function createTimetableJourney(req: Request, response: JourneyResponse, 
 				.addQuestion(questions.gateway2ActualDate)
 				.addQuestion(questions.gateway2WorkshopDates)
 				.addQuestion(questions.reportIssuedDate)
+				.addQuestion(questions.gateway2ReportManage)
 				.addQuestion(questions.reportPublishedDate),
 			new Section('Gateway 3', 'gateway-3')
 				.addQuestion(questions.timetableGateway3ExpectedDate)
@@ -758,10 +792,42 @@ export function createGateway3AssessorJourney(req: Request, response: JourneyRes
 }
 
 /**
- * The add examining inspector journey for the examination tab's Inspectors section
- * (LP-1018). It follows the gateway assessor journeys: the answer is kept in the
- * session and saved from the "Confirm and send notification" page (see examining-inspector.ts).
+ * The add QA inspector journey for the examination tab's QA section. Answers are kept in
+ * the session and saved from the "Confirm QA inspector details" page (see qa-inspector.ts).
  */
+export function createQaInspectorJourney(req: Request, response: JourneyResponse, questions: Record<string, any>) {
+	const examinationUrl = `${req.baseUrl}/examination`;
+	const qaInspectorUrl = `${examinationUrl}/${COMMON_CONSTS.QA_INSPECTOR_BASE_PATH}`;
+	// LPBO-478 QA fix: show the plan reference as the page caption above each question
+	const planReference = typeof req.params.reference === 'string' ? req.params.reference : '';
+	const qaQuestions: Record<string, any> = createQaInspectorQuestions(planReference);
+	// keep the inspector options loaded into the shared question for this request
+	qaQuestions.qaInspectorName.options = questions.qaInspectorName.options;
+
+	const journey = new Journey({
+		journeyId: COMMON_CONSTS.QA_INSPECTOR_JOURNEY_ID,
+		sections: [
+			new Section('QA inspector', COMMON_CONSTS.QA_INSPECTOR_SECTION)
+				.addQuestion(qaQuestions.qaInspectorName)
+				.addQuestion(qaQuestions.qaInspectorAppointmentDate)
+		],
+		// after answering the questions, go to the "Confirm QA inspector details" page
+		taskListUrl: 'check',
+		journeyTemplate: 'views/layouts/forms-question.njk',
+		taskListTemplate: 'views/layouts/forms-check-your-answers.njk',
+		journeyTitle: 'QA inspector',
+		returnToListing: false,
+		makeBaseUrl: () => qaInspectorUrl,
+		initialBackLink: examinationUrl,
+		response
+	});
+
+	if (req.session) {
+		req.session.currentJourney = COMMON_CONSTS.QA_INSPECTOR_JOURNEY_ID;
+	}
+	return getBackLinksAndSetReference(journey, examinationUrl, req.params.reference);
+}
+
 export function createExaminingInspectorJourney(
 	req: Request,
 	response: JourneyResponse,
@@ -850,7 +916,8 @@ const gateway2QuestionNames = new Set<string>([
 	'evidenceOnEngagement',
 	'planContent',
 	'evidenceAndProgress',
-	'latestPoliciesMap'
+	'latestPoliciesMap',
+	'digitalSupportingMaterial'
 ]);
 
 const gateway3QuestionNames = new Set<string>([
@@ -883,10 +950,16 @@ const examinationQuestionNames = new Set<string>([
 	'qaInspector3',
 	'sentToPanelDate',
 	'panelResponseSentToInspector',
+	'qaDateExam',
+	'sentToPanelDateExam',
+	'panelResponseSentToInspectorExam',
 	'factCheckDateReceivedFromInspector',
 	'factCheckDueDate',
 	'factCheckActualDate',
 	'factCheckReceivedBackFromLPADate',
+	'factCheckDateReceivedFromInspectorExam',
+	'factCheckDueDateExam',
+	'factCheckReceivedBackFromLPADateExam',
 	'finalReportIssueDate',
 	'withdrawnDate',
 	'isSound',
@@ -896,6 +969,8 @@ const examinationQuestionNames = new Set<string>([
 	'examinationReport',
 	'miqs'
 ]);
+
+const qaInspectorQuestionNames = new Set<string>(['qaInspectorName', 'qaInspectorAppointmentDate']);
 
 export const journeyQuestions = {
 	[COMMON_CONSTS.OVERVIEW_JOURNEY_ID]: overviewQuestionNames,
@@ -907,5 +982,6 @@ export const journeyQuestions = {
 	[COMMON_CONSTS.GATEWAY_3_REPORT_JOURNEY_ID]: gateway3QuestionNames,
 	[COMMON_CONSTS.EXAMINATION_JOURNEY_ID]: examinationQuestionNames,
 	[COMMON_CONSTS.EXAMINATION_HEARING_JOURNEY_ID]: examinationQuestionNames,
-	[COMMON_CONSTS.EXAMINATION_PAUSE_JOURNEY_ID]: examinationQuestionNames
+	[COMMON_CONSTS.EXAMINATION_PAUSE_JOURNEY_ID]: examinationQuestionNames,
+	[COMMON_CONSTS.QA_INSPECTOR_JOURNEY_ID]: qaInspectorQuestionNames
 };

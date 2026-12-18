@@ -5,8 +5,8 @@ class SubmissionFailurePage extends BasePage {
 		super('/error/submission-failure');
 	}
 
-	get returnToPlanLink() {
-		return cy.getByData('submission-failure-return-link');
+	get contactUsLink() {
+		return cy.getByData('submission-failure-phone');
 	}
 
 	visitForPlan(planReference: string) {
@@ -19,24 +19,15 @@ class SubmissionFailurePage extends BasePage {
 	verifyLoaded() {
 		super.verifyLoaded();
 		this.verifyHeading('Sorry, there is a problem with the service');
-		this.returnToPlanLink.should('be.visible');
 	}
 
 	verifyContent() {
 		this.verifyMainContains(
-			"Something went wrong and your submission wasn't completed. Your answers have been saved.",
-			'You can return to your plan and try again.',
-			'Contact the Planning Inspectorate Customer Support if you have any questions:',
-			'Phone:'
+			'Try again later.',
+			'We could not complete your submission but we have saved your documents.',
+			'If you have any questions, contact us.'
 		);
-		cy.getByData('submission-failure-phone')
-			.should('be.visible')
-			.and('have.text', '0303 444 5000')
-			.and('have.attr', 'href', 'tel:03034445000');
-	}
-
-	returnToPlan(planReference: string) {
-		this.returnToPlanLink.should('have.attr', 'href', `/manage-local-plans/${planReference}`).click();
+		this.contactUsLink.should('be.visible').and('have.attr', 'href', '/contact');
 	}
 }
 

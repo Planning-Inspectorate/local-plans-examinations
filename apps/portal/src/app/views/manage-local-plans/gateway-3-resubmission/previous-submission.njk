@@ -15,11 +15,11 @@
             </h1>
             <p class="govuk-body govuk-!-margin-top-2 govuk-!-margin-bottom-6">
                 {% if statusTag %}
-                    <strong class="{{ statusTag.class }}" data-cy="status-tag">{{ statusTag.label }}</strong>
+                    <strong class="{{ statusTag.class }} pins-tag--nowrap" data-cy="status-tag">{{ statusTag.label }}</strong>
                 {% else %}
                     {{ govukTag({
                         text: "Resubmission required",
-                        classes: "govuk-tag govuk-tag--red"
+                        classes: "govuk-tag govuk-tag--red pins-tag--nowrap"
                     }) }}
                 {% endif %}
             </p>
@@ -37,39 +37,31 @@
                 <dt class="govuk-summary-list__key govuk-!-width-one-third"><strong>Submission {{ reportSubmissionNumber }} report</strong></dt>
                 <dd class="govuk-summary-list__value">
                     {% if reportDocuments.length === 1 %}
-                        <a href="{{ reportDocuments[0].downloadUrl }}" class="govuk-link" data-cy="download-report">{{ reportDocuments[0].fileName }}</a>
-                        {% if reportDocuments[0].dateIssued %}
-                            ({% if isInitialSubmission %}issued{% else %}shared on{% endif %} {{ reportDocuments[0].dateIssued }})
-                        {% endif %}
+                        <a href="{{ reportDocuments[0].downloadUrl }}" class="govuk-link" data-cy="download-report">View report<span class="govuk-visually-hidden"> for submission {{ reportSubmissionNumber }}</span></a>
                     {% else %}
-                        <ul class="govuk-list govuk-list--bullet">
+                        <ul class="govuk-list govuk-list--bullet govuk-!-margin-bottom-0">
                             {% for doc in reportDocuments %}
-                                <li>
-                                    <a href="{{ doc.downloadUrl }}" class="govuk-link" data-cy="download-report">{{ doc.fileName }}</a>
-                                    {% if doc.dateIssued %}
-                                        ({% if isInitialSubmission %}issued{% else %}shared on{% endif %} {{ doc.dateIssued }})
-                                    {% endif %}
-                                </li>
+                                <li><a href="{{ doc.downloadUrl }}" class="govuk-link" data-cy="download-report">{{ doc.fileName }}</a></li>
                             {% endfor %}
                         </ul>
+                    {% endif %}
+                    {% if reportDocuments[0].dateIssued %}
+                        (issued {{ reportDocuments[0].dateIssued }})
                     {% endif %}
                 </dd>
             </div>
             {% endif %}
-            {% if previousSubmissions and previousSubmissions.length > 0 %}
-            <div class="govuk-summary-list__row" data-cy="previous-submissions-row">
-                <dt class="govuk-summary-list__key govuk-!-width-one-third"><strong>Previous submissions</strong></dt>
+            {% for submission in previousSubmissions %}
+            <div class="govuk-summary-list__row" data-cy="previous-submission-row-{{ submission.number }}">
+                <dt class="govuk-summary-list__key govuk-!-width-one-third"><strong>Submission {{ submission.number }}</strong></dt>
                 <dd class="govuk-summary-list__value">
-                    {% for submission in previousSubmissions %}
-                        <a href="{{ submission.url }}" class="govuk-link">Submission {{ submission.number }}</a>
-                        {% if submission.submittedDate %}
-                            (submitted on {{ submission.submittedDate }})
-                        {% endif %}
-                        {% if not loop.last %}<br>{% endif %}
-                    {% endfor %}
+                    <a href="{{ submission.url }}" class="govuk-link" data-cy="view-all-documents">View all documents<span class="govuk-visually-hidden"> for submission {{ submission.number }}</span></a>
+                    {% if submission.submittedDate %}
+                        (submitted {{ submission.submittedDate }})
+                    {% endif %}
                 </dd>
             </div>
-            {% endif %}
+            {% endfor %}
         </dl>
 
         <hr class="govuk-section-break govuk-section-break--visible govuk-!-margin-bottom-6">
@@ -93,7 +85,7 @@
                             {% for doc in section.documents %}
                                 <tr class="govuk-table__row">
                                     <td class="govuk-table__cell govuk-!-width-one-third">{{ doc.title }}</td>
-                                    <td class="govuk-table__cell" style="overflow-wrap: break-word; word-break: break-word">
+                                    <td class="govuk-table__cell govuk-!-text-break-word">
                                         {% if doc.files and doc.files.length > 0 %}
                                             {% if doc.files.length === 1 %}
                                                 <a href="{{ doc.files[0].downloadUrl }}" class="govuk-link">{{ doc.files[0].fileName }}</a>
@@ -122,7 +114,7 @@
             <dl class="govuk-summary-list" data-cy="new-documents-table">
                 <div class="govuk-summary-list__row" data-cy="documents-row">
                     <dt class="govuk-summary-list__key"><strong>Documents</strong></dt>
-                    <dd class="govuk-summary-list__value" style="overflow-wrap: break-word; word-break: break-word">
+                    <dd class="govuk-summary-list__value">
                         {% if resubmissionDocuments.length === 1 %}
                             <a href="{{ resubmissionDocuments[0].downloadUrl }}" class="govuk-link">{{ resubmissionDocuments[0].fileName }}</a>
                         {% else %}

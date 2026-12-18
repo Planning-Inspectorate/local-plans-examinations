@@ -4,12 +4,10 @@ import { gateway2DateAnswers, seededGateway2Workshop, workshopSetUp } from './ga
 import { gateway3CompletionDate, gateway3DateAnswers } from './gateway-3.ts';
 import {
 	actualSubmissionDate,
-	examinationFactCheckDates,
 	examinationImportantDates,
 	examinationLetterDates,
 	expectedSubmissionDate,
 	hearingDateAndTime,
-	QADateAnswers,
 	seededExaminationHearing,
 	seededRestartedExamination
 } from './examination.ts';
@@ -60,7 +58,35 @@ export const seededTimetable = {
 type TimetableRow = { row: string; display: string | string[]; path?: string };
 
 const dateRows = (section: string, answers: Required<TimetableRow>[]) =>
-	answers.map((answer) => ({ ...answer, path: `timetable/${section}/${answer.path}` }));
+	answers.map((answer) => ({
+		...answer,
+		path: answer.path?.startsWith('gateway-2/') ? answer.path : `timetable/${section}/${answer.path}`
+	}));
+
+// The Timetable journey renders the shared QA and fact-check questions with their
+// original copy, which differs from the examination tab's LPBO-478 rows kept in
+// fixtures/manage/examination.ts, so this fixture keeps its own versions.
+const timetableQADateAnswers: Required<TimetableRow>[] = [
+	{ row: 'Report sent to QA inspector', display: '4 December 2026', path: 'qa-date' },
+	{ row: 'Sent to panel date', display: '5 December 2026', path: 'report-sent-to-panel-date' },
+	{ row: 'QA panel response sent to Inspector', display: '6 December 2026', path: 'panel-response-to-inspector-date' }
+];
+
+const timetableFactCheckDates: Required<TimetableRow>[] = [
+	{
+		row: 'Fact Check date received from Inspector',
+		display: '1 October 2026',
+		path: 'fact-check-date-received-from-inspector'
+	},
+	{ row: 'Fact Check due date', display: '1 November 2026', path: 'fact-check-due-date' },
+	{ row: 'Fact Check actual date', display: '1 December 2026', path: 'fact-check-actual-date' },
+	{
+		row: 'Fact Check received back from LPA',
+		display: '2 December 2026',
+		path: 'fact-check-received-back-from-lpa-date'
+	},
+	{ row: 'Final report issue date', display: '3 December 2026', path: 'final-report-issue-date' }
+];
 
 export const timetableSections: Record<string, TimetableRow[]> = {
 	Timetable: dateRows('timetable', [gateway1DateAnswers.noticeOfIntention]),
@@ -78,7 +104,11 @@ export const timetableSections: Record<string, TimetableRow[]> = {
 			path: 'gateway-2'
 		},
 		...dateRows('gateway-2', [
-			{ row: 'Report issued date', display: '1 September 2026', path: 'gateway-2-report-issued-date' },
+			{
+				row: 'Report issued',
+				display: '1 September 2026',
+				path: 'gateway-2/report/gateway-2-report-manage?returnTo=timetable'
+			},
 			gateway2DateAnswers.reportPublishedDate
 		])
 	],
@@ -99,9 +129,9 @@ export const timetableSections: Record<string, TimetableRow[]> = {
 		},
 		...dateRows('examination', examinationLetterDates)
 	],
-	QA: dateRows('QA', Object.values(QADateAnswers)),
+	QA: dateRows('QA', timetableQADateAnswers),
 	'Fact Check': [
-		...dateRows('fact-check', examinationFactCheckDates),
+		...dateRows('fact-check', timetableFactCheckDates),
 		{
 			row: 'Examination pause date',
 			display: '1 September 2026'

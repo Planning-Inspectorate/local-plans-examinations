@@ -20,12 +20,7 @@ describe('sendAuthCodeNotification', () => {
 	it('should skip sending when notifyClient is null', async () => {
 		const service = createMockService({ notifyClient: null });
 
-		await assert.doesNotReject(() =>
-			sendAuthCodeNotification(service, 'test@example.com', {
-				authCode: 'ABCDEFGH',
-				expiryMinutes: '20'
-			})
-		);
+		await assert.doesNotReject(() => sendAuthCodeNotification(service, 'test@example.com', {}));
 
 		assert.strictEqual(service.logger.warn.mock.callCount(), 1);
 	});
@@ -34,20 +29,20 @@ describe('sendAuthCodeNotification', () => {
 		const service = createMockService();
 
 		await sendAuthCodeNotification(service, 'user@example.com', {
-			authCode: 'XYZABCDE',
-			expiryMinutes: '15',
-			caseReference: 'PLAN-123456',
-			signInUrl: 'https://portal.example.com/login/enter-code'
+			securityCode: 'ABCDEFGH',
+			codeExpiry: '20',
+			planRef: 'PLAN-123456',
+			contactInfo: ''
 		});
 
 		assert.strictEqual(service.notifyClient.sendAuthCode.mock.callCount(), 1);
 		const [email, personalisation, reference] = service.notifyClient.sendAuthCode.mock.calls[0].arguments;
 		assert.strictEqual(email, 'user@example.com');
 		assert.deepStrictEqual(personalisation, {
-			authCode: 'XYZABCDE',
-			expiryMinutes: '15',
-			caseReference: 'PLAN-123456',
-			signInUrl: 'https://portal.example.com/login/enter-code'
+			securityCode: 'ABCDEFGH',
+			codeExpiry: '20',
+			planRef: 'PLAN-123456',
+			contactInfo: ''
 		});
 		assert.strictEqual(reference, 'portal-login:PLAN-123456');
 		assert.strictEqual(service.logger.info.mock.callCount(), 1);
@@ -59,10 +54,10 @@ describe('sendAuthCodeNotification', () => {
 		const service = createMockService();
 
 		await sendAuthCodeNotification(service, 'user@example.com', {
-			authCode: 'XYZABCDE',
-			expiryMinutes: '15',
-			caseReference: '',
-			signInUrl: 'https://portal.example.com/login/enter-code'
+			securityCode: 'ABCDEFGH',
+			codeExpiry: '20',
+			planRef: '',
+			contactInfo: ''
 		});
 
 		assert.strictEqual(service.notifyClient.sendAuthCode.mock.calls[0].arguments[2], undefined);
@@ -78,8 +73,10 @@ describe('sendAuthCodeNotification', () => {
 		await assert.rejects(
 			() =>
 				sendAuthCodeNotification(service, 'test@example.com', {
-					authCode: 'ABCDEFGH',
-					expiryMinutes: '20'
+					securityCode: 'ABCDEFGH',
+					codeExpiry: '20',
+					planRef: 'PLAN-123456',
+					contactInfo: ''
 				}),
 			(err) => err === originalError
 		);
@@ -103,9 +100,10 @@ describe('sendAuthCodeNotification', () => {
 		await assert.rejects(
 			() =>
 				sendAuthCodeNotification(service, 'test@example.com', {
-					authCode: 'ABCDEFGH',
-					expiryMinutes: '20',
-					caseReference: 'PLAN-123456'
+					securityCode: 'ABCDEFGH',
+					codeExpiry: '20',
+					planRef: 'PLAN-123456',
+					contactInfo: ''
 				}),
 			(err) => {
 				assert.strictEqual(err, notifyError);

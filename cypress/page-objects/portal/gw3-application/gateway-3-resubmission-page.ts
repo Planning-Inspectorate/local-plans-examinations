@@ -29,19 +29,64 @@ export class Gateway3ResubmissionPage extends PortalPlanBasePage {
 		return cy.getByData('submission-report-row');
 	}
 
-	get previousSubmissionsRow() {
-		return cy.getByData('previous-submissions-row');
-	}
-
 	pathFor(planReference: string) {
 		return `/manage-local-plans/${planReference}/gateway-3-resubmission`;
 	}
 
 	verifyLoaded(submissionNumber?: string) {
 		super.verifyLoaded();
-		const expectedHeading = submissionNumber ? `Gateway 3 submission ${submissionNumber}` : 'Gateway 3 submission';
+		const expectedHeading = submissionNumber ? `Gateway 3, submission ${submissionNumber}` : 'Gateway 3, submission';
 
 		this.verifyHeading(expectedHeading);
+	}
+
+	// LPBO-467: the resubmission and previous-submission pages show the BO report
+	// as a single 'View report' link and each previous submission as its own
+	// 'View all documents' row in descending order.
+
+	submissionRow(submissionNumber: number) {
+		return cy.getByData(`previous-submission-row-${submissionNumber}`);
+	}
+
+	verifyReportLinkRow(submissionNumber: number) {
+		this.reportRow.should('be.visible').within(() => {
+			cy.get('.govuk-summary-list__key').should('contain.text', `Submission ${submissionNumber} report`);
+			cy.getByData('download-report').should('be.visible').and('contain.text', 'View report');
+		});
+	}
+
+	verifySubmissionRow(submissionNumber: number, planReference: string, submittedDate: string) {
+		this.submissionRow(submissionNumber)
+			.should('be.visible')
+			.within(() => {
+				cy.get('.govuk-summary-list__key').should('contain.text', `Submission ${submissionNumber}`);
+				cy.getByData('view-all-documents')
+					.should('contain.text', 'View all documents')
+					.and(
+						'have.attr',
+						'href',
+						`/manage-local-plans/${planReference}/gateway-3-resubmission/submission/${submissionNumber}`
+					);
+			});
+		this.submissionRow(submissionNumber).should('contain.text', `(submitted ${submittedDate})`);
+	}
+
+	clickPreviousSubmissionRow(submissionNumber: number) {
+		this.submissionRow(submissionNumber).within(() => {
+			cy.getByData('view-all-documents').click();
+		});
+	}
+
+	// Asserts the previous-submission rows appear in the given descending order
+	verifySubmissionRowsOrder(submissionNumbers: number[]) {
+		this.previousSubmissionTable.find('.govuk-summary-list__key').then(($keys) => {
+			const rowTexts = Cypress._.map($keys, (el) => (el.textContent ?? '').trim());
+			const indices = submissionNumbers.map((n) => rowTexts.indexOf(`Submission ${n}`));
+			indices.forEach((index, i) => expect(index, `row for submission ${submissionNumbers[i]}`).to.be.greaterThan(-1));
+			for (let i = 1; i < indices.length; i++) {
+				expect(indices[i - 1], 'rows appear in descending submission order').to.be.lessThan(indices[i]);
+			}
+		});
 	}
 
 	verifySaveAndComeBackLink(href: string) {
@@ -89,10 +134,6 @@ export class Gateway3ResubmissionPage extends PortalPlanBasePage {
 		});
 	}
 
-	clickPreviousSubmission(submissionNumber: number) {
-		this.previousSubmissionsRow.contains('a', `Submission ${submissionNumber}`).click();
-	}
-
 	verifyReport(submissionNumber: number, fileNames: string[], dateText: string) {
 		this.reportRow.should('be.visible').within(() => {
 			cy.get('.govuk-summary-list__key').should('contain.text', `Submission ${submissionNumber} report`);
@@ -102,23 +143,9 @@ export class Gateway3ResubmissionPage extends PortalPlanBasePage {
 		this.reportRow.should('contain.text', dateText);
 	}
 
-	verifyPreviousSubmissions(planReference: string, submittedDates: string[]) {
-		this.previousSubmissionsRow.should('be.visible').within(() => {
-			cy.get('a').should('have.length', submittedDates.length);
-			submittedDates.forEach((_, index) => {
-				const number = index + 1;
-				cy.get('a')
-					.eq(index)
-					.should('have.text', `Submission ${number}`)
-					.and('have.attr', 'href', `/manage-local-plans/${planReference}/gateway-3-resubmission/submission/${number}`);
-			});
-		});
-		submittedDates.forEach((date) => this.previousSubmissionsRow.should('contain.text', `(submitted on ${date})`));
-	}
-
-	verifyFileDownloads(container: Cypress.Chainable, fileName: string) {
+	verifyFileDownloads(container: Cypress.Chainable, fileName: string, linkText: string = fileName) {
 		container
-			.contains('a', fileName)
+			.contains('a', linkText)
 			.should('be.visible')
 			.invoke('attr', 'href')
 			.then((href) => {

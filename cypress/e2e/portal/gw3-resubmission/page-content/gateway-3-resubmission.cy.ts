@@ -1,4 +1,5 @@
 import { portalLogin } from '../../../../flows/portal/login-flow.ts';
+import { SUBMISSION_1 } from '../../../../flows/portal/gateway-3-resubmission-flow.ts';
 import { gateway3ResubmissionPage } from '../../../../page-objects/portal/gw3-application/gateway-3-resubmission-page.ts';
 import type { PlanDetailsFixture } from '../../../../fixtures/portal/types.ts';
 
@@ -20,15 +21,14 @@ describe('Gateway 3 resubmission page content', () => {
 			gateway3ResubmissionPage.verifyBackLink(`/manage-local-plans/${plan.urlReference}`);
 			gateway3ResubmissionPage.verifyCaption(plan.title);
 			gateway3ResubmissionPage.verifyResubmissionTag();
-			gateway3ResubmissionPage.verifyResubmissionData(gateway3ResubmissionPage.previousSubmissionTable, [
-				['Submission 1 report', 'GW3Report-PLAN-001.pdf', '(shared on 15 October 2026)'],
-				['Previous submissions', 'Submission 1', '(submitted on 1 October 2026)']
-			]);
+			// LPBO-467: single 'View report' link with the issued date, then each
+			// previous submission as its own row
+			gateway3ResubmissionPage.verifyReportLinkRow(1);
+			gateway3ResubmissionPage.reportRow.should('contain.text', `(issued ${SUBMISSION_1.reportDate})`);
+			gateway3ResubmissionPage.verifySubmissionRow(1, plan.urlReference, SUBMISSION_1.date);
 			gateway3ResubmissionPage.verifySaveAndComeBackLink(`/manage-local-plans/${plan.urlReference}`);
 			gateway3ResubmissionPage.verifySubHeading('New or updated documents');
-			gateway3ResubmissionPage.verifyMainContains(
-				'Add any new documents or updated documents that are relevant to your resubmission as outlined in the report.'
-			);
+			gateway3ResubmissionPage.verifyMainContains('Add any new or updated documents as indicated in your report.');
 			gateway3ResubmissionPage.verifyDocTableRows(gateway3ResubmissionPage.newDocumentsTable, [
 				{ document: 'Documents', status: 'Not added', addCy: 'add-documents' }
 			]);

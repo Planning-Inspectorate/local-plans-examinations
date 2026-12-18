@@ -31,36 +31,65 @@
 			<span class="govuk-caption-l">{{ reference }}</span>
 			<h1 class="govuk-heading-l">{{ question.question }}</h1>
 
-			{% if resubmissionDocumentFiles %}
-			{% set documentGroups = [
-				{
-					id: "resubmission-documents",
-					heading: resubmissionDocumentsLabel,
-					description: "These are the documents for this resubmission.",
-					data: resubmissionDocumentData,
-					files: resubmissionDocumentFiles
-				}
-			] %}
+			{% if isResubmission %}
+				<dl class="govuk-summary-list govuk-summary-list--no-border govuk-!-margin-bottom-6">
+					{% if previousSubmission %}
+						<div class="govuk-summary-list__row">
+							<dt class="govuk-summary-list__key"><strong>Submission {{ previousSubmission.number }}</strong></dt>
+							<dd class="govuk-summary-list__value">
+								{% if previousSubmission.reportUrl %}
+									<p class="govuk-body">
+										<a href="{{ previousSubmission.reportUrl }}" class="govuk-link">View report</a>
+										{% if previousSubmission.reportIssuedDate %}(issued on {{ previousSubmission.reportIssuedDate }}){% endif %}
+									</p>
+								{% endif %}
+								{% if previousSubmission.documentsSubmittedDate %}
+									<p class="govuk-body">
+										<a href="{{ previousSubmission.documentsUrl }}" class="govuk-link">View documents</a>
+										(submitted {{ previousSubmission.documentsSubmittedDate }})
+									</p>
+								{% endif %}
+							</dd>
+						</div>
+					{% endif %}
+				</dl>
+				<hr class="govuk-section-break govuk-section-break--visible govuk-section-break--l">
+				<h2 class="govuk-heading-l">New or updated documents</h2>
+
+				{% if resubmissionDocumentFiles.length %}
+					<ul class="govuk-list govuk-list--bullet">
+						{% for file in resubmissionDocumentFiles %}
+						<li>
+							<a href="{{ file.downloadUrl }}" class="govuk-link">{{ file.fileName }}</a>
+						</li>
+						{% endfor %}
+					</ul>
+				{% endif %}
 			{% else %}
 			{% set documentGroups = [
 				{
-					id: "required-documents",
-					heading: "Required information",
-					description: "You must add each of these documents as a link or an attachment before submitting.",
-					data: rowsMapRequiredData,
-					files: requiredDocumentFiles
+					id: "procedural-documents",
+					heading: "Procedural documents",
+					data: rowsMapProceduralData,
+					files: proceduralDocumentFiles
 				},
 				{
-					id: "optional-documents",
-					heading: "Optional documents",
-					description: "You can add these additional documents if they are relevant to your plan.",
-					data: optionDataMap,
-					files: optionalDocumentFiles
+					id: "consultation-documents",
+					heading: "Consultation documents",
+					data: rowsMapConsultationData,
+					files: consultationDocumentFiles
+				},
+				{
+					id: "plan-content-evidence-bg-documents",
+					heading: "Plan content, evidence and background",
+					data: rowsMapPlanContentData,
+					files: planContentDocumentFiles
 				}
 			] %}
 			{% endif %}
 
 			{% for group in documentGroups %}
+				{% if group.data %}
 				<div id="{{ group.id }}">
 					<h2 class="govuk-heading-l">{{ group.heading }}</h2>
 					<p class="govuk-body">{{ group.description }}</p>
@@ -73,24 +102,16 @@
 
 						{% if files and files.length %}
 							{% set fileNames = [] %}
-							{% set viewActions = [] %}
 
 							{% for file in files %}
 								{% set _ = fileNames.push('<a class="govuk-link" href="' + (file.downloadUrl | escape) + '">' + (file.fileName | escape) + '</a>') %}
-								{% set _ = viewActions.push({
-									href: file.downloadUrl,
-									text: "View",
-									visuallyHiddenText: file.fileName,
-									attributes: { "data-cy": "view-document-link" }
-								}) %}
 							{% endfor %}
 
 							{% set _ = rows.push({
 								key: { html: keyHtml },
 								value: { html: fileNames | join("<br>") },
 								actions: {
-									classes: "pins-custom-file-reviewer-actions",
-									items: viewActions
+									classes: "pins-custom-file-reviewer-actions"
 								}
 							}) %}
 						{% elif examinationWebsiteLink and label == examinationWebsiteLink.label %}
@@ -110,13 +131,16 @@
 
 					{{ govukSummaryList({ rows: rows }) }}
 				</div>
+				{% endif %}
 			{% endfor %}
 
-			{{ govukButton({
-				text: "Issue decision",
-				href: issueDecisionUrl,
-				attributes: { "data-cy": "issue-decision-button" }
-			}) }}
+			{% if not isReadOnly %}
+				{{ govukButton({
+					text: "Select GW3 outcome",
+					href: issueDecisionUrl,
+					attributes: { "data-cy": "issue-decision-button" }
+				}) }}
+			{% endif %}
 		</div>
 	</div>
 {% endblock content %}

@@ -16,6 +16,7 @@ async function run() {
 	assertEnvironmentSmokeDatabase(config.db, {
 		actionName: 'Environment smoke case cleanup'
 	});
+
 	const dbClient = newDatabaseClient(config.db);
 
 	try {

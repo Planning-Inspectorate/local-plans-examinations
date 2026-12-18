@@ -17,6 +17,9 @@ export const COMMON_CONSTS = {
 	EXAMINATION_REPORT_QUESTION: 'examination-report',
 	EXAMINATION_REPORT_MANAGE_QUESTION: 'examination-report-manage',
 	EXAMINATION_PAUSE_JOURNEY_ID: 'examination-pause',
+	QA_INSPECTOR_JOURNEY_ID: 'qa-inspector',
+	QA_INSPECTOR_SECTION: 'qa-inspector',
+	QA_INSPECTOR_BASE_PATH: 'qa-inspector',
 	TIMETABLE_JOURNEY_ID: 'timetable',
 	OVERVIEW: 'overview',
 	GATEWAY_2_INFO: 'gateway2Info',
@@ -60,7 +63,10 @@ export const COMMON_CONSTS = {
 		'scoping-cons',
 		'cons-summ',
 		'summary-of-consultation',
-		'evidence-on-engagement'
+		'evidence-on-engagement',
+		'plan-content',
+		'evidence-and-progress',
+		'latest-policies-map'
 	]
 };
 export const GATEWAY_SUBMISSION_FILE_UPLOAD_LIMIT_BYTES = 250 * 1000 * 1000; // 250MB

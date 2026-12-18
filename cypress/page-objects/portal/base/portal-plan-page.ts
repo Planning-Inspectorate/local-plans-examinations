@@ -109,4 +109,11 @@ export class PortalPlanBasePage extends BasePage {
 		this.statusTag.should('be.visible').and('contain.text', status);
 		if (colour) this.statusTag.should('have.class', `govuk-tag--${colour}`);
 	}
+
+	verifyHyperlink(hyperlink: string) {
+		cy.get(`a[href="${hyperlink}"]`)
+			.should('be.visible')
+			.and('have.attr', 'href', `${hyperlink}`)
+			.and('have.attr', 'target', '_blank');
+	}
 }

@@ -23,13 +23,7 @@ export function formatDisplayDate(date: Date | null | undefined) {
 }
 
 export function renderNotFound(res: Response) {
-	return res.status(404).render('views/layouts/error', {
-		pageTitle: 'Page not found',
-		messages: [
-			'If you typed the web address, check it is correct.',
-			'If you pasted the web address, check you copied the entire address.'
-		]
-	});
+	return res.status(404).render('views/static/error/404-error');
 }
 
 export function fileUploaderSessionKey(req: ResubmissionRequest) {
@@ -140,4 +134,16 @@ export function getLpaResubmissionDocuments(documents: CaseDocument[], submissio
 	const allDocs = getGateway3SetDocuments(documents, submissionNumber);
 	const softDeletedDocs = allDocs.filter((d) => d.isDeleted);
 	return softDeletedDocs.length > 0 ? softDeletedDocs : allDocs;
+}
+
+/**
+ * Date a BO report was issued: the submission's completionDate, which the BO
+ * sets when it issues the decision. Falls back to the report upload date only
+ * when no completionDate has been recorded.
+ */
+export function getReportIssuedDate(
+	submission: { completionDate: Date | null } | undefined,
+	reportDoc: CaseDocument | undefined
+): Date | null | undefined {
+	return submission?.completionDate ?? reportDoc?.latestDocumentVersion?.dateCreated;
 }

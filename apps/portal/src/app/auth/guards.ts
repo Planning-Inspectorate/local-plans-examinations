@@ -18,6 +18,7 @@ export function exposeAuthToViews(req: Request, res: Response, next: NextFunctio
 
 export function checkCaseOwnership(service: PortalService): RequestHandler {
 	return async (req: Request, res: Response, next: NextFunction) => {
+		console.log('caseRecord1');
 		const rawRef = req.params.planReference;
 		const planReference = Array.isArray(rawRef) ? rawRef[0] : rawRef;
 		if (!planReference) {
@@ -34,13 +35,7 @@ export function checkCaseOwnership(service: PortalService): RequestHandler {
 		});
 
 		if (!caseRecord) {
-			return res.status(404).render('views/layouts/error', {
-				pageTitle: 'Page not found',
-				messages: [
-					'If you typed the web address, check it is correct.',
-					'If you pasted the web address, check you copied the entire address.'
-				]
-			});
+			return res.status(404).render('views/static/error/404-error');
 		}
 
 		return next();

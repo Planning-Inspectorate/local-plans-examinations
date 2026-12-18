@@ -11,11 +11,11 @@ export const issueGateway3ResubmissionDecisionInManage = (
 				const reviewDocumentsPath = `/case/${encodeURIComponent(reference)}/gateway-3/gateway-3-submission-2/gateway-3-review-documents-2`;
 
 				cy.visit(reviewDocumentsPath);
-				cy.contains('h1', 'Gateway 3 documents').should('be.visible');
+				cy.contains('h1', 'Gateway 3, submission 2').should('be.visible');
 				cy.get('main').should('contain.text', lpaFileName);
 				cy.get('[data-cy="issue-decision-button"]').should('be.visible').click();
 
-				cy.contains('h1', 'What is the outcome of your Gateway 3 decision').should('be.visible');
+				cy.contains('h1', 'What is the assessment outcome?').should('be.visible');
 				cy.get('[data-cy="answer-1"]').check();
 				cy.get('[data-cy="button-save-and-continue"]').click();
 
@@ -41,7 +41,7 @@ export const issueGateway3ResubmissionDecisionInManage = (
 					.should('contain.text', 'Proceed to examination');
 
 				cy.visit(reviewDocumentsPath);
-				cy.contains('h1', 'Gateway 3 documents').should('be.visible');
+				cy.contains('h1', 'Gateway 3, submission 2').should('be.visible');
 				cy.get('main').should('contain.text', lpaFileName).and('not.contain.text', reportFileName);
 			}
 		);

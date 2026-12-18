@@ -24,6 +24,7 @@
           attributes: { "data-cy": "virus-scan-in-progress-banner" }
       }) }}
   {% endif %}
+  
   <div class="govuk-grid-row">
     <div class="govuk-grid-column-full">
       {% if alerts %}
@@ -41,15 +42,25 @@
         classes: "govuk-button--secondary"
       }) }}
 
+      {% if question.title.includes('Gateway 2 report documents') %}
+        {% set dateColText =  "Date" %}
+      {% else %}
+        {% set dateColText =  "Received" %}
+      {% endif %}
+
       {{ govukTable({
         attributes: { "data-cy": "examination-report-documents" },
         head: [
           { text: "Document" },
-          { text: "Received" },
+          { text: dateColText },
           { text: "Actions" }
         ],
         rows: dataRows
       }) }}
+
+      {% if dataRows == '' %}
+        <p class='govuk-body'>No documents have been added yet.</p>
+      {% endif %}
     </div>
   </div>
 {% endblock content %}

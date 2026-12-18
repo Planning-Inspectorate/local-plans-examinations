@@ -68,7 +68,7 @@ front_door_config = {
 
 gov_notify = {
   templates = {
-    auth_id                       = "e57674eb-7830-4b71-9300-76fdac5ad13b"
+    auth_id                       = "0d168913-873d-4e8e-8f3a-3ecc5c228082"
     case_created                  = "9f258ed8-295d-421f-af9c-34d3e7f9cb1e"
     gw2_submission_id             = "aebb9331-0e0e-442c-ba51-f8adfd6cb90a"
     gw2_assessor_updated_assessor = "0a1fc765-4304-4f4e-a22a-69a09ed5d92f"

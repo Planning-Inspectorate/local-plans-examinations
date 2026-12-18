@@ -5,6 +5,7 @@ import { configureNunjucks } from '../../nunjucks.ts';
 import {
 	buildEnterEmailPage,
 	buildEnterOtpPage,
+	buildRequestNewCodePage,
 	buildRequestNewCode,
 	buildSubmitEmailPage,
 	buildSubmitOtpPage
@@ -35,7 +36,7 @@ function createMockService(overrides = {}) {
 		db: {
 			case: { findFirst: mock.fn(async () => ({ id: 1, reference: 'PLAN-123456' })) },
 			oneTimePassword: {
-				delete: mock.fn(),
+				deleteMany: mock.fn(async () => ({ count: 1 })),
 				findUnique: mock.fn(),
 				create: mock.fn(),
 				upsert: mock.fn(),
@@ -100,7 +101,10 @@ describe('buildEnterEmailPage', () => {
 		await handler(req, res);
 
 		assert.strictEqual(req.session.email, undefined);
-		assertRender(res, 'views/login/enter-email-page.njk');
+		assertRender(res, 'views/login/enter-email-page.njk', (data) => {
+			assert.strictEqual(data.pageHeading, 'Email address');
+			assert.strictEqual(data.emailQuestionText, 'Email address');
+		});
 	});
 });
 
@@ -114,7 +118,8 @@ describe('buildSubmitEmailPage', () => {
 		await handler(req, res);
 
 		const data = assertRender(res, 'views/login/enter-email-page.njk');
-		assert.strictEqual(data.pageHeading, 'Sign-in');
+		assert.strictEqual(data.pageHeading, 'Email address');
+		assert.strictEqual(data.emailQuestionText, 'Email address');
 		assert.strictEqual(data.errors.email.msg, 'Enter an email address in the correct format, like name@example.com');
 		assert.strictEqual(data.errorSummaryTitle, 'There is a problem');
 		assert.deepStrictEqual(data.errorSummary, [
@@ -133,15 +138,18 @@ describe('buildSubmitEmailPage', () => {
 		await handler(req, res);
 
 		const data = assertRender(res, 'views/login/enter-email-page.njk');
-		assert.strictEqual(data.pageHeading, 'Sign-in');
+		assert.strictEqual(data.pageHeading, 'Email address');
+		assert.strictEqual(data.emailQuestionText, 'Email address');
 		assert.strictEqual(data.errors.email.msg, 'Enter an email address in the correct format, like name@example.com');
 		assert.strictEqual(data.errorSummaryTitle, 'There is a problem');
 		assert.strictEqual(service.db.case.findFirst.mock.callCount(), 0);
 	});
 
-	it('should render an error without creating an OTP or sending email when email is not associated with a case', async () => {
+	it('should continue to the OTP page without sending a code when email is not associated with a case', async () => {
 		const service = createMockService();
 		service.db.case.findFirst.mock.mockImplementation(async () => null);
+		service.db.oneTimePassword.findUnique.mock.mockImplementation(async () => null);
+		service.db.oneTimePassword.upsert.mock.mockImplementation(async () => ({}));
 
 		const handler = buildSubmitEmailPage(service);
 		const req = createMockReq({ email: 'unknown@example.com' }, { email: 'previous@example.com' });
@@ -149,15 +157,11 @@ describe('buildSubmitEmailPage', () => {
 
 		await handler(req, res);
 
-		const data = assertRender(res, 'views/login/enter-email-page.njk');
-		assert.strictEqual(data.pageHeading, 'Sign-in');
-		assert.strictEqual(data.errors.email.msg, 'Enter an email address linked to a case on this service');
-		assert.strictEqual(data.errorSummaryTitle, 'There is a problem');
-		assert.deepStrictEqual(data.errorSummary, [{ text: 'We did not recognise that email address', href: '#email' }]);
-		assert.strictEqual(req.session.email, undefined);
+		assertRedirect(res, '/login/enter-code');
+		assert.strictEqual(req.session.email, 'unknown@example.com');
 		assert.strictEqual(service.db.oneTimePassword.findUnique.mock.callCount(), 0);
-		assert.strictEqual(service.notifyClient.sendAuthCode.mock.callCount(), 0);
 		assert.strictEqual(service.db.oneTimePassword.upsert.mock.callCount(), 0);
+		assert.strictEqual(service.notifyClient.sendAuthCode.mock.callCount(), 0);
 	});
 
 	it('should redirect to the OTP page when user is locked out', async () => {
@@ -245,7 +249,8 @@ describe('buildSubmitEmailPage', () => {
 		await handler(req, res);
 
 		const data = assertRender(res, 'views/login/enter-email-page.njk');
-		assert.strictEqual(data.pageHeading, 'Sign-in');
+		assert.strictEqual(data.pageHeading, 'Email address');
+		assert.strictEqual(data.emailQuestionText, 'Email address');
 		assert.match(data.errors.email.msg, /something went wrong/i);
 		assert.strictEqual(data.errorSummaryTitle, 'We could not sign you in');
 		assert.strictEqual(service.logger.error.mock.callCount(), 1);
@@ -472,7 +477,10 @@ describe('sign-in journey: enter email then enter-code page', () => {
 		const res = await submitEmailThenLoadCodePage(service, {});
 
 		assert.match(res.html, /We could not send a code\. Please request a new code\./);
-		assert.match(res.html, /Request a new code to sign in to test@example\.com\./);
+		assert.match(
+			res.html,
+			/If we recognise your email address, we(?:&#39;|')ll send you a code\. It may take a few minutes to arrive\./
+		);
 	});
 
 	it('shows no error when the code email is sent', async () => {
@@ -480,14 +488,20 @@ describe('sign-in journey: enter email then enter-code page', () => {
 
 		assert.doesNotMatch(res.html, /could not send a code/i);
 		assert.doesNotMatch(res.html, /There is a problem/);
-		assert.match(res.html, /We sent a code to test@example\.com/);
+		assert.match(
+			res.html,
+			/If we recognise your email address, we(?:&#39;|')ll send you a code\. It may take a few minutes to arrive\./
+		);
 	});
 
 	it('shows no error when Notify is switched off in settings', async () => {
 		const res = await submitEmailThenLoadCodePage(createService({ notifyClient: null }), {});
 
 		assert.doesNotMatch(res.html, /could not send a code/i);
-		assert.match(res.html, /We sent a code to test@example\.com/);
+		assert.match(
+			res.html,
+			/If we recognise your email address, we(?:&#39;|')ll send you a code\. It may take a few minutes to arrive\./
+		);
 	});
 
 	it('shows no error on a successful attempt after an earlier failed one', async () => {
@@ -507,7 +521,10 @@ describe('sign-in journey: enter email then enter-code page', () => {
 
 		assert.strictEqual(service.notifyClient.sendAuthCode.mock.callCount(), 2);
 		assert.doesNotMatch(res.html, /could not send a code/i);
-		assert.match(res.html, /We sent a code to test@example\.com/);
+		assert.match(
+			res.html,
+			/If we recognise your email address, we(?:&#39;|')ll send you a code\. It may take a few minutes to arrive\./
+		);
 	});
 
 	it('shows no error on a successful resubmit even without visiting the sign-in page', async () => {
@@ -569,8 +586,7 @@ describe('buildSubmitOtpPage', () => {
 		assert.strictEqual(res.status.mock.calls[0].arguments[0], 404);
 		assert.strictEqual(res.render.mock.callCount(), 1);
 		const [view, data] = res.render.mock.calls[0].arguments;
-		assert.strictEqual(view, 'views/layouts/error');
-		assert.strictEqual(data.pageTitle, 'Page not found');
+		assert.strictEqual(view, 'views/static/error/404-error');
 		assert.strictEqual(service.db.oneTimePassword.findUnique.mock.callCount(), 0);
 	});
 
@@ -583,7 +599,7 @@ describe('buildSubmitOtpPage', () => {
 		await handler(req, res);
 
 		const data = assertRender(res, 'views/login/enter-otp.njk');
-		assert.strictEqual(data.pageHeading, 'Enter your one-time password');
+		assert.strictEqual(data.pageHeading, 'Enter your security code');
 		assert.match(data.errors.otp.msg, /enter the code/i);
 		assert.strictEqual(data.errorSummaryTitle, 'There is a problem');
 		assert.strictEqual(service.db.oneTimePassword.findUnique.mock.callCount(), 0);
@@ -607,7 +623,7 @@ describe('buildSubmitOtpPage', () => {
 		assert.strictEqual(service.db.oneTimePassword.findUnique.mock.callCount(), 0);
 	});
 
-	it('should reject the OTP bypass when the email is not associated with an active case', async () => {
+	it('should show a generic code error when the email is not associated with an active case', async () => {
 		const service = createMockService({
 			environment: 'test',
 			auth: { otpBypassCode: '12345' }
@@ -623,10 +639,13 @@ describe('buildSubmitOtpPage', () => {
 
 		await handler(req, res);
 
-		assertRedirect(res, '/login/no-access');
+		const data = assertRender(res, 'views/login/enter-otp.njk');
+		assert.strictEqual(data.pageHeading, 'Enter your security code');
+		assert.strictEqual(data.errors.otp.msg, 'Enter the code we sent to you');
+		assert.strictEqual(data.errorSummaryTitle, 'There is a problem');
 		assert.strictEqual(req.session.isAuthenticated, undefined);
 		assert.strictEqual(req.session.authenticatedEmail, undefined);
-		assert.strictEqual(req.session.email, undefined);
+		assert.strictEqual(req.session.email, 'unknown@example.com');
 		assert.deepStrictEqual(service.db.case.findFirst.mock.calls[0].arguments[0], {
 			where: {
 				deletedDate: null,
@@ -636,7 +655,7 @@ describe('buildSubmitOtpPage', () => {
 		assert.strictEqual(service.db.oneTimePassword.findUnique.mock.callCount(), 0);
 	});
 
-	it('should reject OTP verification when the email is no longer associated with an active case', async () => {
+	it('should show a generic code error when the email is no longer associated with an active case', async () => {
 		const service = createMockService();
 		service.db.case.findFirst.mock.mockImplementation(async () => null);
 		service.db.oneTimePassword.findUnique.mock.mockImplementation(async () => ({
@@ -656,10 +675,13 @@ describe('buildSubmitOtpPage', () => {
 
 		await handler(req, res);
 
-		assertRedirect(res, '/login/no-access');
+		const data = assertRender(res, 'views/login/enter-otp.njk');
+		assert.strictEqual(data.pageHeading, 'Enter your security code');
+		assert.strictEqual(data.errors.otp.msg, 'Enter the code we sent to you');
+		assert.strictEqual(data.errorSummaryTitle, 'There is a problem');
 		assert.strictEqual(req.session.isAuthenticated, undefined);
 		assert.strictEqual(req.session.authenticatedEmail, undefined);
-		assert.strictEqual(req.session.email, undefined);
+		assert.strictEqual(req.session.email, 'unknown@example.com');
 		assert.strictEqual(service.db.oneTimePassword.findUnique.mock.callCount(), 0);
 	});
 
@@ -778,16 +800,17 @@ describe('buildSubmitOtpPage', () => {
 		await handler(req, res);
 
 		const data = assertRender(res, 'views/login/enter-otp.njk');
-		assert.strictEqual(data.pageHeading, 'Enter your one-time password');
+		assert.strictEqual(data.pageHeading, 'Enter your security code');
 		assert.strictEqual(data.errors.otp.msg, 'Enter the code we sent to you');
 		assert.strictEqual(data.errorSummaryTitle, 'There is a problem');
 		assert.deepStrictEqual(data.errorSummary, [{ text: 'Enter the code we sent to you', href: '#otp' }]);
 		assert.strictEqual(service.db.oneTimePassword.update.mock.callCount(), 0);
 	});
 
-	it('should not create an OTP or send email when requesting a new code for an unregistered address', async () => {
+	it('should not send a new code when requesting one for an unregistered address', async () => {
 		const service = createMockService();
 		service.db.case.findFirst.mock.mockImplementation(async () => null);
+		service.notifyClient.sendAuthCode.mock.mockImplementation(async () => {});
 		const handler = buildRequestNewCode(service);
 		const req = createMockReq({}, { email: 'unknown@example.com' });
 		const res = createMockRes();
@@ -795,9 +818,10 @@ describe('buildSubmitOtpPage', () => {
 		await handler(req, res);
 
 		assertRedirect(res, '/login/enter-code');
-		assert.strictEqual(service.db.oneTimePassword.delete.mock.callCount(), 0);
+		assert.strictEqual(service.db.oneTimePassword.deleteMany.mock.callCount(), 0);
 		assert.strictEqual(service.db.oneTimePassword.create.mock.callCount(), 0);
 		assert.strictEqual(service.notifyClient.sendAuthCode.mock.callCount(), 0);
+		assert.strictEqual(req.session.email, 'unknown@example.com');
 	});
 
 	it('should send a new code and show the new code message when resend succeeds', async () => {
@@ -811,8 +835,25 @@ describe('buildSubmitOtpPage', () => {
 		await handler(req, res);
 
 		assertRedirect(res, '/login/enter-code');
+		assert.strictEqual(service.db.oneTimePassword.deleteMany.mock.callCount(), 1);
+		assert.strictEqual(service.db.oneTimePassword.create.mock.callCount(), 1);
 		assert.strictEqual(service.notifyClient.sendAuthCode.mock.callCount(), 1);
 		assert.strictEqual(req.session.showNewCodeMessage, true);
+	});
+
+	it('should render the request a new code page for an email in session', async () => {
+		const handler = buildRequestNewCodePage();
+		const req = createMockReq({}, { email: 'test@example.com' });
+		const res = createMockRes();
+
+		await handler(req, res);
+
+		assertRender(res, 'views/login/request-new-code.njk', (data) => {
+			assert.strictEqual(data.pageTitle, 'Request a new code');
+			assert.strictEqual(data.pageHeading, 'Request a new code');
+			assert.strictEqual(data.userEmail, 'test@example.com');
+			assert.strictEqual(data.backLinkUrl, '/login/enter-code');
+		});
 	});
 
 	it('should render the delivery error and no new code message when resend fails', async () => {
@@ -852,7 +893,7 @@ describe('buildSubmitOtpPage', () => {
 		await handler(req, res);
 
 		const data = assertRender(res, 'views/login/enter-otp.njk');
-		assert.strictEqual(data.pageHeading, 'Enter your one-time password');
+		assert.strictEqual(data.pageHeading, 'Enter your security code');
 		assert.match(data.errors.otp.msg, /locked out/i);
 		assert.strictEqual(data.errorSummaryTitle, 'Your account is temporarily locked');
 		assert.strictEqual(service.db.oneTimePassword.update.mock.callCount(), 0);
@@ -875,7 +916,7 @@ describe('buildSubmitOtpPage', () => {
 		await handler(req, res);
 
 		const data = assertRender(res, 'views/login/enter-otp.njk');
-		assert.strictEqual(data.pageHeading, 'Enter your one-time password');
+		assert.strictEqual(data.pageHeading, 'Enter your security code');
 		assert.match(data.errors.otp.msg, /expired/i);
 		assert.strictEqual(data.errorSummaryTitle, 'Your code has expired');
 		assert.strictEqual(service.db.oneTimePassword.update.mock.callCount(), 0);
@@ -904,7 +945,7 @@ describe('buildSubmitOtpPage', () => {
 		assert.strictEqual(service.db.oneTimePassword.update.mock.callCount(), 1);
 		assert.strictEqual(res.render.mock.callCount(), 1);
 		const [, data] = res.render.mock.calls[0].arguments;
-		assert.strictEqual(data.pageHeading, 'Enter your one-time password');
+		assert.strictEqual(data.pageHeading, 'Enter your security code');
 		assert.match(data.errors.otp.msg, /Enter the code we sent to you/i);
 		assert.strictEqual(data.errorSummaryTitle, 'There is a problem');
 	});
@@ -936,7 +977,7 @@ describe('buildSubmitOtpPage', () => {
 
 		assert.strictEqual(service.db.oneTimePassword.update.mock.callCount(), 2);
 		const [, data] = res.render.mock.calls[0].arguments;
-		assert.strictEqual(data.pageHeading, 'Enter your one-time password');
+		assert.strictEqual(data.pageHeading, 'Enter your security code');
 		assert.match(data.errors.otp.msg, /locked out/i);
 		assert.strictEqual(data.errorSummaryTitle, 'Your account is temporarily locked');
 	});
@@ -985,7 +1026,7 @@ describe('buildSubmitOtpPage', () => {
 		await handler(req, res);
 
 		const data = assertRender(res, 'views/login/enter-otp.njk');
-		assert.strictEqual(data.pageHeading, 'Enter your one-time password');
+		assert.strictEqual(data.pageHeading, 'Enter your security code');
 		assert.match(data.errors.otp.msg, /something went wrong/i);
 		assert.strictEqual(data.errorSummaryTitle, 'We could not verify your code');
 		assert.strictEqual(service.logger.error.mock.callCount(), 1);
@@ -1007,8 +1048,7 @@ describe('buildEnterOtpPage', () => {
 		assert.strictEqual(res.status.mock.calls[0].arguments[0], 404);
 		assert.strictEqual(res.render.mock.callCount(), 1);
 		const [view, data] = res.render.mock.calls[0].arguments;
-		assert.strictEqual(view, 'views/layouts/error');
-		assert.strictEqual(data.pageTitle, 'Page not found');
+		assert.strictEqual(view, 'views/static/error/404-error');
 	});
 
 	it('should render enter-otp page when email is in session', async () => {
@@ -1019,7 +1059,7 @@ describe('buildEnterOtpPage', () => {
 		await handler(req, res);
 
 		assertRender(res, 'views/login/enter-otp.njk', (data) => {
-			assert.strictEqual(data.pageHeading, 'Enter your one-time password');
+			assert.strictEqual(data.pageHeading, 'Enter your security code');
 			assert.strictEqual(data.userEmail, 'test@example.com');
 			assert.strictEqual(data.errors, undefined);
 			assert.strictEqual(data.otpDeliveryFailed, false);
@@ -1047,8 +1087,10 @@ describe('buildEnterOtpPage', () => {
 		assert.match(data.errors.otp.msg, /could not send a code/i);
 		assert.strictEqual(data.errorSummaryTitle, 'There is a problem');
 		assert.deepStrictEqual(data.errorSummary, [{ text: data.errors.otp.msg, href: '#otp' }]);
-		assert.match(renderedHtml, /Request a new code to sign in to test@example\.com\./);
-		assert.doesNotMatch(renderedHtml, /We sent a code to test@example\.com/);
+		assert.match(
+			renderedHtml,
+			/If we recognise your email address, we(?:&#39;|')ll send you a code\. It may take a few minutes to arrive\./
+		);
 		assert.match(renderedHtml, /data-cy="request-new-code"/);
 		assert.strictEqual(req.session.otpDeliveryFailed, undefined);
 	});

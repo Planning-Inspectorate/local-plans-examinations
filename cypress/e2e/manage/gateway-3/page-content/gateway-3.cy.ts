@@ -4,7 +4,10 @@ import {
 	openSeededGateway3PageWithSubmissionDocuments
 } from '../../../../flows/manage/gateway-3-flow.ts';
 import {
+	gateway3DateAnswers,
+	gateway3DocumentsAnswer,
 	gateway3RequiredSubmissionDocuments,
+	gateway3Resubmission,
 	gateway3ReviewDocumentsAnswer
 } from '../../../../fixtures/manage/gateway-3.ts';
 import {
@@ -59,5 +62,26 @@ describe('Gateway 3 page content', () => {
 			gateway3ReviewDocumentsPage.verifyDocumentRowsInSections();
 			gateway3ReviewDocumentsPage.verifyIssueDecisionHref();
 		});
+	});
+
+	it('shows resubmission links and keeps the previous submission read-only', { tags: ['regression'] }, () => {
+		const originalDocument = gateway3RequiredSubmissionDocuments[0];
+		openSeededGateway3PageWithSubmissionDocuments({ resubmission: true, documents: [originalDocument] }).then(
+			({ reference }) => {
+				gateway3ReviewDocumentsPage.visit(
+					`/case/${reference}/gateway-3/gateway-3-submission-2/${gateway3ReviewDocumentsAnswer.path}-2`
+				);
+				gateway3ReviewDocumentsPage.verifyLoaded(reference);
+				gateway3ReviewDocumentsPage.verifyResubmissionDocumentAdded(gateway3DocumentsAnswer.fileName2);
+				gateway3ReviewDocumentsPage.verifyPreviousSubmissionLinks(
+					gateway3Resubmission.reportIssuedDisplay,
+					gateway3DateAnswers.gateway3ActualDate.display
+				);
+				gateway3ReviewDocumentsPage.verifyIssueDecisionHref();
+				gateway3ReviewDocumentsPage.openPreviousSubmission();
+				gateway3ReviewDocumentsPage.verifyHeading(`${gateway3ReviewDocumentsAnswer.heading} 1`);
+				gateway3ReviewDocumentsPage.verifyDocumentAdded(originalDocument.label, originalDocument.fileName);
+			}
+		);
 	});
 });

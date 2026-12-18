@@ -13,7 +13,7 @@ const venueAddressLines = [
 ];
 const workshopStartTime = `${workshopSetUp.workshopDateAndTime.displayTime12Hour}, ${workshopSetUp.workshopDateAndTime.display}`;
 
-describe('Cross-service Gateway 2 report', () => {
+describe('Cross-service Gateway 2 workshop', () => {
 	beforeEach(() => {
 		cy.task('clearDb');
 		cy.task('seedCase');
@@ -23,12 +23,9 @@ describe('Cross-service Gateway 2 report', () => {
 
 	it('Shows the Workshop data for Gateway 2 in Portal once it is entered in Manage', { tags: ['regression'] }, () => {
 		openGateway2Page(CASE_REFERENCE, PLAN_TITLE);
-
-		manageToPortalLogin(FOURTH_TEST_EMAIL);
-
-		openGateway2Page(CASE_REFERENCE, PLAN_TITLE);
 		workshopSetUpFlow(PLAN_TITLE);
 
+		manageToPortalLogin(FOURTH_TEST_EMAIL);
 		verifyGateway2WorkshopInPortal(CASE_REFERENCE, venueAddressLines, workshopStartTime);
 	});
 });

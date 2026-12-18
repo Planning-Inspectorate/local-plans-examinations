@@ -11,10 +11,12 @@ import {
 	createExaminationHearingJourney,
 	createExaminationPauseJourney,
 	createGateway3Journey,
+	createGateway3ReportJourney,
 	createDeleteCaseJourney,
 	createTimetableJourney,
 	createGateway2AssessorJourney,
 	createGateway3AssessorJourney,
+	createQaInspectorJourney,
 	createExaminingInspectorJourney
 } from './journey.ts';
 import { COMMON_CONSTS } from '../../classes/common-consts.ts';
@@ -42,7 +44,11 @@ function createGateway1JourneyForTest() {
 
 function createGateway2JourneyForTest() {
 	return createGateway2Journey(
-		{ baseUrl: '/case/LP-TEST-001', params: { reference: 'LP-TEST-001' } as any } as Request,
+		{
+			baseUrl: '/case/LP-TEST-001',
+			params: { reference: 'LP-TEST-001' },
+			query: {}
+		} as any as Request,
 		new JourneyResponse(COMMON_CONSTS.GATEWAY_2_JOURNEY_ID, '', { workshops: [] }),
 		questions
 	);
@@ -152,7 +158,7 @@ describe('gateway1Journey', () => {
 });
 
 describe('gateway2Journey', () => {
-	it('links Gateway 2 question pages back to the Gateway 1 page', () => {
+	it('links Gateway 2 question pages back to the Gateway 2 page', () => {
 		const journey = createGateway2JourneyForTest();
 		const gateway2Questions = [
 			'gateway-2-expected-date',
@@ -279,6 +285,7 @@ describe('gateway3Journey', () => {
 			submissionSections[0].questions.map((question) => question.fieldName),
 			['gateway3DocumentSubmission-1', 'decision-1']
 		);
+		assert.equal(submissionSections[0].questions[0].question, 'Gateway 3, submission 1');
 	});
 
 	it('shows one numbered section per submission when there are several', () => {
@@ -291,6 +298,41 @@ describe('gateway3Journey', () => {
 			.filter((segment) => segment.startsWith('gateway-3-submission'));
 
 		assert.deepEqual(segments, ['gateway-3-submission-1', 'gateway-3-submission-2']);
+		assert.deepEqual(
+			journey.sections
+				.filter((section) => section.segment.startsWith('gateway-3-submission'))
+				.map((section) => section.questions[0].question),
+			['Gateway 3, submission 1', 'Gateway 3, submission 2']
+		);
+	});
+});
+
+describe('createGateway3ReportJourney', () => {
+	it('uses the case reference and submission number in the decision page caption', () => {
+		const reference = 'LP-TEST-001';
+		const submissionId = 2;
+		const journey = createGateway3ReportJourney(
+			{
+				baseUrl: `/case/${reference}`,
+				params: { reference, question: `gateway-3-decision-${submissionId}` }
+			} as unknown as Request,
+			new JourneyResponse(COMMON_CONSTS.GATEWAY_3_REPORT_JOURNEY_ID, '', { submissions: [{}, {}] }),
+			questions
+		);
+		const section = journey.sections[0];
+		const question = section.questions[0];
+		const viewModel = question.toViewModel({
+			params: { reference, section: section.segment, question: question.url },
+			section,
+			journey
+		});
+		const documentQuestion = section.questions[1];
+
+		assert.equal(viewModel.pageCaption, `${reference.replace('-', '/')} - Gateway 3, submission ${submissionId}`);
+		assert.equal(viewModel.question.viewData.pageCaption, viewModel.pageCaption);
+		assert.equal(section.name, 'Gateway 3 report');
+		assert.notEqual(documentQuestion.viewData?.pageCaption, viewModel.pageCaption);
+		assert.equal(questions[`gateway3Decision-${submissionId}`].viewData?.pageCaption, undefined);
 	});
 });
 
@@ -363,6 +405,117 @@ describe('createExaminationJourney', () => {
 
 			assert.equal(backLink, '/case/LP-TEST-001/examination');
 		});
+	});
+});
+
+describe('examination tab QA and Fact-check sections', () => {
+	function examinationSection(name: string) {
+		const journey = createExaminationJourneyForTest();
+		return journey.sections.find((section) => section.name === name);
+	}
+
+	it('shows the simplified QA section with the LPBO-478 row headings', () => {
+		const qaSection = examinationSection('QA');
+
+		assert.ok(qaSection);
+		assert.deepEqual(
+			qaSection.questions.map((question: { fieldName: string }) => question.fieldName),
+			['QADate', 'reportSentToPanelDate', 'panelResponseToInspectorDate']
+		);
+		assert.deepEqual(
+			qaSection.questions.map((question: { title: string }) => question.title),
+			['Report sent to QA inspector', 'Report sent to QA panel', 'QA response sent to Inspector']
+		);
+		assert.deepEqual(
+			qaSection.questions.map((question: { url: string }) => question.url),
+			['qa-date-exam', 'report-sent-to-panel-date-exam', 'panel-response-to-inspector-date-exam']
+		);
+	});
+
+	it('does not show the panel inspector rows on the examination tab', () => {
+		const qaSection = examinationSection('QA');
+
+		const questionNames = (qaSection?.questions ?? []).map((question: { fieldName: string }) => question.fieldName);
+		assert.equal(questionNames.includes('qaInspector1'), false);
+		assert.equal(questionNames.includes('qaInspector2'), false);
+		assert.equal(questionNames.includes('qaInspector3'), false);
+	});
+
+	it('shows the simplified Fact-check section with the LPBO-478 row headings', () => {
+		const factCheckSection = examinationSection('Fact Check');
+
+		assert.ok(factCheckSection);
+		assert.deepEqual(
+			factCheckSection.questions.map((question: { fieldName: string }) => question.fieldName),
+			['factCheckDateReceivedFromInspector', 'factCheckDueDate', 'factCheckReceivedBackFromLPADate']
+		);
+		assert.deepEqual(
+			factCheckSection.questions.map((question: { title: string }) => question.title),
+			['Report sent to QA for fact-check', 'LPA response due', 'LPA response received']
+		);
+	});
+
+	it('removes the Important dates for this plan section', () => {
+		const journey = createExaminationJourneyForTest();
+
+		assert.equal(
+			journey.sections.some((section: { heading: string }) => section.heading === 'Important dates for this plan'),
+			false
+		);
+	});
+
+	it('keeps the original QA row headings on the Timetable journey', () => {
+		const journey = createTimetableJourneyForTest();
+		const qaSection = journey.sections.find((section: { name: string }) => section.name === 'QA');
+
+		assert.ok(qaSection);
+		assert.deepEqual(
+			qaSection.questions.map((question: { title: string }) => question.title),
+			['Report sent to QA inspector', 'Sent to panel date', 'QA panel response sent to Inspector']
+		);
+	});
+});
+
+describe('createQaInspectorJourney', () => {
+	it('sets up the Who is the QA inspector? and appointment date questions', () => {
+		const journey = createQaInspectorJourney(
+			{
+				baseUrl: '/case/LP-TEST-001',
+				params: { reference: 'LP-TEST-001' },
+				query: {},
+				session: {}
+			} as unknown as Request,
+			new JourneyResponse(COMMON_CONSTS.QA_INSPECTOR_JOURNEY_ID, '', {}),
+			questions
+		);
+
+		const section = journey.sections.find(
+			(section: { segment: string }) => section.segment === COMMON_CONSTS.QA_INSPECTOR_SECTION
+		);
+		assert.ok(section);
+		assert.equal(section.name, 'QA inspector');
+		assert.deepEqual(
+			section.questions.map((question: { url: string }) => question.url),
+			['who-is-the-qa-inspector', 'when-was-the-qa-inspector-appointed']
+		);
+		// the QA inspector is chosen from a select, which dynamic-forms enhances so the user can type to filter
+		const [qaInspectorQuestion] = section.questions;
+		assert.equal(qaInspectorQuestion.viewFolder, 'select');
+		assert.ok(qaInspectorQuestion.options.some((option: { value: string }) => option.value === 'inspector-1'));
+		assert.equal(journey.taskListUrl, '/case/LP-TEST-001/examination/qa-inspector/check');
+		assert.equal(journey.journeyTemplate, 'views/layouts/forms-question.njk');
+		// LPBO-478 QA fix: forms-question.njk shows the plan reference as the page caption
+		for (const question of section.questions) {
+			const viewModel = question.toViewModel({
+				params: { reference: 'LP-TEST-001', section: section.segment, question: question.url },
+				section,
+				journey
+			});
+			assert.equal(viewModel.question.viewData.pageCaption, 'LP-TEST-001');
+		}
+		// the shared questions are not changed
+		assert.equal(questions.qaInspectorName.viewData?.pageCaption, undefined);
+		assert.equal(questions.qaInspectorAppointmentDate.viewData?.pageCaption, undefined);
 	});
 });
 

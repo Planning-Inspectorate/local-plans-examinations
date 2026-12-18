@@ -57,6 +57,7 @@ export interface Gateway2Input extends SaveInput {
 	workshopVenue?: string;
 	reportIssuedDate?: Date;
 	reportPublishedByLPA?: Date;
+	digitalSupportingMaterialLink?: string;
 	gateway2Report?: any;
 	workshopDocumentUploadedDate?: Date;
 	workshopExpectedDays?: string;

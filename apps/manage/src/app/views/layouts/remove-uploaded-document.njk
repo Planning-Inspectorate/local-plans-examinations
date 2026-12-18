@@ -13,7 +13,7 @@
     <div class="govuk-grid-column-two-thirds">
         <span class="govuk-caption-l">{{ caseReference }}</span>
         <h1 class="govuk-heading-l">Remove document</h1>
-        <p class="govuk-body" id="remove-description">Are you sure you want to remove the document {{ fileName }}?</p>
+        <p class="govuk-body" id="remove-description">Are you sure you want to remove {{ fileName }}?</p>
 
         <form method="post" action="{{ formAction }}" novalidate>
         {% if _csrf %}<input type="hidden" name="_csrf" value="{{ _csrf }}">{% endif %}

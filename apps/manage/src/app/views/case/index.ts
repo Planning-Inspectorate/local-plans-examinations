@@ -28,7 +28,8 @@ import {
 	journeyFileUploadQuestionConfigs,
 	issueMiqs,
 	issueGateway2WorkshopDocuments,
-	issueGateway2Document
+	issueGateway2Document,
+	resolveCaseIdFromReference
 } from './controller.ts';
 import { type SaveController } from './save/save-controller.ts';
 import { Gateway1SaveController } from './save/gateway-1-save-controller.ts';
@@ -101,6 +102,7 @@ import { TimetableTabHandler } from './overview-data-handlers/timetable-tab-hand
 import { sendGw2WorkshopSetUpNotifyEmail } from '../../notify/notify-helper.ts';
 import { registerAssessorJourney } from './assessor.ts';
 import { registerExaminingInspectorJourney } from './examining-inspector.ts';
+import { registerQaInspectorJourney } from './qa-inspector.ts';
 
 type JourneyFactory = (req: Request, response: JourneyResponse, questions: Record<string, any>) => Journey;
 
@@ -565,6 +567,7 @@ export function caseRouter(service: ManageService): IRouter {
 	registerAssessorJourney(router, service, 'gateway-2');
 	registerAssessorJourney(router, service, 'gateway-3');
 	registerExaminingInspectorJourney(router, service);
+	registerQaInspectorJourney(router, service);
 
 	for (const config of CASE_JOURNEYS) {
 		if (
@@ -579,7 +582,7 @@ export function caseRouter(service: ManageService): IRouter {
 
 	registerDeleteCaseJourney(router, service);
 
-	router.get('/download-case-document/:documentId', downloadDocument(service));
+	router.get('/download-case-document/:documentNameOrGuid', downloadDocument(service));
 
 	return router;
 }
@@ -770,6 +773,14 @@ function registerCaseJourney(
 								fileId,
 								existingDocuments
 							});
+							if (questionConfig.url === COMMON_CONSTS.GATEWAY_2_REPORT_QUESTION && uploadedFiles.length === 0) {
+								const caseId = await resolveCaseIdFromReference(service.db, getParam(req.params.reference));
+
+								await service.db.gateway2Info.updateMany({
+									where: { caseId },
+									data: { reportIssuedDate: null }
+								});
+							}
 							syncUploadAnswer(journeyId, req, questionConfig.fieldName, uploadedFiles);
 							logDocumentDeleted(service, req, questionConfig, uploadedFiles);
 							if (questionConfig.url === COMMON_CONSTS.EXAMINATION_REPORT_QUESTION) {
@@ -838,7 +849,7 @@ function registerCaseJourney(
 		);
 
 		router.get(
-			`/${path}/:section/:question/remove/:fileId`,
+			`/${path}/:section/:question/remove/*fileId`,
 			getJourneyResponse,
 			buildRemoveDocumentConfirmMiddleware(journeyId)
 		);

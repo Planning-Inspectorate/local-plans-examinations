@@ -19,6 +19,7 @@ import {
 	getGateway3StatusTag,
 	getLpaResubmissionDocuments,
 	getReportDocuments,
+	getReportIssuedDate,
 	getResubmissionDocumentSetFolderName,
 	getRoutePlanReference,
 	getSubmissions,
@@ -370,7 +371,7 @@ export function buildGetSubmittedResubmissionPage(): RequestHandler {
 					{
 						submissionNumber,
 						files: reportDocs.map((doc) => buildDocumentFileView(doc, encodedPlanReference)),
-						issuedDate: formatShortDisplayDate(reportDocs[0].latestDocumentVersion?.dateCreated)
+						issuedDate: formatShortDisplayDate(getReportIssuedDate(submission, reportDocs[0]))
 					}
 				];
 			})
@@ -454,17 +455,23 @@ export function buildGetResubmissionPage(): RequestHandler {
 			? documents.filter((d) => d.documentSetId === reportDocumentSetId && !d.isDeleted)
 			: [];
 
-		// Build report document view data (multiple documents possible)
+		// Build report document view data (multiple documents possible).
+		// The issued date is the date the BO issued the decision on the previous
+		// submission, not the date the report file was uploaded.
+		const reportSubmission = completedSubmissions.at(-1);
 		const reportDocuments = g3ReportDocs.map((doc) => ({
 			fileName: doc.latestDocumentVersion?.originalFilename ?? doc.latestDocumentVersion?.fileName ?? doc.name,
 			downloadUrl: `/manage-local-plans/${encodedPlanReference}/gateway-3-resubmission/download-document/${doc.guid}`,
-			dateIssued: formatDisplayDate(doc.latestDocumentVersion?.dateCreated)
+			dateIssued: formatDisplayDate(getReportIssuedDate(reportSubmission, doc))
 		}));
-		const previousSubmissions = completedSubmissions.map((sub, index) => ({
-			number: index + 1,
-			submittedDate: formatDisplayDate(sub.submittedDate ?? sub.completionDate),
-			url: `/manage-local-plans/${encodedPlanReference}/gateway-3-resubmission/submission/${index + 1}`
-		}));
+		const previousSubmissions = completedSubmissions
+			.map((sub, index) => ({
+				number: index + 1,
+				submittedDate: formatDisplayDate(sub.submittedDate ?? sub.completionDate),
+				url: `/manage-local-plans/${encodedPlanReference}/gateway-3-resubmission/submission/${index + 1}`
+			}))
+			// LPBO-467: each previous submission gets its own row, shown in descending order
+			.reverse();
 
 		// Get uploaded resubmission documents from session.
 		// Session files may not carry a documentGuid in metadata (the blob
@@ -486,7 +493,7 @@ export function buildGetResubmissionPage(): RequestHandler {
 
 		// Last completed submission metadata for display
 		const lastCompleted = completedSubmissions.at(-1);
-		const previousSubmissionDate = formatDisplayDate(lastCompleted?.completionDate);
+		const previousSubmissionDate = formatDisplayDate(lastCompleted?.submittedDate ?? lastCompleted?.completionDate);
 		const previousSubmitter = currentCase?.email;
 
 		return res.render(RESUBMISSION_VIEW_PATH, {
@@ -495,6 +502,7 @@ export function buildGetResubmissionPage(): RequestHandler {
 			reportDocuments,
 			previousSubmissions,
 			uploadedDocuments,
+			previousSubmissionNumber,
 			previousSubmissionDate,
 			previousSubmitter,
 			addDocumentsUrl: `/manage-local-plans/${encodedPlanReference}/gateway-3-resubmission/additional-documents`,
@@ -688,18 +696,20 @@ export function buildGetPreviousSubmissionPage(): RequestHandler {
 		const reportDocuments = reportDocs.map((doc) => ({
 			fileName: doc.latestDocumentVersion?.originalFilename ?? doc.latestDocumentVersion?.fileName ?? doc.name,
 			downloadUrl: `/manage-local-plans/${encodedPlanReference}/gateway-3-resubmission/download-document/${doc.guid}`,
-			dateIssued: formatDisplayDate(doc.latestDocumentVersion?.dateCreated)
+			dateIssued: formatDisplayDate(getReportIssuedDate(submission, doc))
 		}));
 
-		// Only show completed submissions that came BEFORE the one being viewed.
+		// Only show completed submissions that came BEFORE the one being viewed,
 		const previousSubmissions = submissions
 			.slice(0, submissionNumber - 1)
-			.filter((sub) => sub.completionDate || sub.submittedDate || sub.decision)
-			.map((sub, index) => ({
-				number: index + 1,
+			.map((sub, index) => ({ sub, number: index + 1 }))
+			.filter(({ sub }) => sub.completionDate || sub.submittedDate || sub.decision)
+			.map(({ sub, number }) => ({
+				number,
 				submittedDate: formatDisplayDate(sub.submittedDate ?? sub.completionDate),
-				url: `/manage-local-plans/${encodedPlanReference}/gateway-3-resubmission/submission/${index + 1}`
-			}));
+				url: `/manage-local-plans/${encodedPlanReference}/gateway-3-resubmission/submission/${number}`
+			}))
+			.reverse();
 
 		// For submission 1: build required and optional document sections from document sets
 		let documentSections: {

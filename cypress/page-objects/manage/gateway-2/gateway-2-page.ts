@@ -23,7 +23,7 @@ const actionLinkHrefs: Array<[string, RegExp]> = [
 	]),
 	// the assessor row only has a Remove link
 	[gateway2AssessorAnswer.row, gateway2AssessorRemovePath],
-	[gateway2Report.row, new RegExp(`^/case/.+/gateway-2/report/${gateway2Report.path}$`)]
+	[gateway2Report.row, new RegExp(`^/case/.+/gateway-2/report/gateway-2-report-manage$`)]
 ];
 
 export class Gateway2Page extends GatewayBasePage {

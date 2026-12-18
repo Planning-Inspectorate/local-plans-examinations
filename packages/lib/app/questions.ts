@@ -1,5 +1,6 @@
 import { CUSTOM_COMPONENTS } from '@pins/local-plans-lib/forms/custom-components/index.ts';
 import { FileUploadRequiredValidator } from '@pins/local-plans-lib/forms/custom-components/file-uploader/index.ts';
+import { WebsiteUrlValidator } from '@pins/local-plans-lib/forms/validators/website-url-validator.ts';
 import {
 	SINGLE_FILE_UPLOAD_LIMIT,
 	SINGLE_FILE_UPLOAD_LIMIT_LABEL,
@@ -252,6 +253,6 @@ export const FRONT_OFFICE_GW2_TEXT_QUESTIONS = {
 			caption: 'Plan content and evidence documents',
 			continueButtonText: 'Save and return'
 		},
-		validators: []
+		validators: [new WebsiteUrlValidator('Enter a valid link to your digital supporting material', { required: false })]
 	}
 };

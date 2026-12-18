@@ -50,6 +50,7 @@ export class ODWDataMapper {
 	#VALID_PLAN_BANDS = [1, 2, 3, null];
 	#VALID_EXAM_OUTCOMES = ['Sound', 'Unsound', 'Sound with modifications', null];
 	#VALID_LOCATION_TYPES = ['in_person', 'hybrid', 'virtual', null];
+	#VALID_GATEWAY_DECISIONS = ['Proceed to examination', 'Resubmission required', null];
 
 	constructor(service: BaseService<PrismaClient>) {
 		this.#service = service;
@@ -119,6 +120,27 @@ export class ODWDataMapper {
 			return map[value];
 		}
 		return value;
+	}
+
+	protected mapGateway3Decision(value: string | number | null) {
+		const decisionMap: Record<string, string> = {
+			[GATEWAY_3_DECISION_ID.PROCEED_TO_EXAMINATION]: 'Proceed to examination',
+			[GATEWAY_3_DECISION_ID.RESUBMISSION_REQUIRED]: 'Resubmission required'
+		};
+		let valueAsString = value;
+		if (Number.isInteger(value)) {
+			valueAsString = String(value);
+		}
+		if (valueAsString == null) {
+			return null;
+		}
+		if (typeof valueAsString !== 'string') {
+			throw Error(`Expected provided decision to either be an integer or a string during preprocessing`);
+		}
+		if (valueAsString in decisionMap) {
+			return decisionMap[valueAsString];
+		}
+		throw Error(`Could not find mapped decision display text value for decision '${value}'`);
 	}
 
 	/**
@@ -199,21 +221,18 @@ export class ODWDataMapper {
 	}
 
 	/**
-	 * Calculate the date the final submission that marks the case as complete
-	 * @param submissions The gw3 submissions to check
-	 * @returns The date of the last complete sumission, or null if gw3 is not complete
+	 * Format gateway 3 submissions in Local Plans format into the ODW format
+	 * @param submissions The submissions in Local Plans format
+	 * @returns The submissions in ODW format. The result is sorted by each submission's completionDate
 	 */
-	protected calculateGateway3CompletionDate(submissions: Gateway3Submission[]) {
-		if (!submissions) {
-			return null;
-		}
+	protected formatGateway3Submissions(submissions: Gateway3Submission[]): Schemas.Gateway3SubmissionHistory[] {
 		const sortedSubmissions = sortGateway3Submissions(submissions);
-		const lastSubmission = sortedSubmissions.at(-1);
-		// If Gateway3 is complete
-		if (lastSubmission?.decision == GATEWAY_3_DECISION_ID.PROCEED_TO_EXAMINATION) {
-			return lastSubmission.completionDate;
-		}
-		return null;
+		return sortedSubmissions.map((submission) => ({
+			id: submission.id,
+			decision: this.validateField(submission.decision, this.#VALID_GATEWAY_DECISIONS, this.mapGateway3Decision),
+			completionDate: submission.completionDate?.toISOString(),
+			submittedDate: submission.submittedDate?.toISOString()
+		}));
 	}
 
 	/**
@@ -314,7 +333,7 @@ export class ODWDataMapper {
 			gateway3ExpectedDate: caseData.gateway3Info?.expectedDate?.toISOString(),
 			gateway3ActualDate: caseData.gateway3Info?.actualDate?.toISOString(),
 			gateway3AssessorId: null, // Should be inspector, null for now while we fix the data model - to be fixed by LPBO-465
-			completionDate: this.calculateGateway3CompletionDate(caseData.gateway3Info?.submissions ?? [])?.toISOString(),
+			gateway3Submissions: this.formatGateway3Submissions(caseData.gateway3Info?.submissions ?? []),
 			actualSubmissionForExaminationDate: caseData.examinationInfo?.submissionForExaminationDate?.toISOString(),
 			examiningInspectorId: null, // Should be inspector, null for now while we fix the data model - to be fixed by LPBO-465
 			examinationWebsite: caseData.examinationInfo?.examinationWebsiteUrl, // todo multiple website fields will be unified by LPBO-476

@@ -29,6 +29,9 @@ export function createGw2DocumentQuestions(questions: Record<string, Question>):
 		questions.consultationSummaryProposedContent,
 		questions.gateway1SelfAssessment,
 		questions.consultationOnProposedContent,
-		questions.evidenceOnEngagement
+		questions.evidenceOnEngagement,
+		questions.planContent,
+		questions.evidenceAndProgress,
+		questions.latestPoliciesMap
 	];
 }

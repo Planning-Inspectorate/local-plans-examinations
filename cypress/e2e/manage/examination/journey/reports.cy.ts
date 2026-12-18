@@ -63,26 +63,31 @@ describe('Examination report journeys', () => {
 	});
 
 	it('issues the first report after its issue date was entered manually', { tags: ['regression'] }, () => {
-		openReport();
-		examinationPage.openActionLinkFor(soundUnsound.row);
-		soundUnsoundPage.selectAnswer(soundUnsound.value);
-		examinationPage.openActionLinkFor(soundUnsoundDate.row);
-		soundUnsoundDatePage.enterDate(soundUnsoundDate.input);
+		openReport().then(({ reference }) => {
+			examinationPage.openActionLinkFor(report.row);
+			soundUnsoundPage.verifyLoaded();
+			soundUnsoundPage.selectAnswer(soundUnsound.value);
+			// LPBO-478: the Outcome and Report issued rows only appear on the tab once a
+			// report exists, so the manual issue date is entered on the outcome page route.
+			cy.visit(`/case/${reference}/examination/outcome/sound-unsound-date`);
+			soundUnsoundDatePage.verifyLoaded();
+			soundUnsoundDatePage.enterDate(soundUnsoundDate.input);
 
-		examinationPage.openActionLinkFor(report.row);
-		soundUnsoundPage.verifyLoaded(soundUnsound.value);
-		soundUnsoundPage.saveAndContinue();
-		uploadPage.uploadAndVerifyFile(report.fileName);
-		uploadPage.saveAndReturn();
-		checkPage.verifyAnswers(soundUnsound.display, soundUnsoundDate.display, report.fileName);
-		checkPage.confirm();
+			examinationPage.openActionLinkFor(report.row);
+			soundUnsoundPage.verifyLoaded(soundUnsound.value);
+			soundUnsoundPage.saveAndContinue();
+			uploadPage.uploadAndVerifyFile(report.fileName);
+			uploadPage.saveAndReturn();
+			checkPage.verifyAnswers(soundUnsound.display, soundUnsoundDate.display, report.fileName);
+			checkPage.confirm();
 
-		examinationPage.verifyReportIssued(soundUnsound.display);
-		cy.reload();
-		examinationPage.verifyReportDetails(1, soundUnsound.display, soundUnsoundDate.display);
-		examinationPage.openServiceNavigationItem('Case History');
-		caseHistoryPage.verifyLoaded();
-		caseHistoryPage.verifyHistoryEvent(`Examination report issued on ${soundUnsoundDate.display}`);
+			examinationPage.verifyReportIssued(soundUnsound.display);
+			cy.reload();
+			examinationPage.verifyReportDetails(1, soundUnsound.display, soundUnsoundDate.display);
+			examinationPage.openServiceNavigationItem('Case History');
+			caseHistoryPage.verifyLoaded();
+			caseHistoryPage.verifyHistoryEvent(`Examination report issued on ${soundUnsoundDate.display}`);
+		});
 	});
 
 	it('keeps report answers when changing the CYA outcome, date and documents', { tags: ['regression'] }, () => {

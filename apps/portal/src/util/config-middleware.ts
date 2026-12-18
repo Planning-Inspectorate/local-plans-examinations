@@ -26,12 +26,8 @@ export function addLocalsConfiguration(clarityId?: string, environment = 'local'
 			headerTitle: 'Submit development plans',
 			footerLinks: [
 				{
-					text: 'Terms and conditions',
-					href: '/terms-and-conditions'
-				},
-				{
-					text: 'Accessibility statement',
-					href: '/accessibility-statement'
+					text: 'Contact',
+					href: '/contact'
 				},
 				{
 					text: 'Privacy',
@@ -40,6 +36,14 @@ export function addLocalsConfiguration(clarityId?: string, environment = 'local'
 				{
 					text: 'Cookies',
 					href: '/cookies'
+				},
+				{
+					text: 'Accessibility statement',
+					href: '/accessibility-statement'
+				},
+				{
+					text: 'Terms and conditions',
+					href: '/terms-and-conditions'
 				}
 			],
 			primaryNavigationLinks: links.map((l) => {

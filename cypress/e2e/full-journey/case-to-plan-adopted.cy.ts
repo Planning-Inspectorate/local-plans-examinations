@@ -144,7 +144,7 @@ describe('Full journey: case creation to Plan adopted', () => {
 
 			workshopSetUpFlow(journey.planTitle);
 
-			issueGateway2Report(journey.planTitle);
+			issueGateway2Report(journey.planTitle, journey.reference);
 
 			gateway2Page.verifyHeaderStatus('GW3 pending');
 		});
@@ -157,11 +157,11 @@ describe('Full journey: case creation to Plan adopted', () => {
 			myPlansPage.openPlan(journey.reference);
 			planDetailsPage.verifyLoaded();
 			planDetailsPage.verifyProgressRow('Gateway 2', `Completed: ${todayDisplay}`, 'Completed');
-			// planDetailsPage.verifyProgressRow(
-			// 	'Gateway 3',
-			// 	`Submission expected: ${journey.dates.gateway3Date.display}`,
-			// 	'Ready to start'
-			// );
+			planDetailsPage.verifyProgressRow(
+				'Gateway 3',
+				`Submission expected: ${journey.dates.gateway3Date.display}`,
+				'Ready to start'
+			);
 			planDetailsPage.gateway3Link.click();
 
 			gateway3ApplicationPage.verifyLoaded();
@@ -210,11 +210,11 @@ describe('Full journey: case creation to Plan adopted', () => {
 			portalLoginWithSession(journey.contact.email);
 			myPlansPage.openPlan(journey.reference);
 			planDetailsPage.verifyLoaded();
-			// planDetailsPage.verifyProgressRow(
-			// 	'Gateway 3',
-			// 	`Submission expected: ${journey.dates.gateway3Date.display}`,
-			// 	'Resubmission required'
-			// );
+			planDetailsPage.verifyProgressRow(
+				'Gateway 3',
+				`Submission expected: ${journey.dates.gateway3Date.display}`,
+				'Resubmission required'
+			);
 			submitGateway3Resubmission(journey.reference, FILE_NAME);
 			gateway3ResubmissionSubmissionCompletePage.checkSubmissionStatusLink(journey.reference).click();
 

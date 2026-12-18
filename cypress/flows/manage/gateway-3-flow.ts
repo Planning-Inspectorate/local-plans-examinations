@@ -56,8 +56,8 @@ export const issueGateway3Submission2ProceedDecision = (planTitle: string, resub
 	cy.location('pathname').then((gateway3TabPath) => {
 		cy.visit(`${gateway3TabPath}/gateway-3-submission-2/${gateway3ReviewDocumentsAnswer.path}-2`);
 	});
-	gateway3ReviewDocumentsPage.verifyHeading(gateway3ReviewDocumentsAnswer.heading);
-	gateway3ReviewDocumentsPage.verifyDocumentAdded('New or updated documents', resubmittedFileName);
+	gateway3ReviewDocumentsPage.verifyLoaded();
+	gateway3ReviewDocumentsPage.verifyResubmissionDocumentAdded(resubmittedFileName);
 	gateway3ReviewDocumentsPage.issueDecision();
 
 	gateway3DecisionPage.verifyLoaded();

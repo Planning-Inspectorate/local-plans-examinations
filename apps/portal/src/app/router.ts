@@ -3,6 +3,7 @@ import { cacheNoCacheMiddleware } from '@planning-inspectorate/core/middleware';
 import { createErrorRoutes } from './views/static/error/index.ts';
 import { buildSubmissionFailureHandler } from './views/static/error/submission-failure.ts';
 import { createCookiesRoutes } from './views/static/cookies/index.ts';
+import { createContactRoutes } from './views/static/contact/index.ts';
 import { createHomeRoutes } from './views/home/index.ts';
 import { createLandingPageRoutes } from './views/landing-page/index.ts';
 import { createPlanPageRoutes } from './views/plan-page/index.ts';
@@ -64,7 +65,12 @@ export function buildRouter(service: PortalService): IRouter {
 	);
 	router.use('/', createHomeRoutes());
 	router.use('/', createCookiesRoutes());
+	router.use('/', createContactRoutes());
 	router.use('/error', createErrorRoutes(service));
+
+	router.use((_req, res) => {
+		res.status(404).render('views/static/error/404-error');
+	});
 
 	return router;
 }

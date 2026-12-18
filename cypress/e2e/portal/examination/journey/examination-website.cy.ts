@@ -40,6 +40,7 @@ describe('Examination website journeys', () => {
 						addCy: examinationSubmissionWebsite.addCy
 					}
 				]);
+				examinationPage.verifyHyperlink(examinationSubmissionWebsite.updatedValue);
 			});
 		}
 	);

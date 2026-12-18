@@ -215,7 +215,7 @@ Azurite data is stored under `tmp/azurite-data` by default and is gitignored.
 
 The E2E pipeline is `.azure/pipelines/e2e.yml`.
 
-It runs on PRs and main when relevant files change, including:
+It runs on PRs and merge-queue branches when relevant files change, including:
 
 - `apps/manage/**`
 - `apps/portal/**`
@@ -233,7 +233,7 @@ PR selection follows the app folders and the service folders under `cypress` (fo
 - Shared Cypress files, packages/database, dependencies and E2E pipeline configuration run all three suites.
 - Markdown-only changes do not run E2E checks on PRs.
 
-Main, merge-queue, scheduled and manual runs keep full coverage for the pipeline's configured targets. Files moved between service folders select both the old and new services.
+Merge-queue, scheduled and manual runs keep full coverage for the pipeline's configured targets. There is no automatic E2E rerun after merging to main. Files moved between service folders select both the old and new services.
 
 The pipeline uses `.azure/pipelines/steps/run-local-e2e.yml` as the shared runner for Manage, Portal and cross-service E2E. The runner is given a target and then:
 
@@ -249,11 +249,13 @@ The pipeline uses `.azure/pipelines/steps/run-local-e2e.yml` as the shared runne
 - run Cypress against the target
 - publish Cypress reports on failure
 
-The accessibility specs live under the existing Manage and Portal Cypress folders, so they run in the normal PR/main E2E jobs whenever those suites run. There is no separate accessibility pipeline job.
+The accessibility specs live under the existing Manage and Portal Cypress folders, so they run in the normal PR/merge-queue E2E jobs whenever those suites run. There is no separate accessibility pipeline job.
 
-The PR/main E2E pipeline also runs the small cross-service suite through the same runner. Cross-service starts both Manage and Portal against the same database and checks service-level behaviour across the app boundary.
+The PR/merge-queue E2E pipeline also runs the small cross-service suite through the same runner. Cross-service starts both Manage and Portal against the same database and checks service-level behaviour across the app boundary.
 
-Manage and Portal tests are split across three shards so the E2E feedback comes back quicker. Accessibility checks run once on shard 1; cross-service tests run in their own job.
+Manage and Portal tests, including accessibility, run across five shards using `cypress-split`. Each suite is balanced using spec timings from previous pipeline runs; without timings, it splits by spec count. All shards use the same timing history so each spec runs once.
+
+Cross-service tests stay in their own job. The conditional database upgrade check runs first in that same job, using a separate disposable database.
 
 The dedicated cross-service E2E pipeline also runs `cypress/e2e/cross-service/**/*`. This is for scheduled/manual service-level checks, not for repeating the full Manage and Portal UI suites.
 

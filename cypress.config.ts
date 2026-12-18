@@ -1,4 +1,6 @@
 import { defineConfig } from 'cypress';
+import cypressSplit from 'cypress-split';
+import fixCypressOn from 'cypress-on-fix';
 import { loadEnvFile } from 'node:process';
 import { plugin as cypressGrepPlugin } from '@cypress/grep/plugin';
 import { exec } from 'node:child_process';
@@ -94,12 +96,15 @@ export default defineConfig({
 		},
 		specPattern,
 		screenshotsFolder: 'cypress/reports/screenshots',
-		async setupNodeEvents(on, config) {
+		async setupNodeEvents(cypressOn, config) {
+			// The reporter and splitter both need their after:run hooks.
+			const on = process.env.SPLIT ? fixCypressOn(cypressOn) : cypressOn;
 			const mochawesome = (await import('cypress-mochawesome-reporter/plugin')) as {
 				default: (on: Cypress.PluginEvents) => void;
 			};
 			mochawesome.default(on);
 			cypressGrepPlugin(config);
+			if (process.env.SPLIT) cypressSplit(on, config);
 
 			on('task', {
 				log: (message: string) => {

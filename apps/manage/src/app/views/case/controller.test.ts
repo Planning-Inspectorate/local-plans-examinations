@@ -42,7 +42,10 @@ import {
 } from '@pins/local-plans-database/src/seed/static-data/ids/index.ts';
 import {
 	OPTIONAL_DOCUMENT_SETS,
-	REQUIRED_DOCUMENT_SETS
+	REQUIRED_DOCUMENT_SETS,
+	PROCEDURAL_DOCUMENTS_SET,
+	CONSULTATION_DOCUMENTS_SET,
+	PLAN_CONTENT_EVIDENCE_BACKGROUND_DOCUMENTS_SET
 } from '@pins/local-plans-database/src/seed/static-data/ids/document-set.ts';
 import CustomDocumentsQuestion from '../layouts/custom-documents-viewer/question.ts';
 import { CUSTOM_COMPONENTS, CUSTOM_COMPONENT_CLASSES } from '../layouts/index.ts';
@@ -962,10 +965,12 @@ describe('updateCaseHistory', () => {
 
 		const entries = service.db.case.update.mock.calls[0].arguments[0].data.caseHistories.create;
 
-		assert.equal(entries[0].event, 'Fact Check date received from Inspector updated to 6 January 2026');
-		assert.equal(entries[1].event, 'Fact Check due date updated to 7 January 2026');
+		// the case history labels follow the row headings shown on the Examination tab (LPBO-478),
+		// which for the examination journey's QA/fact-check questions are the simplified titles
+		assert.equal(entries[0].event, 'Report sent to QA for fact-check updated to 6 January 2026');
+		assert.equal(entries[1].event, 'LPA response due updated to 7 January 2026');
 		assert.equal(entries[2].event, 'Fact Check actual date updated to 8 January 2026');
-		assert.equal(entries[3].event, 'Fact Check received back from LPA updated to 9 January 2026');
+		assert.equal(entries[3].event, 'LPA response received updated to 9 January 2026');
 		assert.equal(entries[4].event, 'Final report issue date updated to 10 January 2026');
 	});
 
@@ -1236,7 +1241,8 @@ describe('buildGetJourneyMiddleware', () => {
 						programmeOfficerLastName: true,
 						programmeOfficerEmail: true,
 						assessorName: true,
-						examinationWebsiteUrl: true
+						examinationWebsiteUrl: true,
+						submissions: { select: { submittedDate: true, completionDate: true } }
 					}
 				},
 				examinationInfo: {
@@ -1259,6 +1265,7 @@ describe('buildGetJourneyMiddleware', () => {
 						},
 						examinationWebsite: true,
 						examinationWebsiteUrl: true,
+						status: true,
 						qaInspector1: true,
 						qaInspector2: true,
 						qaInspector3: true
@@ -1466,7 +1473,15 @@ describe('buildGetJourneyMiddleware', () => {
 		ctx.service.db.gateway3Info.findUnique.mock.mockImplementation(async () => ({
 			caseId: CASE_ID,
 			examinationWebsiteUrl: 'www.lpa-example.com',
-			submissions: [{ id: 'someId', decision: undefined, completionDate: undefined, gateway3InfoId: undefined }]
+			submissions: [
+				{
+					id: 'someId',
+					decision: undefined,
+					submittedDate: new Date('2026-12-01'),
+					completionDate: undefined,
+					gateway3InfoId: undefined
+				}
+			]
 		}));
 		ctx.service.db.examinationInfo.findUnique.mock.mockImplementation(async () => ({ examinationWebsite: null }));
 		ctx.service.db.documentSet.findMany.mock.mockImplementation(async () => MOCK_DOCUMENT_SETS);
@@ -1474,6 +1489,32 @@ describe('buildGetJourneyMiddleware', () => {
 		await ctx.handler(ctx.req, ctx.res, ctx.next);
 
 		assert.equal(ctx.res.locals.journeyResponse.answers.examinationWebsite, 'www.lpa-example.com');
+		assert.equal(ctx.next.mock.callCount(), 1);
+	});
+
+	it('does not show the Gateway 3 examination website before the LPA has submitted the declaration', async () => {
+		const ctx = createMiddlewareContext({
+			url: '/gateway-3',
+			pageLoadHandler: Gateway3TabHandler
+		});
+
+		ctx.service.db.case.findUnique.mock.mockImplementation(async () => ({
+			id: CASE_ID,
+			planTitle: 'Southshire Local Plan'
+		}));
+		ctx.service.db.gateway3Info.findUnique.mock.mockImplementation(async () => ({
+			caseId: CASE_ID,
+			examinationWebsiteUrl: 'www.lpa-draft-example.com',
+			submissions: [
+				{ id: 'someId', decision: undefined, submittedDate: null, completionDate: null, gateway3InfoId: undefined }
+			]
+		}));
+		ctx.service.db.examinationInfo.findUnique.mock.mockImplementation(async () => ({ examinationWebsite: null }));
+		ctx.service.db.documentSet.findMany.mock.mockImplementation(async () => MOCK_DOCUMENT_SETS);
+
+		await ctx.handler(ctx.req, ctx.res, ctx.next);
+
+		assert.equal(ctx.res.locals.journeyResponse.answers.examinationWebsite, null);
 		assert.equal(ctx.next.mock.callCount(), 1);
 	});
 
@@ -1623,8 +1664,8 @@ describe('buildGetJourneyMiddleware', () => {
 
 			assert.equal(ctx.req.session.gateway3DocumentErrors.length, allRequiredDocumentSetIds.length);
 			assert.deepEqual(ctx.req.session.gateway3DocumentErrors.at(-1), {
-				text: 'Statement setting out practical arrangements document is required.',
-				href: '#document-statement-setting-out-practical-arrangements'
+				text: 'Practical arrangements demonstrating readiness for examination document is required.',
+				href: '#document-practical-arrangements-demonstrating-readiness-for-examination'
 			});
 			assert.equal(ctx.res.redirect.mock.calls[0].arguments[0], reviewDocumentsUrl);
 		});
@@ -1681,9 +1722,9 @@ describe('buildGetJourneyMiddleware', () => {
 			await ctx.handler(ctx.req, ctx.res, ctx.next);
 
 			const { answers } = ctx.res.locals.journeyResponse;
-			assert.equal(answers.proposedLocalPlan, `${REQUIRED_DOCUMENT_SETS.proposedLocalPlan}.pdf`);
-			assert.equal(answers.mapOfPolicies, '');
-			assert.equal(answers.optionalData.otherDocuments, `${OPTIONAL_DOCUMENT_SETS.otherDocuments}.pdf`);
+			assert.equal(answers.planContentData.proposedLocalPlan, `${REQUIRED_DOCUMENT_SETS.proposedLocalPlan}.pdf`);
+			assert.equal(answers.planContentData.mapOfPolicies, '');
+			assert.equal(answers.planContentData.otherDocuments, `${OPTIONAL_DOCUMENT_SETS.otherDocuments}.pdf`);
 		});
 	});
 
@@ -1750,10 +1791,25 @@ describe('buildGetJourneyMiddleware', () => {
 		it('uses the website the LPA submitted in the Portal Gateway 3 submission instead of showing not started', async () => {
 			const answers = await loadExaminationAnswers(
 				{ examinationWebsite: null, examinationWebsiteUrl: null },
-				{ examinationWebsiteUrl: 'www.lpa-gateway-3.example' }
+				{
+					examinationWebsiteUrl: 'www.lpa-gateway-3.example',
+					submissions: [{ submittedDate: new Date('2026-12-01'), completionDate: null }]
+				}
 			);
 
 			assert.equal(answers.examinationWebsite, 'www.lpa-gateway-3.example');
+		});
+
+		it('does not use the Portal Gateway 3 website before the LPA has submitted the declaration', async () => {
+			const answers = await loadExaminationAnswers(
+				{ examinationWebsite: null, examinationWebsiteUrl: null },
+				{
+					examinationWebsiteUrl: 'www.lpa-gateway-3-draft.example',
+					submissions: [{ submittedDate: null, completionDate: null }]
+				}
+			);
+
+			assert.equal(answers.examinationWebsite, null);
 		});
 
 		it('uses the Portal examination submission website ahead of the Gateway 3 one', async () => {
@@ -1763,6 +1819,24 @@ describe('buildGetJourneyMiddleware', () => {
 			);
 
 			assert.equal(answers.examinationWebsite, 'www.lpa-examination.example');
+		});
+
+		it('does not show the Portal examination website before the LPA has submitted the examination', async () => {
+			const answers = await loadExaminationAnswers(
+				{ examinationWebsite: null, examinationWebsiteUrl: 'https://test.com', status: 'in-progress' },
+				null
+			);
+
+			assert.equal(answers.examinationWebsite, null);
+		});
+
+		it('shows the Portal examination website once the LPA has submitted the examination', async () => {
+			const answers = await loadExaminationAnswers(
+				{ examinationWebsite: null, examinationWebsiteUrl: 'https://test.com', status: 'submitted' },
+				null
+			);
+
+			assert.equal(answers.examinationWebsite, 'https://test.com');
 		});
 
 		it('reads the Portal website even when a different address is saved in Manage', async () => {
@@ -2035,6 +2109,11 @@ describe('Gateway 3 document loading', () => {
 
 describe('compileGateway3Data', () => {
 	const gateway3Answers = { id: 'gateway-3-info-id', caseId: CASE_ID, examinationWebsite: 'https://example.com' };
+	const documentSetIdsByPageGroup = [
+		PROCEDURAL_DOCUMENTS_SET,
+		CONSULTATION_DOCUMENTS_SET,
+		PLAN_CONTENT_EVIDENCE_BACKGROUND_DOCUMENTS_SET
+	];
 
 	function createServiceWithDocuments(documents: unknown[]) {
 		const service = createService();
@@ -2052,9 +2131,7 @@ describe('compileGateway3Data', () => {
 				caseId: CASE_ID,
 				isDeleted: false,
 				isTemp: false,
-				documentSetId: {
-					in: [...Object.values(REQUIRED_DOCUMENT_SETS), ...Object.values(OPTIONAL_DOCUMENT_SETS)]
-				}
+				documentSetId: { in: documentSetIdsByPageGroup.flatMap((group) => Object.values(group)) }
 			},
 			include: { latestDocumentVersion: true }
 		});
@@ -2081,10 +2158,10 @@ describe('compileGateway3Data', () => {
 
 		const compiledAnswers: Record<string, any> = await compileGateway3Data(service.db, gateway3Answers);
 
-		assert.equal(compiledAnswers.proposedLocalPlan, 'plan.pdf, plan-appendix.pdf');
-		assert.equal(compiledAnswers.mapOfPolicies, '');
-		assert.equal(compiledAnswers.optionalData.environmentalReport, 'environmental-report.pdf');
-		assert.equal(compiledAnswers.optionalData.otherDocuments, '');
+		assert.equal(compiledAnswers.planContentData.proposedLocalPlan, 'plan.pdf, plan-appendix.pdf');
+		assert.equal(compiledAnswers.planContentData.mapOfPolicies, '');
+		assert.equal(compiledAnswers.planContentData.environmentalReport, 'environmental-report.pdf');
+		assert.equal(compiledAnswers.planContentData.otherDocuments, '');
 	});
 
 	it('uses the document name when there is no latest version', async () => {
@@ -2094,7 +2171,7 @@ describe('compileGateway3Data', () => {
 
 		const compiledAnswers: Record<string, any> = await compileGateway3Data(service.db, gateway3Answers);
 
-		assert.equal(compiledAnswers.statementOfSoundness, 'soundness.pdf');
+		assert.equal(compiledAnswers.proceduralData.statementOfSoundness, 'soundness.pdf');
 	});
 
 	it('keeps each document guid and file name so the files can be downloaded', async () => {
@@ -2136,8 +2213,9 @@ describe('compileGateway3Data', () => {
 		const compiledAnswers: Record<string, any> = await compileGateway3Data(service.db, gateway3Answers);
 
 		assert.deepEqual(Object.keys(compiledAnswers.documentFiles), [
-			...Object.keys(REQUIRED_DOCUMENT_SETS),
-			...Object.keys(OPTIONAL_DOCUMENT_SETS)
+			...Object.keys(PROCEDURAL_DOCUMENTS_SET),
+			...Object.keys(CONSULTATION_DOCUMENTS_SET),
+			...Object.keys(PLAN_CONTENT_EVIDENCE_BACKGROUND_DOCUMENTS_SET)
 		]);
 		assert.ok(
 			Object.values(compiledAnswers.documentFiles).every((files) => Array.isArray(files) && files.length === 0)
@@ -2173,21 +2251,43 @@ describe('compileGateway3Data', () => {
 });
 
 describe('getMissingRequiredDocuments', () => {
-	const requiredDocumentFields = Object.keys(REQUIRED_DOCUMENT_SETS);
-	const allRequiredDocumentsAdded = Object.fromEntries(requiredDocumentFields.map((field) => [field, `${field}.pdf`]));
+	const allRequiredDocumentsAdded = {
+		proceduralData: {
+			statementOfCompliance: 'statementOfCompliance.pdf',
+			statementOfSoundness: 'statementOfSoundness.pdf',
+			consultationProposedPlanSummary: 'consultationProposedPlanSummary.pdf'
+		},
+		consultationData: {
+			consultationEngagementSummary: 'consultationEngagementSummary.pdf',
+			scopingConsultationSummary: 'scopingConsultationSummary.pdf',
+			consultationContentEvidenceSummary: 'consultationContentEvidenceSummary.pdf'
+		},
+		planContentData: {
+			proposedLocalPlan: 'proposedLocalPlan.pdf',
+			mapOfPolicies: 'mapOfPolicies.pdf',
+			practicalArrangementsStatement: 'practicalArrangementsStatement.pdf'
+		}
+	};
 
 	it('returns nothing when every required document has been added', () => {
 		assert.deepEqual(getMissingRequiredDocuments(allRequiredDocumentsAdded as any), []);
 	});
 
 	it('returns each required document that has not been added, in display order', () => {
-		const answers = { ...allRequiredDocumentsAdded, mapOfPolicies: '', practicalArrangementsStatement: '' };
+		const answers = {
+			...allRequiredDocumentsAdded,
+			planContentData: { ...allRequiredDocumentsAdded.planContentData, mapOfPolicies: '' },
+			proceduralData: { ...allRequiredDocumentsAdded.proceduralData, statementOfCompliance: '' }
+		};
 
-		assert.deepEqual(getMissingRequiredDocuments(answers as any), ['mapOfPolicies', 'practicalArrangementsStatement']);
+		assert.deepEqual(getMissingRequiredDocuments(answers as any), ['mapOfPolicies', 'statementOfCompliance']);
 	});
 
 	it('ignores optional documents', () => {
-		const answers = { ...allRequiredDocumentsAdded, optionalData: { otherDocuments: '' } };
+		const answers = {
+			...allRequiredDocumentsAdded,
+			planContentData: { ...allRequiredDocumentsAdded.planContentData, otherDocuments: '' }
+		};
 
 		assert.deepEqual(getMissingRequiredDocuments(answers as any), []);
 	});
@@ -2199,23 +2299,28 @@ describe('downloadDocument', () => {
 		const mockDownload = mock.method(DocumentUtil, 'downloadDocumentToResponse', async () => {});
 		const req = {
 			params: {
-				documentId: 'some-document'
+				documentNameOrGuid: 'some-document'
 			}
 		};
 		const res = {};
 		await downloadDocument(service)(req as unknown as Request, res as Response);
-		assert.deepEqual(mockDownload.mock.calls[0].arguments, [service, 'some-document', res, { includeDeleted: true }]);
+		assert.deepEqual(mockDownload.mock.calls[0].arguments, [
+			service,
+			{ documentName: 'some-document', documentGuid: 'some-document' }, // Would be good to refactor this so only one gets sent
+			res,
+			{ includeDeleted: true }
+		]);
 	});
-	it('rejects when the documentId is not found in the request', async () => {
+	it('rejects when the documentNameOrGuid is not found in the request', async () => {
 		const service = createService();
-		const mockDownload = mock.method(DocumentUtil, 'downloadDocumentToResponse', async () => {});
+		mock.method(DocumentUtil, 'downloadDocumentToResponse', async () => {});
 		const req = {
 			params: {}
 		};
 		const res = {};
 		assert.rejects(async () => {
 			await downloadDocument(service)(req as unknown as Request, res as Response);
-		}, /Missing a documentId from the download-case-document endpoint/);
+		}, /Missing a documentNameOrGuid from the download-case-document endpoint/);
 	});
 });
 
@@ -2267,6 +2372,18 @@ describe('redirectToFileUploaderQuestion', () => {
 				`/case/${REFERENCE}/examination/outcome/examination-report?returnTo=check`
 			);
 		}
+	});
+
+	it('returns to the Gateway 2 report manage page after confirming removal', () => {
+		const req = request({ returnToManage: 'true' });
+
+		req.params.section = 'report';
+		req.params.question = COMMON_CONSTS.GATEWAY_2_REPORT_QUESTION;
+
+		assert.equal(
+			redirectToFileUploaderQuestion(req),
+			`/case/${REFERENCE}/${COMMON_CONSTS.GATEWAY_2_JOURNEY_ID}/report/${questions.gateway2ReportManage.url}`
+		);
 	});
 });
 

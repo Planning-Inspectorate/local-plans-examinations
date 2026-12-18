@@ -37,5 +37,6 @@ describe('Gateway 3 examination website journeys', () => {
 		gateway3ApplicationPage.verifyDocTableRows(gateway3ApplicationPage.planContentEvidenceBackgroundTable, [
 			{ document: examinationWebsite.row, status: examinationWebsite.updatedValue, addCy: examinationWebsite.addCy }
 		]);
+		gateway3ApplicationPage.verifyHyperlink(examinationWebsite.updatedValue);
 	});
 });

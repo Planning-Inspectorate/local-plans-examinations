@@ -3,9 +3,9 @@ type DatabaseSafetyOptions = {
 };
 
 export function assertEnvironmentSmokeDatabase(connectionString: string, { actionName }: DatabaseSafetyOptions) {
-	if (!isTestDatabaseConnectionString(connectionString)) {
+	if (!isTestDatabaseConnectionString(connectionString) && !isTrainingDatabaseConnectionString(connectionString)) {
 		throw new Error(
-			`${actionName} can only run against the Test database. Check SQL_CONNECTION_STRING before running environment smoke data setup.`
+			`${actionName} can only run against the Test or Training database. Check SQL_CONNECTION_STRING before running environment smoke data setup.`
 		);
 	}
 }
@@ -15,6 +15,15 @@ export function isTestDatabaseConnectionString(connectionString: string) {
 
 	return (
 		server === 'pins-sql-local-plans-primary-test.database.windows.net' && database === 'pins-sqldb-local-plans-test'
+	);
+}
+
+export function isTrainingDatabaseConnectionString(connectionString: string) {
+	const { database, server } = parseSqlConnectionString(connectionString);
+
+	return (
+		server === 'pins-sql-local-plans-primary-training.database.windows.net' &&
+		database === 'pins-sqldb-local-plans-training'
 	);
 }
 

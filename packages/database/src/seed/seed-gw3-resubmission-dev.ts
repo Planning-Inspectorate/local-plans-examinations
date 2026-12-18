@@ -92,7 +92,10 @@ export async function run() {
 		const firstSubmission = await dbClient.gateway3Submission.create({
 			data: {
 				gateway3InfoId: caseRecord.gateway3Info.id,
-				completionDate: SUBMISSION_1_DATE,
+				// The LPA submits (submittedDate); the BO issues its report and
+				// decision later (completionDate), matching production data.
+				submittedDate: SUBMISSION_1_DATE,
+				completionDate: REPORT_1_DATE,
 				decision: GATEWAY_3_DECISION_ID.RESUBMISSION_REQUIRED
 			}
 		});
@@ -188,7 +191,8 @@ export async function run() {
 			await dbClient.gateway3Submission.create({
 				data: {
 					gateway3InfoId: caseRecord.gateway3Info.id,
-					completionDate: SUBMISSION_2_DATE,
+					submittedDate: SUBMISSION_2_DATE,
+					completionDate: REPORT_2_DATE,
 					decision: GATEWAY_3_DECISION_ID.RESUBMISSION_REQUIRED
 				}
 			});

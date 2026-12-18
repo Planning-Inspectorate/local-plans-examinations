@@ -1,5 +1,5 @@
-export interface GovNotifyOptions {
-	personalisation: Record<string, string>;
+export interface GovNotifyOptions<P extends object = object> {
+	personalisation: P;
 	reference?: string;
 }
 
@@ -15,9 +15,10 @@ export interface NotifyConfig {
 }
 
 export interface AuthCodePersonalisation {
-	[key: string]: string;
-	authCode: string;
-	expiryMinutes: string;
+	securityCode: string;
+	codeExpiry: string;
+	contactInfo: string;
+	planRef: string;
 }
 
 export type NotifyEmail = {

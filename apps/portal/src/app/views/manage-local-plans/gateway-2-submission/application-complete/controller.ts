@@ -32,13 +32,7 @@ export function buildGetApplicationCompletePage(service: PortalService): AsyncRe
 		}
 
 		if (!caseRecord) {
-			res.status(404).render('views/layouts/error', {
-				pageTitle: 'Page not found',
-				messages: [
-					'If you typed the web address, check it is correct.',
-					'If you pasted the web address, check you copied the entire web address.'
-				]
-			});
+			res.status(404).render('views/static/error/404-error');
 			return;
 		}
 

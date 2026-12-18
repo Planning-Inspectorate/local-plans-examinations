@@ -32,7 +32,11 @@ export const addLocalPlanningAuthority = (lpa: SelectAnswer) => {
 	localPlanningAuthoritiesPage.verifyLoaded();
 	localPlanningAuthoritiesPage.addLocalPlanningAuthority();
 	selectLocalPlanningAuthorityPage.verifyLoaded();
-	selectLocalPlanningAuthorityPage.selectLocalPlanningAuthority(lpa);
+	if (Cypress.config('baseUrl')?.includes('training')) {
+		selectLocalPlanningAuthorityPage.selectLocalPlanningAuthorityOnTrainingEnv();
+	} else {
+		selectLocalPlanningAuthorityPage.selectLocalPlanningAuthority(lpa);
+	}
 	localPlanningAuthoritiesPage.verifyLoaded();
 };
 

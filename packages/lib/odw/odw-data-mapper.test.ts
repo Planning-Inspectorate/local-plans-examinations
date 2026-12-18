@@ -24,6 +24,9 @@ class ODWDataMapperWrapper extends ODWDataMapper {
 	public mapLocationTypeToODWWrapper(value: string) {
 		return this.mapLocationTypeToODW(value);
 	}
+	public mapGateway3DecisionWrapper(value: string | number | null) {
+		return this.mapGateway3Decision(value);
+	}
 	public validateFieldWrapper(value: any, allowedValues: any[], mappingFunction?: (value: any) => any) {
 		return this.validateField(value, allowedValues, mappingFunction);
 	}
@@ -39,8 +42,8 @@ class ODWDataMapperWrapper extends ODWDataMapper {
 	public formatPausesWrapper(pauses: PlanPauseHistory[]) {
 		return this.formatPauses(pauses);
 	}
-	public calculateGateway3CompletionDateWrapper(submissions: any) {
-		return this.calculateGateway3CompletionDate(submissions);
+	public formatGateway3SubmissionsWrapper(submissions: any) {
+		return this.formatGateway3Submissions(submissions);
 	}
 	public mapPlanCaseWrapper(caseData: AllCaseData) {
 		return this.mapPlanCase(caseData);
@@ -272,6 +275,35 @@ describe('test ODWDataMapper', () => {
 			assert.strictEqual(result, 'other');
 		});
 	});
+	describe('test mapGateway3Decision', () => {
+		const dataMapper = new ODWDataMapperWrapper({} as BaseService<PrismaClient>);
+		it('accepts integers', () => {
+			const result = dataMapper.mapGateway3DecisionWrapper(1);
+			assert.strictEqual(result, 'Proceed to examination');
+		});
+		it('rejects floats', () => {
+			assert.rejects(async () => {
+				dataMapper.mapGateway3DecisionWrapper(1.5);
+			});
+		});
+		it('accepts nulls', () => {
+			const result = dataMapper.mapGateway3DecisionWrapper(null);
+			assert.strictEqual(result, null);
+		});
+		it('rejects mismatched decision ids', () => {
+			assert.rejects(async () => {
+				dataMapper.mapGateway3DecisionWrapper('0');
+			});
+		});
+		it('maps decision 1 correctly', () => {
+			const result = dataMapper.mapGateway3DecisionWrapper('1');
+			assert.strictEqual(result, 'Proceed to examination');
+		});
+		it('maps decision 1 correctly', () => {
+			const result = dataMapper.mapGateway3DecisionWrapper('2');
+			assert.strictEqual(result, 'Resubmission required');
+		});
+	});
 	describe('test validateField', () => {
 		const dataMapper = new ODWDataMapperWrapper({} as BaseService<PrismaClient>);
 		const allowedValues = ['Jean-Luc Picard', 'Benjamin Sisko', 'Kathryn Janeway'];
@@ -405,60 +437,42 @@ describe('test ODWDataMapper', () => {
 			assert.deepEqual(actualResult, expectedResult);
 		});
 	});
-	describe('test calculateGateway3CompletionDate', () => {
-		const dataMapper = new ODWDataMapperWrapper({} as BaseService<PrismaClient>);
-		it('returns null if no submissions are supplied', () => {
-			const submissions: Gateway3Submission[] = [];
-			const result = dataMapper.calculateGateway3CompletionDateWrapper(submissions);
-			assert.equal(result, null);
-		});
-		it('returns null if there are no submissions with decision "Proceed to examination"', () => {
+	describe('test formatGateway3Submissions', () => {
+		it('can format the submission data', () => {
+			const dataMapper = new ODWDataMapperWrapper({} as BaseService<PrismaClient>);
 			const submissions: Gateway3Submission[] = [
 				{
-					id: 'idA',
-					decision: GATEWAY_3_DECISION_ID.RESUBMISSION_REQUIRED,
-					completionDate: new Date('2026-01-02'),
-					submittedDate: new Date('2026-01-01'),
-					gateway3InfoId: ''
-				},
-				{
-					id: 'idB',
-					decision: GATEWAY_3_DECISION_ID.RESUBMISSION_REQUIRED,
-					completionDate: new Date('2026-01-04'),
-					submittedDate: new Date('2026-01-03'),
-					gateway3InfoId: ''
-				}
-			];
-			const result = dataMapper.calculateGateway3CompletionDateWrapper(submissions);
-			assert.equal(result, null);
-		});
-		it('returns the date of the final submission that has decision "Proceed to examination"', () => {
-			const submissions: Gateway3Submission[] = [
-				{
-					id: 'idA',
-					decision: GATEWAY_3_DECISION_ID.RESUBMISSION_REQUIRED,
-					completionDate: new Date('2026-01-02'),
-					submittedDate: new Date('2026-01-01'),
-					gateway3InfoId: ''
-				},
-				{
-					// Not in the correct order, the submissions should be sorted
+					// In the wrong order
 					id: 'idB',
 					decision: GATEWAY_3_DECISION_ID.PROCEED_TO_EXAMINATION,
-					completionDate: new Date('2026-01-06'),
-					submittedDate: new Date('2026-01-05'),
-					gateway3InfoId: ''
-				},
-				{
-					id: 'idC',
-					decision: GATEWAY_3_DECISION_ID.RESUBMISSION_REQUIRED,
 					completionDate: new Date('2026-01-04'),
 					submittedDate: new Date('2026-01-03'),
 					gateway3InfoId: ''
+				},
+				{
+					id: 'idA',
+					decision: GATEWAY_3_DECISION_ID.RESUBMISSION_REQUIRED,
+					completionDate: new Date('2026-01-02'),
+					submittedDate: new Date('2026-01-01'),
+					gateway3InfoId: ''
 				}
 			];
-			const result = dataMapper.calculateGateway3CompletionDateWrapper(submissions);
-			assert.deepEqual(result, new Date('2026-01-06'));
+			const expectedResult = [
+				{
+					id: 'idA',
+					decision: 'Resubmission required',
+					completionDate: new Date('2026-01-02').toISOString(),
+					submittedDate: new Date('2026-01-01').toISOString()
+				},
+				{
+					id: 'idB',
+					decision: 'Proceed to examination',
+					completionDate: new Date('2026-01-04').toISOString(),
+					submittedDate: new Date('2026-01-03').toISOString()
+				}
+			];
+			const actualResult = dataMapper.formatGateway3SubmissionsWrapper(submissions);
+			assert.deepEqual(actualResult, expectedResult);
 		});
 	});
 	describe('test mapData', async () => {
@@ -498,6 +512,7 @@ describe('test ODWDataMapper', () => {
 			gateway3ExpectedDate: null,
 			gateway3ActualDate: null,
 			gateway3AssessorId: null,
+			gateway3Submissions: [],
 			completionDate: null,
 			actualSubmissionForExaminationDate: null,
 			examiningInspectorId: null,
@@ -743,7 +758,20 @@ describe('test ODWDataMapper', () => {
 				caseOfficerId: ['someCaseOfficer'],
 				caseProgrammeOfficer: null,
 				caseReference: 'someCaseReference',
-				completionDate: '2026-02-01T00:00:00.000Z',
+				gateway3Submissions: [
+					{
+						completionDate: '2026-01-31T00:00:00.000Z',
+						decision: 'Resubmission required',
+						id: 'someSubmissionId2',
+						submittedDate: undefined
+					},
+					{
+						completionDate: '2026-02-01T00:00:00.000Z',
+						decision: 'Proceed to examination',
+						id: 'someSubmissionId1',
+						submittedDate: undefined
+					}
+				],
 				createdDate: '2026-01-03T00:00:00.000Z',
 				deletedDate: '2026-01-04T00:00:00.000Z',
 				dsaCurrentAndValid: true,
