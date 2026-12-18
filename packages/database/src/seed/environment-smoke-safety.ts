@@ -3,9 +3,9 @@ type DatabaseSafetyOptions = {
 };
 
 export function assertEnvironmentSmokeDatabase(connectionString: string, { actionName }: DatabaseSafetyOptions) {
-	if (!isTestDatabaseConnectionString(connectionString)) {
+	if (!isTestDatabaseConnectionString(connectionString) && !isTrainingDatabaseConnectionString(connectionString)) {
 		throw new Error(
-			`${actionName} can only run against the Test database. Check SQL_CONNECTION_STRING before running environment smoke data setup.`
+			`${actionName} can only run against the Test or Training database. Check SQL_CONNECTION_STRING before running environment smoke data setup.`
 		);
 	}
 }
