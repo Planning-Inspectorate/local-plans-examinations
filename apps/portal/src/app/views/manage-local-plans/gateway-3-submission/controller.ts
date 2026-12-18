@@ -32,6 +32,7 @@ import {
 } from './documents.ts';
 import { downloadGateway3Document } from './download.ts';
 import { renderSubmissionFailurePage } from '../../static/error/submission-failure.ts';
+import { sendGw3SubmissionEmails } from '#util/notify-helper.ts';
 import { asyncHandler } from '@planning-inspectorate/core/util';
 import {
 	createFileUploaderDeleteController,
@@ -849,6 +850,9 @@ export function buildPostDeclarationPage(service: PortalService): RequestHandler
 			return renderSubmissionFailurePage(res, { planReference });
 		}
 		new ODWServiceBusDataSender(service).sendUpdateMessageSafe({ caseId: caseId }, false, false);
+
+		// send GOV.UK Notify emails to the submitting LPA user and the case officer
+		await sendGw3SubmissionEmails(service, planReference ?? '', 'submission', req.session?.email);
 
 		res.locals.submissionCompleted = true;
 		return res.redirect(`/manage-local-plans/${encodedPlanReference}/gateway-3-submission/submission-complete`);
