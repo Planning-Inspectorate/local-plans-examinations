@@ -9,6 +9,10 @@ import { formatDateToString } from '../../../util/date.ts';
 import type { Gateway2Workshop } from '@pins/local-plans-database/src/client/client.ts';
 
 export class Gateway2SaveController extends SaveController {
+	protected shouldUpdateGateway2Status() {
+		return true;
+	}
+
 	private caseId: string | undefined;
 	private isGateway2WorkshopQuestion() {
 		const question = String(this.req.params.question);
