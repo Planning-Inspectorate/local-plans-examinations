@@ -1,7 +1,7 @@
 import { newDatabaseClient } from '../index.ts';
 import { loadConfig } from '../configuration/config.ts';
 import { loadSeedEnv } from './load-env.ts';
-import { assertEnvironmentSmokeDatabase, isTrainingDatabaseConnectionString } from './environment-smoke-safety.ts';
+import { assertEnvironmentSmokeDatabase } from './environment-smoke-safety.ts';
 
 loadSeedEnv();
 
@@ -13,11 +13,10 @@ if (!reference || !/^PLAN-\d+$/.test(reference)) {
 
 async function run() {
 	const config = loadConfig();
-	if (!isTrainingDatabaseConnectionString(config.db)) {
-		assertEnvironmentSmokeDatabase(config.db, {
-			actionName: 'Environment smoke case cleanup'
-		});
-	}
+	assertEnvironmentSmokeDatabase(config.db, {
+		actionName: 'Environment smoke case cleanup'
+	});
+
 	const dbClient = newDatabaseClient(config.db);
 
 	try {
