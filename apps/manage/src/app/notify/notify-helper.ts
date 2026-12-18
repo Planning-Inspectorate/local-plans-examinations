@@ -318,7 +318,7 @@ export async function sendAppointedInspectorNotifyEmail(
 	// include the additional inspectors so their contacts are looked up too (LP-1018)
 	const examInfo = await service.db.examinationInfo.findUnique({
 		where: { caseId: caseRecord.id },
-		include: { additionalExaminingInspectors: true }
+		include: { examiningInspectors: true }
 	});
 	const recipients = await getExaminingInspectorContacts(service, req, examInfo, inspectorIds);
 	await sendNotifyEmail(service, reference, 'appointedInspector', {

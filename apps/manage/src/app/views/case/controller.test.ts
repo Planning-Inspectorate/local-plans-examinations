@@ -142,6 +142,13 @@ function createService(): any {
 			findUnique: mock.fn(async () => null),
 			findFirst: mock.fn(async () => null)
 		},
+		examiningInspector: {
+			findMany: mock.fn(async () => []),
+			findUnique: mock.fn(async () => null),
+			create: mock.fn(async () => ({})),
+			update: mock.fn(async () => ({})),
+			delete: mock.fn(async () => ({}))
+		},
 		documentSet: {
 			upsert: mock.fn(async () => ({})),
 			findMany: mock.fn(async () => [])
@@ -419,6 +426,8 @@ describe('updateCaseField', () => {
 	describe('case update (default action)', () => {
 		it('updates overview fields by answer key across Case and related models', async () => {
 			const service = createService();
+			// the save reads the examination row through the transaction
+			service.db.examinationInfo.findUnique.mock.mockImplementation(async () => ({ id: CASE_ID }));
 			const handler = updateCaseField(service);
 			const context = createSaveContext({
 				url: '/overview',
@@ -451,9 +460,21 @@ describe('updateCaseField', () => {
 			assert.equal(args.data.gateway3Info.upsert.create.assessorName, 'Alex Inspector');
 			assert.equal(args.data.gateway3Info.upsert.create.programmeOfficerFirstName, 'Pat');
 			assert.equal(args.data.examinationInfo.upsert.create.examinationWebsite, 'https://example.com');
-			assert.equal(args.data.examinationInfo.upsert.create.examiningInspector1, 'Insp One');
+			// LP-1018: inspector answers are written to the ExaminingInspector table
+			const inspectorCalls = service.db.examiningInspector.create.mock.calls.map(
+				(call) => (call.arguments[0] as { data: unknown }).data
+			);
+			const inspectorData = inspectorCalls[0] as { appointmentDate?: unknown };
+			assert.deepEqual(
+				{ ...inspectorData, appointmentDate: undefined },
+				{
+					examinationInfoId: CASE_ID,
+					examiningInspector: 'Insp One',
+					appointmentDate: undefined
+				}
+			);
+			assert.ok(inspectorData.appointmentDate instanceof Date);
 			assert.equal(args.data.examinationInfo.upsert.create.qaInspector1, 'QA One');
-			assert.ok(args.data.examinationInfo.upsert.create.examiningInspectorAppointmentDate instanceof Date);
 			assert.deepEqual(service.db.examinationInfo.updateMany.mock.calls[0].arguments[0], {
 				where: {
 					caseId: CASE_ID,
@@ -831,11 +852,21 @@ describe('updateCaseHistory', () => {
 
 		await updateCaseHistory(service, context.req, service.db, previousValues, newValues, REFERENCE, CURRENT_USER);
 
+		// LP-1018: the legacy inspector field names are labelled 'Examining inspector'
+		const labelOverrides: Record<string, string> = {
+			examiningInspector1: 'Examining inspector',
+			examiningInspector2: 'Examining inspector',
+			examiningInspector3: 'Examining inspector'
+		};
 		const entries = service.db.case.update.mock.calls[0].arguments[0].data.caseHistories.create;
 		for (const [index, fieldName] of [...fieldNames].entries()) {
 			const label = entries[index].event.split(' updated from ')[0];
 			const question = configuredFields.findLast((question) => question.fieldName === fieldName);
-			assert.equal(label, question?.title ?? fieldName, `Incorrect label for ${fieldName}`);
+			assert.equal(
+				label,
+				labelOverrides[fieldName] ?? question?.title ?? fieldName,
+				`Incorrect label for ${fieldName}`
+			);
 			assert.notEqual(label, 'undefined', `Missing label for ${fieldName}`);
 		}
 	});

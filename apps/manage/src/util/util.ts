@@ -153,17 +153,13 @@ export async function getExaminingInspectorContacts(
 	const entraClient = service.getEntraClient(req.session);
 	if (!entraClient || !examinationInfo) return [];
 
-	// LP-1018: the first inspector is on the ExaminationInfo row, inspectors appointed
-	// after that are in the ExaminingInspector table
-	const additionalInspectors =
-		(examinationInfo.additionalExaminingInspectors as { examiningInspector: string }[] | null | undefined) ?? [];
-	const inspectorIds = [
-		examinationInfo.examiningInspector1,
-		...additionalInspectors.map((inspector) => inspector.examiningInspector)
-	].filter(
-		(id): id is string =>
-			typeof id === 'string' && id.length > 0 && (!onlyInspectorIds || onlyInspectorIds.includes(id))
-	);
+	// LP-1018: all examining inspectors are in the ExaminingInspector table
+	const inspectorIds = ((examinationInfo.examiningInspectors ?? []) as { examiningInspector: string }[])
+		.map((inspector) => inspector.examiningInspector)
+		.filter(
+			(id): id is string =>
+				typeof id === 'string' && id.length > 0 && (!onlyInspectorIds || onlyInspectorIds.includes(id))
+		);
 
 	const emails = await Promise.all(
 		inspectorIds.map(async (id) => {

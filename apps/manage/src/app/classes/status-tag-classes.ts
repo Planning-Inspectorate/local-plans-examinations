@@ -8,7 +8,6 @@ import type {
 import { DOCUMENT_SET_ID } from '@pins/local-plans-database/src/seed/static-data/ids/document-set.ts';
 import { GATEWAY_3_DECISION_ID } from '@pins/local-plans-database/src/seed/static-data/ids/case.ts';
 import { type examinationStatusWithPause, sortGateway3Submissions } from '../../util/util.ts';
-import { EXAMINING_INSPECTOR_FIELDS } from './case-field-mappings.ts';
 
 const PLAN_STATUS_CLASS_MAP: Record<string, string> = {
 	Submitted: 'govuk-tag--green',
@@ -59,7 +58,10 @@ export function getPlanStatusClasses(statusText: string) {
 
 const EXAMINATION_FIELDS = [
 	['submissionForExaminationDate', 'Submission received'],
-	...EXAMINING_INSPECTOR_FIELDS.map((field) => [field, 'Exam in progress'] as const),
+	// LP-1018: an appointment makes the case 'Exam in progress'; the inspectors
+	// are on the ExaminationInfo row as an array, so the stage changes only when
+	// at least one is appointed
+	['examiningInspectors', 'Exam in progress'] as const,
 	['QADate', 'QA'],
 	['panelResponseToInspectorDate', 'Fact check'],
 	['shouldPause', null],
@@ -73,7 +75,11 @@ export const resolveExaminationStage = (
 ): string | null => {
 	if (!passDecisionGiven || !status) return null;
 	if (status?.shouldPause) return 'Paused';
-	const latest = EXAMINATION_FIELDS.findLast(([field, label]) => label && status[field] != null);
+	const latest = EXAMINATION_FIELDS.findLast(([field, label]) => {
+		// arrays in the status (examiningInspectors) only count when non-empty
+		const value = (status as Record<string, unknown>)[field];
+		return label && (Array.isArray(value) ? value.length > 0 : value != null);
+	});
 
 	if (!latest) return null;
 
