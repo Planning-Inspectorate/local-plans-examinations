@@ -105,6 +105,10 @@ async function getAssessorNamePersonalisation(
 	};
 }
 
+export function getWorkshopWeekMonday(submissionDate: Date | null | undefined): string {
+	return submissionDate ? formatDateToString(addDays(submissionDate, 2)) : TO_BE_CONFIRMED;
+}
+
 function toDate(value: unknown): Date | undefined {
 	if (value instanceof Date) {
 		return Number.isNaN(value.getTime()) ? undefined : value;
@@ -154,7 +158,6 @@ export function buildWorkshopPersonalisation(answers: Record<string, any>, works
 	);
 
 	return {
-		['workshop_week_monday']: startDate ? formatDateToString(startDate) : TO_BE_CONFIRMED,
 		['workshop_start_date']: startDate ? formatDateToString(startDate) : TO_BE_CONFIRMED,
 		['workshop_end_date']: endDate ? formatDateToString(endDate) : TO_BE_CONFIRMED,
 		['workshop_type']: WORKSHOP_TYPE_TEXT[workshopType] ?? workshopType,
@@ -277,20 +280,21 @@ export async function sendGw2AssessorAppointedNotifyEmail(
 	service: ManageService,
 	req: Request,
 	reference: string,
-	assessorName: string,
-	answers: Record<string, any> = {}
+	assessorName: string
 ) {
 	if (!getNotifyConfig(service)) return;
 
+	const gw2Info = await getGw2Info(service, reference);
 	const assessorEmail = await getAssessorEmail(service, req, assessorName);
 	const { initial, lastname } = await getAssessorNamePersonalisation(service, req, assessorName);
 
 	// GW2 assessor appointed template
 	const personalisation = {
 		...buildCasePersonalisation(reference, await getNotifyCase(service, reference)),
-		...buildWorkshopPersonalisation(answers, getWorkshopId(req, answers)),
 		['gw2_assessor_initial']: initial,
 		['gw2_assessor_lastname']: lastname,
+		// the workshop has not been arranged yet, so use the likely week shown to the LPA when they submitted GW2
+		['workshop_week_monday']: getWorkshopWeekMonday(gw2Info?.actualDate),
 		['contact_info']: CONTACT_INFO
 	};
 
