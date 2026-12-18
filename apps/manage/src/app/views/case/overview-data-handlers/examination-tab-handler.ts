@@ -7,6 +7,7 @@ import { consumeAlertsFromSession } from '../../../util/alert.ts';
 import { COMMON_CONSTS } from '../../../classes/common-consts.ts';
 import { fileUploaderCaseSessionKeyForField } from '../controller.ts';
 import { resolveExaminationWebsite } from '../../../util/examination-website.ts';
+import { buildExaminingInspectorTabLocals } from '../examining-inspector-helper.ts';
 import { buildQaInspectorTabLocals } from '../qa-inspector-helper.ts';
 
 export class ExaminationTabHandler extends OverviewPageLoadHandler {
@@ -16,7 +17,11 @@ export class ExaminationTabHandler extends OverviewPageLoadHandler {
 
 		const journey4Data = await db.examinationInfo.findUnique({
 			where: { caseId: caseRecord.id },
-			include: { planPauseHistory: true, hearings: true }
+			include: {
+				planPauseHistory: true,
+				hearings: true,
+				examiningInspectors: { orderBy: [{ createdDate: 'asc' }, { id: 'asc' }] }
+			}
 		});
 		const gateway3Info = await db.gateway3Info.findUnique({
 			where: { caseId: caseRecord.id },
@@ -42,6 +47,11 @@ export class ExaminationTabHandler extends OverviewPageLoadHandler {
 			COMMON_CONSTS.EXAMINATION_JOURNEY_ID
 		);
 		const journeyResponse = new JourneyResponse(journeyId, '', journey4Data);
+		// LP-1018: the legacy Examining Inspector 1-3 slot questions read their saved answers
+		// from the ExaminingInspector table, mapped back to their slot fields in appointment order
+		(journey4Data.examiningInspectors ?? []).forEach((inspector, index) => {
+			journeyResponse.answers[`examiningInspector${index + 1}`] = inspector.examiningInspector;
+		});
 		if (gateway3Info) {
 			// Only the programme officer is copied across: the Gateway 3 website must not overwrite the examination row's own
 			Object.assign(journeyResponse.answers, {
@@ -68,6 +78,16 @@ export class ExaminationTabHandler extends OverviewPageLoadHandler {
 			journeyResponse.answers[`planPauseEndDate-${i + 1}`] = sortedPauseData[i].planPauseEndDate;
 			journeyResponse.answers[`planPauseEndDetails-${i + 1}`] = sortedPauseData[i].planPauseEndDetails;
 		}
+		// LP-1018: the examination tab's Inspectors section shows the appointed
+		// inspectors and the 'Add inspector' link
+		const examiningInspectorLocals = await buildExaminingInspectorTabLocals(
+			service,
+			req,
+			context.reference,
+			caseRecord.id
+		);
+		Object.assign(res.locals, examiningInspectorLocals);
+
 		// the examination tab's QA section shows the QA inspector rows and the 'Add QA inspector' link
 		const qaInspectorLocals = await buildQaInspectorTabLocals(db, context.reference);
 		Object.assign(res.locals, qaInspectorLocals);

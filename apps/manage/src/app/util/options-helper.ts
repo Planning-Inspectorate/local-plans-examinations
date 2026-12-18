@@ -39,6 +39,10 @@ export async function loadInspectorOptions(service: ManageService, req: Request,
 	for (const field of EXAMINING_INSPECTOR_FIELDS) {
 		questions[field].options = optionsMap;
 	}
+	// LP-1018: the add examining inspector journey reuses the same inspector options
+	if (questions.examiningInspectorExam) {
+		questions.examiningInspectorExam.options = optionsMap;
+	}
 
 	questions.gateway2AssessorsName.options = optionsMap;
 	questions.assessorGateway2.options = optionsMap;
