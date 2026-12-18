@@ -76,7 +76,7 @@ describe('Examination validation', () => {
 	});
 
 	it('shows an error when the examining inspector question is blank', { tags: ['regression'] }, () => {
-		examinationPage.addInspector();
+		examinationPage.addExaminingInspector();
 		examiningInspectorExamPage.verifyLoaded();
 		examiningInspectorExamPage.saveAndContinue();
 
@@ -85,7 +85,7 @@ describe('Examination validation', () => {
 	});
 
 	it('shows an error when the selected inspector has already been appointed', { tags: ['regression'] }, () => {
-		examinationPage.addInspector();
+		examinationPage.addExaminingInspector();
 		examiningInspectorExamPage.verifyLoaded();
 		examiningInspectorExamPage.enterLookupAnswer(examiningInspector1.value);
 

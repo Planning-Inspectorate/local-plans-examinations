@@ -148,10 +148,26 @@ export async function seedCy(options: SeedCyOptions | null = {}) {
 					create: options?.examination ?? {
 						expectedSubmissionForExaminationDate: now,
 						submissionForExaminationDate: new Date('2026-09-01T12:00:00.000Z'),
-						examiningInspector1: 'inspector-1',
-						examiningInspector2: 'inspector-2',
-						examiningInspector3: 'inspector-3',
-						examiningInspectorAppointmentDate: new Date('2026-09-01T12:00:00.000Z'),
+						// staggered createdDate keeps appointment order deterministic
+						examiningInspectors: {
+							create: [
+								{
+									examiningInspector: 'inspector-1',
+									appointmentDate: new Date('2026-09-01T12:00:00.000Z'),
+									createdDate: new Date('2026-09-01T12:00:00.000Z')
+								},
+								{
+									examiningInspector: 'inspector-2',
+									appointmentDate: new Date('2026-09-02T12:00:00.000Z'),
+									createdDate: new Date('2026-09-02T12:00:00.000Z')
+								},
+								{
+									examiningInspector: 'inspector-3',
+									appointmentDate: new Date('2026-09-03T12:00:00.000Z'),
+									createdDate: new Date('2026-09-03T12:00:00.000Z')
+								}
+							]
+						},
 						letterSentToMHCLGDate: new Date('2026-10-01T12:00:00.000Z'),
 						letterIssueDate: new Date('2026-11-01T12:00:00.000Z'),
 						factCheckDateReceivedFromInspector: new Date('2026-10-01T12:00:00.000Z'),

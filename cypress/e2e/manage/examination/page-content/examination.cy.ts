@@ -70,7 +70,7 @@ describe('Examination page content', () => {
 	});
 
 	it('shows the plan reference caption on the Who is the examining inspector? page', { tags: ['regression'] }, () => {
-		examinationPage.addInspector();
+		examinationPage.addExaminingInspector();
 
 		examiningInspectorExamPage.verifyLoaded();
 		cy.contains('.govuk-caption-xl', seededManageCase.reference).should('be.visible');
