@@ -173,7 +173,6 @@ describe('notify helper functions', () => {
 				plan_type: 'Local Plan',
 				team_email_address: 'team@example.com',
 				contact_info: 'If you need to contact us, call 0303 444 5000',
-				workshop_week_monday: '1 January 2027',
 				workshop_start_date: '1 January 2027',
 				workshop_end_date: '2 January 2027',
 				workshop_type: 'Remote',
@@ -228,19 +227,7 @@ describe('notify helper functions', () => {
 	it('sends assessor-appointed emails to the assessor and unique LPA contacts', async () => {
 		const { service, sendEmail } = createService();
 
-		// the case journey keeps saved workshops in the workshops list without unpacking their fields
-		const answers = {
-			workshops: [
-				{
-					workshopDate: '2026-03-03T00:00:00.000Z',
-					workshopExpectedDaysKnown: 'yes',
-					workshopExpectedDays: 2,
-					workshopLocationType: 'hybrid'
-				}
-			]
-		};
-
-		await sendGw2AssessorAppointedNotifyEmail(service, request, reference, 'inspector-1', answers);
+		await sendGw2AssessorAppointedNotifyEmail(service, request, reference, 'inspector-1', { workshops: [] });
 
 		assert.strictEqual(sendEmail.mock.callCount(), 2);
 		assert.deepStrictEqual(
@@ -260,13 +247,62 @@ describe('notify helper functions', () => {
 				contact_info: 'If you need to contact us, call 0303 444 5000',
 				gw2_assessor_initial: 'J',
 				gw2_assessor_lastname: 'Smith',
+				// the GW2 submission (actualDate) was on 1 March 2026; matches the portal submission complete page
 				workshop_week_monday: '3 March 2026',
-				workshop_start_date: '3 March 2026',
-				workshop_end_date: '4 March 2026',
-				workshop_type: 'Hybrid',
-				if_workshop_online: 'yes',
-				'if_workshop_in-person': 'yes'
+				// no workshop has been set up yet
+				workshop_start_date: 'to be confirmed',
+				workshop_end_date: 'to be confirmed',
+				workshop_type: 'to be confirmed',
+				if_workshop_online: 'no',
+				'if_workshop_in-person': 'no'
 			});
+		}
+	});
+
+	it('sends the latest workshop details in the assessor-appointed emails', async () => {
+		const { service, sendEmail } = createService();
+		// GW2 journey answers: saved workshops sorted by created date, with the date already formatted for display
+		const answers = {
+			workshops: [
+				{ workshopDate: '10 March 2026', workshopExpectedDaysKnown: 'no', workshopLocationType: 'remote' },
+				{
+					workshopDate: '16 March 2026',
+					workshopExpectedDaysKnown: 'yes',
+					workshopExpectedDays: '2',
+					workshopLocationType: 'hybrid'
+				}
+			]
+		};
+
+		await sendGw2AssessorAppointedNotifyEmail(
+			service,
+			{ ...request, url: '/gateway-2/gateway-2-assessor' },
+			reference,
+			'inspector-1',
+			answers
+		);
+
+		for (const { arguments: args } of sendEmail.mock.calls) {
+			const { personalisation } = args[2];
+			assert.deepStrictEqual(
+				{
+					workshop_week_monday: personalisation.workshop_week_monday,
+					workshop_start_date: personalisation.workshop_start_date,
+					workshop_end_date: personalisation.workshop_end_date,
+					workshop_type: personalisation.workshop_type,
+					if_workshop_online: personalisation.if_workshop_online,
+					'if_workshop_in-person': personalisation['if_workshop_in-person']
+				},
+				{
+					// still the week shown on the portal submission complete page, not the workshop date
+					workshop_week_monday: '3 March 2026',
+					workshop_start_date: '16 March 2026',
+					workshop_end_date: '17 March 2026',
+					workshop_type: 'Hybrid',
+					if_workshop_online: 'yes',
+					'if_workshop_in-person': 'yes'
+				}
+			);
 		}
 	});
 
@@ -280,10 +316,14 @@ describe('notify helper functions', () => {
 		assert.strictEqual(personalisation.gw2_assessor_lastname, 'Taylor');
 	});
 
-	it('shows the workshop week as to be confirmed when no workshop date has been entered', async () => {
+	it('shows the workshop week as to be confirmed when the GW2 submission date is missing', async () => {
 		const { service, sendEmail } = createService();
+		service.db.gateway2Info.findUnique.mock.mockImplementation(async () => ({
+			assessorName: 'inspector-1',
+			actualDate: null
+		}));
 
-		await sendGw2AssessorAppointedNotifyEmail(service, request, reference, 'inspector-1', { workshops: [{}] });
+		await sendGw2AssessorAppointedNotifyEmail(service, request, reference, 'inspector-1');
 
 		assert.strictEqual(sendEmail.mock.calls[0].arguments[2].personalisation.workshop_week_monday, 'to be confirmed');
 	});

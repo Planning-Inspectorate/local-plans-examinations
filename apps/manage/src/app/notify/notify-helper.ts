@@ -160,7 +160,7 @@ export function buildWorkshopPersonalisation(answers: Record<string, any>, works
 	return {
 		['workshop_start_date']: startDate ? formatDateToString(startDate) : TO_BE_CONFIRMED,
 		['workshop_end_date']: endDate ? formatDateToString(endDate) : TO_BE_CONFIRMED,
-		['workshop_type']: WORKSHOP_TYPE_TEXT[workshopType] ?? workshopType,
+		['workshop_type']: WORKSHOP_TYPE_TEXT[workshopType] ?? (workshopType || TO_BE_CONFIRMED),
 		// a hybrid workshop needs both an online meeting link and a venue
 		['if_workshop_online']: workshopType === 'remote' || workshopType === 'hybrid' ? 'yes' : 'no',
 		['if_workshop_in-person']: workshopType === 'in-person' || workshopType === 'hybrid' ? 'yes' : 'no'
