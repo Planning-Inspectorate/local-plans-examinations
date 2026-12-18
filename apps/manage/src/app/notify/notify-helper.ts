@@ -105,6 +105,10 @@ async function getAssessorNamePersonalisation(
 	};
 }
 
+/**
+ * The week the GW2 workshop is likely to be in, as shown on the portal's GW2 submission complete page
+ * (see getWorkshopWeekMonday in the portal's gateway-2-submission utils).
+ */
 export function getWorkshopWeekMonday(submissionDate: Date | null | undefined): string {
 	return submissionDate ? formatDateToString(addDays(submissionDate, 2)) : TO_BE_CONFIRMED;
 }
@@ -298,7 +302,8 @@ export async function sendGw2AssessorAppointedNotifyEmail(
 	service: ManageService,
 	req: Request,
 	reference: string,
-	assessorName: string
+	assessorName: string,
+	answers: Record<string, any> = {}
 ) {
 	if (!getNotifyConfig(service)) return;
 
@@ -309,6 +314,8 @@ export async function sendGw2AssessorAppointedNotifyEmail(
 	// GW2 assessor appointed template
 	const personalisation = {
 		...buildCasePersonalisation(reference, await getNotifyCase(service, reference)),
+		// details of the latest workshop set up for the case (to be confirmed until one has been set up)
+		...buildWorkshopPersonalisation(answers, getWorkshopId(req, answers)),
 		['gw2_assessor_initial']: initial,
 		['gw2_assessor_lastname']: lastname,
 		// the workshop has not been arranged yet, so use the likely week shown to the LPA when they submitted GW2
