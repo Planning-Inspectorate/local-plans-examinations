@@ -70,7 +70,7 @@ export class OverviewTabHandler extends OverviewPageLoadHandler {
 			qaInspectorRecords as QaInspectorRecord[]
 		);
 		journeyResponse.answers.qaInspectorOverview = qaInspectorOverview;
-		Object.assign(res.locals, qaInspectorOverview);
+		res.locals.qaInspectorOverview = qaInspectorOverview;
 		if (String(req.url).includes('case-details/case-notes')) {
 			if (req.method == 'POST') {
 				const newNote = String(req.body.note).trim();

@@ -13,11 +13,14 @@ export type QaInspectorRecord = {
 	createdDate: Date;
 };
 
-export type QaInspectorOverview = {
+export type QaInspectorOverviewRow = {
+	number: number;
 	name: string;
 	actionText: 'Add' | 'Change';
 	link: string;
 };
+
+export type QaInspectorOverview = QaInspectorOverviewRow[];
 
 type QaInspectorDb = Pick<PrismaClient, 'examinationInfo' | 'qaInspector'>;
 
@@ -66,26 +69,31 @@ export async function buildQaInspectorOverview(
 	reference: string,
 	records: QaInspectorRecord[]
 ): Promise<QaInspectorOverview> {
-	const firstInspector = sortQaInspectors(records)[0];
+	const sortedInspectors = sortQaInspectors(records);
 	const urls = getQaInspectorUrls(reference);
-	if (!firstInspector) {
-		return {
-			name: 'Not provided',
-			actionText: 'Add',
-			link: `${urls.questionUrl}?returnTo=overview`
-		};
-	}
+	const rows = await Promise.all(
+		sortedInspectors.map(async (inspector, index) => {
+			const query = new URLSearchParams({
+				mode: 'change',
+				inspectorId: inspector.id,
+				returnTo: 'overview'
+			});
+			return {
+				number: index + 1,
+				name: await resolveQaInspectorDisplayName(service, req, inspector.name),
+				actionText: 'Change' as const,
+				link: `${urls.questionUrl}?${query.toString()}`
+			};
+		})
+	);
 
-	const query = new URLSearchParams({
-		mode: 'change',
-		inspectorId: firstInspector.id,
-		returnTo: 'overview'
+	rows.push({
+		number: sortedInspectors.length + 1,
+		name: 'Not started',
+		actionText: 'Add',
+		link: `${urls.questionUrl}?returnTo=overview`
 	});
-	return {
-		name: await resolveQaInspectorDisplayName(service, req, firstInspector.name),
-		actionText: 'Change',
-		link: `${urls.questionUrl}?${query.toString()}`
-	};
+	return rows;
 }
 
 export async function updateQaInspector(
