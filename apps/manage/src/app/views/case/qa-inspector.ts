@@ -287,6 +287,11 @@ export function registerQaInspectorJourney(router: IRouter, service: ManageServi
 		setCancelLink,
 		validate,
 		validationErrorHandler,
-		(req, res, next) => buildSave(saveDraft, req.query.returnTo === 'check')(req, res, next)
+		(req, res, next) =>
+			buildSave(saveDraft, req.query.returnTo === 'check' || req.params.question === questions.qaInspectorName.url)(
+				req,
+				res,
+				next
+			)
 	);
 }
