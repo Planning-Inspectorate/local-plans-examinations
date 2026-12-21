@@ -45,6 +45,7 @@ import {
 	sendGw3ResubmissionNeededNotifyEmail
 } from '../../../app/notify/notify-helper.ts';
 import { resolveAssessorDisplayName } from './assessor-helper.ts';
+import { refreshGateway2StatusIfWorkshopPassed } from '@pins/local-plans-lib/status/gateway-2-status.ts';
 
 import type CustomDocumentsQuestion from '../layouts/custom-documents-viewer/question.ts';
 type ManageListAction = 'add' | 'edit' | 'remove' | undefined;
@@ -558,10 +559,22 @@ export function buildGetJourneyMiddleware(
 		res.locals.reference = reference;
 
 		const journey1Data = await db.gateway1Info.findUnique({ where: { caseId: caseRecord.id } });
-		const journey2Data = await db.gateway2Info.findUnique({
+		let journey2Data = await db.gateway2Info.findUnique({
 			where: { caseId: caseRecord.id },
-			include: { workshops: true }
+			include: {
+				workshops: true,
+				statusLookup: { select: { id: true, displayName: true } }
+			}
 		});
+		if (await refreshGateway2StatusIfWorkshopPassed(db, caseRecord.id, journey2Data)) {
+			journey2Data = await db.gateway2Info.findUnique({
+				where: { caseId: caseRecord.id },
+				include: {
+					workshops: true,
+					statusLookup: { select: { id: true, displayName: true } }
+				}
+			});
+		}
 		const journey3Data = await db.gateway3Info.findUnique({
 			where: { caseId: caseRecord.id },
 			include: { submissions: true }
@@ -1004,7 +1017,7 @@ export function postDeleteWorkshop(service: ManageService): AsyncRequestHandler 
 			throw Error('Could not extract the workshop number from the url');
 		}
 		const returnUrl = `/case/${encodeURIComponent(reference)}/gateway-2`;
-		new Gateway2SaveController(service, req, reference).deleteWorkshop(workshopToDelete);
+		await new Gateway2SaveController(service, req, reference).deleteWorkshop(workshopToDelete);
 		const account = authSession.getAccount(req.session);
 		const currentUser = account?.name ?? 'Unknown';
 		await updateCaseHistory(

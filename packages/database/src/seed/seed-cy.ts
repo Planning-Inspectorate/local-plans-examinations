@@ -5,6 +5,7 @@ import { loadConfig } from '../configuration/config.ts';
 import { seedStaticData } from './data-static.ts';
 import { DSA_CHECKED_ID, PLAN_TYPE_ID } from './static-data/ids/index.ts';
 import { assertEnvironmentSmokeDatabase } from './environment-smoke-safety.ts';
+import { calculateGateway2Status } from '../status/gateway-2-status.ts';
 import type { Prisma } from '../client/client.ts';
 
 export type SeedCyOptions = {
@@ -27,6 +28,16 @@ export async function seedCy(options: SeedCyOptions | null = {}) {
 	// prettier-ignore
 	try { loadEnvFile(); } catch {/* ignore errors*/}
 	const now = new Date(Date.now());
+	const gateway2Workshops = options?.workshops ?? [];
+	const gateway2Status = calculateGateway2Status({
+		slaReceivedDate: new Date('2026-09-01T12:00:00.000Z'),
+		workshops: gateway2Workshops.map((workshop) => ({
+			workshopDate: workshop.workshopDate ? new Date(workshop.workshopDate) : null,
+			workshopLocationType: workshop.workshopLocationType ?? null,
+			workshopVenueName: workshop.workshopVenueName ?? null
+		})),
+		documents: []
+	});
 	const dbClient = newDatabaseClient(config.db);
 	const lpaCodes = ['lpa-1', 'lpa-2'];
 	const lpas = [
@@ -112,6 +123,7 @@ export async function seedCy(options: SeedCyOptions | null = {}) {
 				},
 				gateway2Info: {
 					create: {
+						status: gateway2Status,
 						expectedDate: new Date('2026-06-01T12:00:00.000Z'),
 						actualDate: new Date('2026-07-01T12:00:00.000Z'),
 						assessorAppointmentDate: new Date('2026-09-01T12:00:00.000Z'),
@@ -119,7 +131,7 @@ export async function seedCy(options: SeedCyOptions | null = {}) {
 						reportPublishedByLPA: new Date('2026-09-01T12:00:00.000Z'),
 						assessorName: 'assessor-1',
 						workshops: {
-							create: options?.workshops ?? []
+							create: gateway2Workshops
 						}
 					}
 				},

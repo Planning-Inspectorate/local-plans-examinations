@@ -2,7 +2,6 @@ import type {
 	DocumentModel,
 	Gateway1InfoModel,
 	Gateway2InfoModel,
-	Gateway2WorkshopModel,
 	Gateway3SubmissionModel
 } from '@pins/local-plans-database/src/client/models.ts';
 import { DOCUMENT_SET_ID } from '@pins/local-plans-database/src/seed/static-data/ids/document-set.ts';
@@ -88,7 +87,9 @@ export const resolveExaminationStage = (
 	return label;
 };
 
-type Gateway2ModelWithWorkshops = Gateway2InfoModel & { workshops: Gateway2WorkshopModel[] };
+type Gateway2ModelWithStatus = Partial<Gateway2InfoModel> & {
+	statusLookup?: { id: string; displayName: string } | null;
+};
 
 export type ResolvedCaseHeaderStatus = {
 	headerStatusText: string;
@@ -98,30 +99,28 @@ export type ResolvedCaseHeaderStatus = {
 /**
  * Resolves the case header status based on the provided data from multiple gateways and examination statuses.
  *
- * @param {DocumentModel[]} gateway2Documents - An array of gateway 2 documents.
+ * @param {DocumentModel[]} _gateway2Documents - Gateway 2 documents retained for the shared resolver signature.
  * @param {DocumentModel[]} gateway3Documents - An array of gateway 3 documents.
- * @param {Gateway1InfoModel | null} gateway1Data - Data related to gateway 1, or null if not available.
- * @param {Gateway2ModelWithWorkshops | null} gateway2Data - Data related to gateway 2, including workshop information, or null if not available.
+ * @param {Gateway1InfoModel | null} _gateway1Data - Gateway 1 data; status is now persisted on Gateway2Info.
+ * @param {Gateway2ModelWithStatus | null} gateway2Data - Data related to gateway 2, including its persisted status.
  * @param {Gateway3SubmissionModel[]} gateway3Submissions - An array of gateway 3 submission records.
  * @param {ExaminationStage | null} [examinationStatus] - The current examination stage status, or null if not provided.
  * @return {ResolvedCaseHeaderStatus} An object containing the resolved case header status text and corresponding CSS classes.
  */
 export function resolveCaseHeaderStatus(
-	gateway2Documents: DocumentModel[],
+	_gateway2Documents: DocumentModel[],
 	gateway3Documents: DocumentModel[],
-	gateway1Data: Gateway1InfoModel | null,
-	gateway2Data: Gateway2ModelWithWorkshops | null,
+	_gateway1Data: Gateway1InfoModel | null,
+	gateway2Data: Gateway2ModelWithStatus | null,
 	gateway3Submissions: Gateway3SubmissionModel[],
 	examinationStatus?: examinationStatusWithPause | null
 ): ResolvedCaseHeaderStatus {
-	const dateNow = new Date();
-	const activeGateway2Documents = gateway2Documents.filter((doc) => !doc.isDeleted);
 	const activeGateway3Documents = gateway3Documents.filter((doc) => !doc.isDeleted);
-
-	const hasGateway2Report = activeGateway2Documents.some((doc) => doc.documentSetId === DOCUMENT_SET_ID.G2_REPORT);
-	const hasGateway2SubmissionDocuments = activeGateway2Documents.some(
-		(doc) => doc.documentSetId !== DOCUMENT_SET_ID.G2_REPORT
+	const gateway2ReportSubmitted = _gateway2Documents.some(
+		(doc) => !doc.isDeleted && doc.documentSetId === DOCUMENT_SET_ID.G2_REPORT
 	);
+
+	const gateway2Status = gateway2Data?.statusLookup;
 	const gateway3Received =
 		activeGateway3Documents.length > 0 && gateway3Submissions.some((s) => s.submittedDate || s.completionDate);
 	const sortedSubmissions = sortGateway3Submissions(gateway3Submissions);
@@ -177,37 +176,9 @@ export function resolveCaseHeaderStatus(
 		return resolveStatus('GW3 received');
 	}
 
-	if (hasGateway2Report) {
+	if (gateway2ReportSubmitted) {
 		return resolveStatus('GW3 pending');
 	}
 
-	if (
-		gateway2Data?.workshops &&
-		gateway2Data?.workshops.length > 0 &&
-		gateway2Data?.workshops.every((workshop) => workshop.workshopDate && workshop.workshopDate < dateNow)
-	) {
-		return resolveStatus('GW2 report');
-	}
-	if (
-		gateway2Data?.workshops &&
-		gateway2Data?.workshops.length > 0 &&
-		gateway2Data?.workshops.every(
-			(workshop) =>
-				(workshop.workshopLocationType || workshop.workshopVenueName) &&
-				workshop.workshopDate &&
-				workshop.workshopDate > dateNow
-		)
-	) {
-		return resolveStatus('GW2 workshop confirmed');
-	}
-
-	if (hasGateway2SubmissionDocuments) {
-		return resolveStatus('GW2 received');
-	}
-
-	if (gateway1Data?.slaReceivedDate) {
-		return resolveStatus('GW2 pending');
-	}
-
-	return resolveStatus('Awaiting SLA');
+	return resolveStatus(gateway2Status?.displayName ?? 'Awaiting SLA');
 }

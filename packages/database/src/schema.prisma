@@ -77,6 +77,14 @@ model ExaminationStatus {
   examinationInfos ExaminationInfo[]
 }
 
+/// Valid statuses for the Gateway 2 stage of a case.
+model Gateway2Status {
+  id            String         @id @db.NVarChar(50)
+  displayName   String         @db.NVarChar(100)
+  displayOrder  Int
+  gateway2Infos Gateway2Info[]
+}
+
 /// Valid statuses for imported planning authorities.
 model AuthorityStatus {
   id           String      @id @db.NVarChar(50)
@@ -167,6 +175,8 @@ model Gateway2Info {
   id                            String             @id @default(uuid()) @db.UniqueIdentifier
   case                          Case               @relation(fields: [caseId], references: [id])
   caseId                        String             @unique @db.UniqueIdentifier
+  status                        String             @default("awaiting-sla") @db.NVarChar(50)
+  statusLookup                  Gateway2Status     @relation(fields: [status], references: [id], onDelete: NoAction, onUpdate: NoAction)
   expectedDate                  DateTime?          @db.DateTime2
   actualDate                    DateTime?          @db.DateTime2
   assessorName                  String?
@@ -177,6 +187,8 @@ model Gateway2Info {
   digitalSupportingMaterialLink String?            @db.NVarChar(1000)
   workshops                     Gateway2Workshop[]
   additionalAssessors           Gateway2Assessor[]
+
+  @@index([status])
 }
 
 model Gateway2Assessor {

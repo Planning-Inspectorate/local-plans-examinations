@@ -102,6 +102,7 @@ import { TimetableTabHandler } from './overview-data-handlers/timetable-tab-hand
 import { sendGw2WorkshopSetUpNotifyEmail } from '../../notify/notify-helper.ts';
 import { registerAssessorJourney } from './assessor.ts';
 import { registerExaminingInspectorJourney } from './examining-inspector.ts';
+import { updateGateway2Status } from '@pins/local-plans-lib/status/gateway-2-status.ts';
 import { registerQaInspectorJourney } from './qa-inspector.ts';
 
 type JourneyFactory = (req: Request, response: JourneyResponse, questions: Record<string, any>) => Journey;
@@ -781,6 +782,12 @@ function registerCaseJourney(
 									data: { reportIssuedDate: null }
 								});
 							}
+							if (journeyId === COMMON_CONSTS.GATEWAY_2_JOURNEY_ID) {
+								await updateGateway2Status(
+									service.db,
+									await resolveCaseIdFromReference(service.db, getParam(req.params.reference))
+								);
+							}
 							syncUploadAnswer(journeyId, req, questionConfig.fieldName, uploadedFiles);
 							logDocumentDeleted(service, req, questionConfig, uploadedFiles);
 							if (questionConfig.url === COMMON_CONSTS.EXAMINATION_REPORT_QUESTION) {
@@ -841,6 +848,12 @@ function registerCaseJourney(
 								temporaryUploadedFiles: uploadedFiles,
 								existingDocuments
 							});
+							if (journeyId === COMMON_CONSTS.GATEWAY_2_JOURNEY_ID) {
+								await updateGateway2Status(
+									service.db,
+									await resolveCaseIdFromReference(service.db, getParam(req.params.reference))
+								);
+							}
 						},
 						redirect: (req, options) => redirectToChecks(req, path, options)
 					})

@@ -7,7 +7,12 @@
  */
 import { newDatabaseClient } from '../index.ts';
 import { loadConfig } from '../configuration/config.ts';
-import { DOCUMENT_SET_ID, DOCUMENT_SOURCE_SYSTEM_ID, VIRUS_CHECK_STATUS_ID } from './static-data/ids/index.ts';
+import {
+	DOCUMENT_SET_ID,
+	DOCUMENT_SOURCE_SYSTEM_ID,
+	GATEWAY_2_STATUS_ID,
+	VIRUS_CHECK_STATUS_ID
+} from './static-data/ids/index.ts';
 import { loadSeedEnv } from './load-env.ts';
 import { initLogger } from '@planning-inspectorate/core/util';
 
@@ -39,6 +44,7 @@ async function run() {
 		await dbClient.gateway2Info.update({
 			where: { caseId: caseRecord.id },
 			data: {
+				status: GATEWAY_2_STATUS_ID.REPORT,
 				actualDate: SUBMISSION_DATE,
 				reportIssuedDate: REPORT_ISSUED_DATE
 			}
