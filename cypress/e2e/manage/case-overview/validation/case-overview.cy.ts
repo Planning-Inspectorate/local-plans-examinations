@@ -1,8 +1,4 @@
-import {
-	caseOverviewPage,
-	caseOverviewQAInspector3Page,
-	deleteCaseReasonPage
-} from '../../../../page-objects/manage/case-overview/index.ts';
+import { caseOverviewPage, deleteCaseReasonPage } from '../../../../page-objects/manage/case-overview/index.ts';
 import { seededCase } from '../../../../fixtures/manage/case.ts';
 import { deleteCaseReason, seededCaseNotes } from '../../../../fixtures/manage/overview.ts';
 import { manageHomePage } from '../../../../page-objects/manage/home-page.ts';
@@ -39,14 +35,6 @@ describe('Case overview validation', () => {
 			caseOverviewPage.verifyValidationError(message);
 			caseOverviewPage.verifyCaseNotes(...seededCaseNotes.map(({ text }) => text));
 		});
-	});
-
-	it('shows an error for QA Inspector 3 Page', { tags: ['regression'] }, () => {
-		caseOverviewPage.openActionLinkFor('QA Inspector 3');
-
-		caseOverviewQAInspector3Page.verifyLoaded();
-		caseOverviewQAInspector3Page.clearLookupAnswer();
-		caseOverviewQAInspector3Page.submitAndVerifyValidationErrors('Input QA Inspector 3');
 	});
 
 	it('does not continue to the delete check page without a reason', { tags: ['regression'] }, () => {

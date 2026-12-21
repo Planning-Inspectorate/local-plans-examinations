@@ -567,7 +567,6 @@ export function caseRouter(service: ManageService): IRouter {
 
 	registerAssessorJourney(router, service, 'gateway-2');
 	registerAssessorJourney(router, service, 'gateway-3');
-
 	registerQaInspectorJourney(router, service);
 
 	for (const config of CASE_JOURNEYS) {

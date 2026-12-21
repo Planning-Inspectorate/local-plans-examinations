@@ -195,6 +195,70 @@ describe('case-overview.njk assessors block', () => {
 	});
 });
 
+describe('case-overview.njk QA inspector rows', () => {
+	function renderOverview(qaInspectorOverview: Array<Record<string, string | number>>) {
+		return configureNunjucks().render('views/layouts/case-overview.njk', {
+			planTitle: 'somePlan',
+			reference: 'someCaseReference',
+			journeyResponse: { answers: { workshops: [], hearings: [] } },
+			summaryListData: {
+				sections: [{ heading: 'Contacts', list: { rows: [] } }]
+			},
+			qaInspectorOverview
+		});
+	}
+
+	it('shows the first QA Inspector row with an Add action when none exists', () => {
+		const html = renderOverview([{ number: 1, name: 'Not started', actionText: 'Add', link: '/add-qa-inspector' }]);
+
+		assert.match(html, /QA Inspector 1\s*<\/dt>/);
+		assert.match(html, /Not started\s*<\/dd>/);
+		assert.match(html, />Add<span/);
+	});
+
+	it('shows existing inspectors with Change and the next row with Add', () => {
+		const html = renderOverview([
+			{ number: 1, name: 'Inspector 1', actionText: 'Change', link: '/change-first' },
+			{ number: 2, name: 'Inspector 2', actionText: 'Change', link: '/change-second' },
+			{ number: 3, name: 'Not started', actionText: 'Add', link: '/add-qa-inspector' }
+		]);
+
+		assert.match(html, /QA Inspector 1\s*<\/dt>/);
+		assert.match(html, /Inspector 1\s*<\/dd>/);
+		assert.match(html, /QA Inspector 2\s*<\/dt>/);
+		assert.match(html, /Inspector 2\s*<\/dd>/);
+		assert.match(html, /QA Inspector 3\s*<\/dt>/);
+		assert.equal((html.match(/>Change<span/g) ?? []).length, 2);
+		assert.equal((html.match(/>Add<span/g) ?? []).length, 1);
+	});
+
+	it('renders QA inspector rows when they are supplied on the journey response', () => {
+		const html = configureNunjucks().render('views/layouts/case-overview.njk', {
+			planTitle: 'somePlan',
+			reference: 'someCaseReference',
+			journeyResponse: {
+				answers: {
+					workshops: [],
+					hearings: [],
+					qaInspectorOverview: [
+						{ number: 1, name: 'Inspector 1', actionText: 'Change', link: '/change-qa-inspector' },
+						{ number: 2, name: 'Not started', actionText: 'Add', link: '/add-qa-inspector' }
+					]
+				}
+			},
+			summaryListData: {
+				sections: [{ heading: 'Contacts', list: { rows: [] } }]
+			}
+		});
+
+		assert.match(html, /QA Inspector 1\s*<\/dt>/);
+		assert.match(html, /Inspector 1\s*<\/dd>/);
+		assert.match(html, /QA Inspector 2\s*<\/dt>/);
+		assert.ok(html.includes('href="/change-qa-inspector"'));
+		assert.ok(html.includes('href="/add-qa-inspector"'));
+	});
+});
+
 describe('remove-assessor.njk', () => {
 	it('asks for confirmation with the assessor name and ways back to the tab', () => {
 		const html = configureNunjucks().render('views/layouts/remove-assessor.njk', {
@@ -344,6 +408,8 @@ describe('case-overview.njk QA inspector block', () => {
 	it('shows the Add QA inspector link on the QA section', () => {
 		const html = renderQaInspectorOverview({ qaInspectorLink, qaInspectors: [] });
 
+		assertStringOccursInHtmlExactlyOnce(html, 'data-cy="qa-inspectors-section"');
+		assert.equal(html.includes('data-cy="qa-inspector-section"'), false);
 		assertStringOccursInHtmlExactlyOnce(
 			html,
 			`<a href="${qaInspectorLink}" class="govuk-link" data-cy="add-qa-inspector">Add QA inspector</a>`
@@ -358,6 +424,8 @@ describe('case-overview.njk QA inspector block', () => {
 			]
 		});
 
+		assertStringOccursInHtmlExactlyOnce(html, 'data-cy="qa-inspectors-section"');
+		assert.equal(html.includes('data-cy="qa-inspector-section"'), false);
 		assert.match(html, /QA inspector 1\s*<\/dt>/);
 		assert.match(html, /QA inspector 1 appointed\s*<\/dt>/);
 		assert.ok(html.includes('Jane Inspector'));

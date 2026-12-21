@@ -96,6 +96,19 @@ function createTimetableJourneyForTest(answers = {}, query = {}, session = {}) {
 	);
 }
 
+function createQaInspectorJourneyForTest(query = {}) {
+	return createQaInspectorJourney(
+		{
+			baseUrl: '/case/LP-TEST-001',
+			params: { reference: 'LP-TEST-001' },
+			query,
+			session: {}
+		} as unknown as Request,
+		new JourneyResponse(COMMON_CONSTS.QA_INSPECTOR_JOURNEY_ID, '', {}),
+		questions
+	);
+}
+
 describe('createOverviewJourney', () => {
 	it('links direct edit pages back to the case overview', () => {
 		const journey = createOverviewJourneyForTest();
@@ -380,9 +393,6 @@ describe('createExaminationJourney', () => {
 			'letter-sent-to-mhclg-date',
 			'letter-issue-date',
 			'qa-date',
-			'qa-inspector-1',
-			'qa-inspector-2',
-			'qa-inspector-3',
 			'report-sent-to-panel-date',
 			'panel-response-to-inspector-date',
 			'fact-check-date-received-from-inspector',
@@ -478,45 +488,46 @@ describe('examination tab QA and Fact-check sections', () => {
 });
 
 describe('createQaInspectorJourney', () => {
-	it('sets up the Who is the QA inspector? and appointment date questions', () => {
-		const journey = createQaInspectorJourney(
-			{
-				baseUrl: '/case/LP-TEST-001',
-				params: { reference: 'LP-TEST-001' },
-				query: {},
-				session: {}
-			} as unknown as Request,
-			new JourneyResponse(COMMON_CONSTS.QA_INSPECTOR_JOURNEY_ID, '', {}),
-			questions
-		);
+	it('links the appointment date page back to the QA inspector page', () => {
+		const journey = createQaInspectorJourneyForTest();
 
-		const section = journey.sections.find(
-			(section: { segment: string }) => section.segment === COMMON_CONSTS.QA_INSPECTOR_SECTION
+		assert.equal(
+			journey.getBackLink({
+				params: {
+					section: COMMON_CONSTS.QA_INSPECTOR_SECTION,
+					question: questions.qaInspectorAppointmentDate.url
+				}
+			}),
+			'/case/LP-TEST-001/examination/qa-inspector/qa-inspector/who-is-the-qa-inspector'
 		);
-		assert.ok(section);
-		assert.equal(section.name, 'QA inspector');
-		assert.deepEqual(
-			section.questions.map((question: { url: string }) => question.url),
-			['who-is-the-qa-inspector', 'when-was-the-qa-inspector-appointed']
+	});
+
+	it('keeps check answers as the back link when editing the appointment date from it', () => {
+		const journey = createQaInspectorJourneyForTest({ returnTo: 'check' });
+
+		assert.equal(
+			journey.getBackLink({
+				params: {
+					section: COMMON_CONSTS.QA_INSPECTOR_SECTION,
+					question: questions.qaInspectorAppointmentDate.url
+				}
+			}),
+			'/case/LP-TEST-001/examination/qa-inspector/check'
 		);
-		// the QA inspector is chosen from a select, which dynamic-forms enhances so the user can type to filter
-		const [qaInspectorQuestion] = section.questions;
-		assert.equal(qaInspectorQuestion.viewFolder, 'select');
-		assert.ok(qaInspectorQuestion.options.some((option: { value: string }) => option.value === 'inspector-1'));
-		assert.equal(journey.taskListUrl, '/case/LP-TEST-001/examination/qa-inspector/check');
-		assert.equal(journey.journeyTemplate, 'views/layouts/forms-question.njk');
-		// LPBO-478 QA fix: forms-question.njk shows the plan reference as the page caption
-		for (const question of section.questions) {
-			const viewModel = question.toViewModel({
-				params: { reference: 'LP-TEST-001', section: section.segment, question: question.url },
-				section,
-				journey
-			});
-			assert.equal(viewModel.question.viewData.pageCaption, 'LP-TEST-001');
-		}
-		// the shared questions are not changed
-		assert.equal(questions.qaInspectorName.viewData?.pageCaption, undefined);
-		assert.equal(questions.qaInspectorAppointmentDate.viewData?.pageCaption, undefined);
+	});
+
+	it('returns to the Overview tab when started there', () => {
+		const journey = createQaInspectorJourneyForTest({ returnTo: 'overview' });
+
+		assert.equal(
+			journey.getBackLink({
+				params: {
+					section: COMMON_CONSTS.QA_INSPECTOR_SECTION,
+					question: questions.qaInspectorName.url
+				}
+			}),
+			'/case/LP-TEST-001/overview'
+		);
 	});
 });
 

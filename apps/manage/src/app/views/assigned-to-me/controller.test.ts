@@ -111,9 +111,6 @@ describe('buildAssignedToMe', () => {
 				OR: [
 					{ caseOfficer: 'officer-1' },
 					{ assessorGateway3: 'officer-1' },
-					//{ qaInspector1: 'officer-1' },
-					//{ qaInspector2: 'officer-1' },
-					//{ qaInspector3: 'officer-1' },
 					{ gateway2Info: { assessorName: 'officer-1' } },
 					{ gateway2Info: { additionalAssessors: { some: { assessorName: 'officer-1' } } } },
 					//{gateway3Info:
@@ -126,9 +123,6 @@ describe('buildAssignedToMe', () => {
 								{ examiningInspector1: 'officer-1' },
 								{ examiningInspector2: 'officer-1' },
 								{ examiningInspector3: 'officer-1' }
-								//{ qaInspector1: 'officer-1-1' },
-								//{ qaInspector2: 'officer-1' },
-								//{ qaInspector3: 'officer-1' }
 							]
 						}
 					}
@@ -194,7 +188,7 @@ describe('buildAssignedToMe', () => {
 	it('renders only cases assigned to the logged in user', async () => {
 		const cases = [
 			{ id: 1, caseOfficer: 'officer-1' },
-			{ id: 2, caseOfficer: 'officer-2', qaInspector1: 'Officer1' }
+			{ id: 2, caseOfficer: 'officer-2' }
 		];
 
 		const ctx = createContext(cases);
@@ -216,8 +210,7 @@ describe('buildAssignedToMe', () => {
 					id: 2,
 					caseOfficer: 'officer-2',
 					headerStatusText: 'Awaiting SLA',
-					headerStatusClasses: 'govuk-tag--yellow',
-					qaInspector1: 'Officer1'
+					headerStatusClasses: 'govuk-tag--yellow'
 				}
 			],
 			caseOfficerText: 'Officer1',

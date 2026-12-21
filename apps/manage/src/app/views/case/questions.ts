@@ -1063,9 +1063,9 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 			uniqueExaminingInspectorValidator('examiningInspector3')
 		]
 	},
-	qaInspector1: {
+	qaInspectorName: {
 		type: COMPONENT_TYPES.SELECT,
-		question: 'Which Inspector is assigned for QA?',
+		question: 'Who is the QA inspector?',
 		options: [
 			{ value: '', text: '' },
 			{ value: 'inspector-1', text: 'Inspector 1' },
@@ -1073,43 +1073,20 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 			{ value: 'inspector-3', text: 'Inspector 3' },
 			{ value: 'inspector-4', text: 'Inspector 4' }
 		],
-		fieldName: 'qaInspector1',
-		url: 'qa-inspector-1',
-		title: 'QA Inspector 1',
-		validators: [new RequiredValidator('Input QA Inspector 1')],
-		inputAttributes: { 'data-cy': 'inspector-qa-1' }
+		fieldName: 'qaInspectorName',
+		url: 'who-is-the-qa-inspector',
+		title: 'Who is the QA inspector?',
+		validators: [new RequiredValidator('Select a QA inspector')],
+		inputAttributes: { 'data-cy': 'qa-inspector-name' }
 	},
-	qaInspector2: {
-		type: COMPONENT_TYPES.SELECT,
-		question: 'Which Inspector is assigned for QA?',
-		options: [
-			{ value: '', text: '' },
-			{ value: 'inspector-1', text: 'Inspector 1' },
-			{ value: 'inspector-2', text: 'Inspector 2' },
-			{ value: 'inspector-3', text: 'Inspector 3' },
-			{ value: 'inspector-4', text: 'Inspector 4' }
-		],
-		fieldName: 'qaInspector2',
-		url: 'qa-inspector-2',
-		title: 'QA Inspector 2',
-		validators: [new RequiredValidator('Input QA Inspector 2')],
-		inputAttributes: { 'data-cy': 'inspector-qa-2' }
-	},
-	qaInspector3: {
-		type: COMPONENT_TYPES.SELECT,
-		question: 'Which Inspector is assigned for QA?',
-		options: [
-			{ value: '', text: '' },
-			{ value: 'inspector-1', text: 'Inspector 1' },
-			{ value: 'inspector-2', text: 'Inspector 2' },
-			{ value: 'inspector-3', text: 'Inspector 3' },
-			{ value: 'inspector-4', text: 'Inspector 4' }
-		],
-		fieldName: 'qaInspector3',
-		url: 'qa-inspector-3',
-		title: 'QA Inspector 3',
-		validators: [new RequiredValidator('Input QA Inspector 3')],
-		inputAttributes: { 'data-cy': 'inspector-qa-3' }
+	qaInspectorAppointmentDate: {
+		type: COMPONENT_TYPES.DATE,
+		question: 'When was the QA inspector appointed?',
+		fieldName: 'qaInspectorAppointmentDate',
+		url: 'when-was-the-qa-inspector-appointed',
+		title: 'When was the QA inspector appointed?',
+		validators: [new DateValidator(' a valid date')],
+		inputAttributes: { 'data-cy': 'qa-inspector-appointment-date' }
 	},
 
 	//gateway 1
@@ -1782,34 +1759,6 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 			totalUploadSizeText: 'The total size of your uploaded files must be smaller than 1GB.'
 		},
 		validators: [new FileUploadRequiredValidator('miqs', 'Choose a file to upload')]
-	},
-	qaInspectorName: {
-		type: COMPONENT_TYPES.SELECT,
-		question: 'Who is the QA inspector?',
-		options: [
-			{ value: '', text: '' },
-			{ value: 'inspector-1', text: 'Inspector 1' },
-			{ value: 'inspector-2', text: 'Inspector 2' },
-			{ value: 'inspector-3', text: 'Inspector 3' },
-			{ value: 'inspector-4', text: 'Inspector 4' }
-		],
-		fieldName: 'qaInspectorName',
-		url: 'who-is-the-qa-inspector',
-		title: 'Who is the QA inspector?',
-		validators: [new RequiredValidator('Select a QA inspector')],
-		inputAttributes: { 'data-cy': 'qa-inspector-name' }
-	},
-	qaInspectorAppointmentDate: {
-		type: COMPONENT_TYPES.DATE,
-		question: 'When was the QA inspector appointed?',
-		fieldName: 'qaInspectorAppointmentDate',
-		url: 'when-was-the-qa-inspector-appointed',
-		title: 'When was the QA inspector appointed?',
-		// DateValidator already requires the field and shows 'Enter a valid date';
-		// RequiredValidator must not be used on date questions because it checks
-		// req.body[fieldName], which the _day/_month/_year inputs never set
-		validators: [new DateValidator(' a valid date')],
-		inputAttributes: { 'data-cy': 'qa-inspector-appointment-date' }
 	},
 	...examinationPauseQuestions,
 	...gateway3Questions,

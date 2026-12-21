@@ -166,7 +166,6 @@ describe('buildLandingPage', () => {
 			{ id: 1, planTitle: 'noDisplay', deletedDate: new Date('1999-07-21') },
 			{
 				id: 2,
-				qaInspector1: 'Officer1',
 				headerStatusText: 'Awaiting SLA',
 				headerStatusClasses: 'govuk-tag--yellow'
 			}
@@ -181,7 +180,6 @@ describe('buildLandingPage', () => {
 		assert.deepEqual(renderedCases, [
 			{
 				id: 2,
-				qaInspector1: 'Officer1',
 				headerStatusText: 'Awaiting SLA',
 				headerStatusClasses: 'govuk-tag--yellow'
 			}

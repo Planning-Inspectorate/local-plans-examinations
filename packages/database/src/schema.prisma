@@ -551,12 +551,12 @@ model DocumentVersionAvScan {
 }
 
 /// Front office (portal) user, added through the back office. LP-1025.
-/// A user's Admin/Editor roles are scoped per LPA and held on the 
+/// A user's Admin/Editor roles are scoped per LPA and held on the
 /// PortalUserLpa rows (`role` is a plain string matching ROLES in
 /// packages/lib — Prisma enums are not supported on SQL Server).
 /// Rule summary per LPA (see packages/lib/services/portal-users.service.ts):
 /// both roles can manage documents; admins can also manage users; maximum
-/// of 3 admins; the first 3 users added in the back office are admins; 
+/// of 3 admins; the first 3 users added in the back office are admins;
 /// admins cannot change their own permissions.
 model PortalUser {
   id          String          @id @default(uuid()) @db.UniqueIdentifier

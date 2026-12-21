@@ -18,7 +18,7 @@ import {
 } from '../../util/journey-util.ts';
 import { EXAMINING_INSPECTOR_FIELDS } from '../../classes/case-field-mappings.ts';
 import { NUM_GW3_SUBMISSIONS_QUESTIONS } from '@pins/local-plans-database/src/seed/static-data/ids/document-set.ts';
-import { createGateway3DecisionQuestion, createQaInspectorQuestions } from './questions.ts';
+import { createGateway3DecisionQuestion } from './questions.ts';
 
 type JourneyWithReference = Journey & {
 	caseReference: string;
@@ -50,9 +50,6 @@ export function createOverviewJourney(req: Request, response: JourneyResponse, q
 				.addQuestion(questions.examiningInspector1)
 				.addQuestion(questions.examiningInspector2)
 				.addQuestion(questions.examiningInspector3)
-				.addQuestion(questions.qaInspector1)
-				.addQuestion(questions.qaInspector2)
-				.addQuestion(questions.qaInspector3)
 		],
 		journeyTemplate: 'views/layouts/forms-question.njk',
 		taskListTemplate: 'views/layouts/case-overview.njk',
@@ -791,41 +788,43 @@ export function createGateway3AssessorJourney(req: Request, response: JourneyRes
 	});
 }
 
-/**
- * The add QA inspector journey for the examination tab's QA section. Answers are kept in
- * the session and saved from the "Confirm QA inspector details" page (see qa-inspector.ts).
- */
 export function createQaInspectorJourney(req: Request, response: JourneyResponse, questions: Record<string, any>) {
-	const examinationUrl = `${req.baseUrl}/examination`;
+	const examinationUrl = `${req.baseUrl}/${COMMON_CONSTS.EXAMINATION_JOURNEY_ID}`;
 	const qaInspectorUrl = `${examinationUrl}/${COMMON_CONSTS.QA_INSPECTOR_BASE_PATH}`;
-	// LPBO-478 QA fix: show the plan reference as the page caption above each question
-	const planReference = typeof req.params.reference === 'string' ? req.params.reference : '';
-	const qaQuestions: Record<string, any> = createQaInspectorQuestions(planReference);
-	// keep the inspector options loaded into the shared question for this request
-	qaQuestions.qaInspectorName.options = questions.qaInspectorName.options;
+	const qaInspectorNameUrl = `${qaInspectorUrl}/${COMMON_CONSTS.QA_INSPECTOR_SECTION}/${questions.qaInspectorName.url}`;
+	const checkUrl = `${qaInspectorUrl}/check`;
+	const returnToCheck = req.query?.returnTo === 'check';
+	const returnToOverview = req.query?.returnTo === 'overview';
+	const initialBackUrl = returnToCheck
+		? checkUrl
+		: returnToOverview
+			? `${req.baseUrl}/${COMMON_CONSTS.OVERVIEW}`
+			: examinationUrl;
 
 	const journey = new Journey({
 		journeyId: COMMON_CONSTS.QA_INSPECTOR_JOURNEY_ID,
 		sections: [
 			new Section('QA inspector', COMMON_CONSTS.QA_INSPECTOR_SECTION)
-				.addQuestion(qaQuestions.qaInspectorName)
-				.addQuestion(qaQuestions.qaInspectorAppointmentDate)
+				.addQuestion(questions.qaInspectorName)
+				.addQuestion(questions.qaInspectorAppointmentDate)
 		],
-		// after answering the questions, go to the "Confirm QA inspector details" page
 		taskListUrl: 'check',
 		journeyTemplate: 'views/layouts/forms-question.njk',
 		taskListTemplate: 'views/layouts/forms-check-your-answers.njk',
 		journeyTitle: 'QA inspector',
 		returnToListing: false,
 		makeBaseUrl: () => qaInspectorUrl,
-		initialBackLink: examinationUrl,
+		initialBackLink: initialBackUrl,
 		response
 	});
 
 	if (req.session) {
 		req.session.currentJourney = COMMON_CONSTS.QA_INSPECTOR_JOURNEY_ID;
 	}
-	return getBackLinksAndSetReference(journey, examinationUrl, req.params.reference);
+
+	return getBackLinksAndSetReference(journey, initialBackUrl, req.params.reference, ({ question }) =>
+		!returnToCheck && question === questions.qaInspectorAppointmentDate.url ? qaInspectorNameUrl : undefined
+	);
 }
 
 const overviewQuestionNames = new Set<string>([
@@ -839,10 +838,7 @@ const overviewQuestionNames = new Set<string>([
 	'examinationWebsite',
 	'assessorGateway2',
 	'assessorGateway3',
-	...EXAMINING_INSPECTOR_FIELDS,
-	'qaInspector1',
-	'qaInspector2',
-	'qaInspector3'
+	...EXAMINING_INSPECTOR_FIELDS
 ]);
 
 const gateway1QuestionNames = new Set<string>([
@@ -906,9 +902,6 @@ const examinationQuestionNames = new Set<string>([
 	'letterSentToMHCLGDate',
 	'letterIssueDate',
 	'qaDate',
-	'qaInspector1',
-	'qaInspector2',
-	'qaInspector3',
 	'sentToPanelDate',
 	'panelResponseSentToInspector',
 	'qaDateExam',
@@ -931,8 +924,6 @@ const examinationQuestionNames = new Set<string>([
 	'miqs'
 ]);
 
-const qaInspectorQuestionNames = new Set<string>(['qaInspectorName', 'qaInspectorAppointmentDate']);
-
 export const journeyQuestions = {
 	[COMMON_CONSTS.OVERVIEW_JOURNEY_ID]: overviewQuestionNames,
 	[COMMON_CONSTS.GATEWAY_1_JOURNEY_ID]: gateway1QuestionNames,
@@ -944,5 +935,5 @@ export const journeyQuestions = {
 	[COMMON_CONSTS.EXAMINATION_JOURNEY_ID]: examinationQuestionNames,
 	[COMMON_CONSTS.EXAMINATION_HEARING_JOURNEY_ID]: examinationQuestionNames,
 	[COMMON_CONSTS.EXAMINATION_PAUSE_JOURNEY_ID]: examinationQuestionNames,
-	[COMMON_CONSTS.QA_INSPECTOR_JOURNEY_ID]: qaInspectorQuestionNames
+	[COMMON_CONSTS.QA_INSPECTOR_JOURNEY_ID]: new Set<string>(['qaInspectorName', 'qaInspectorAppointmentDate'])
 };

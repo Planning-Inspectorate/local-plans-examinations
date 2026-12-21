@@ -114,12 +114,12 @@ describe('qa inspector check page (confirm details)', () => {
 		assert.deepEqual(locals.answersToReview[0], {
 			name: 'QA inspector',
 			value: 'Jane Inspector',
-			url: '/case/LP-TEST-001/examination/qa-inspector/qa-inspector/who-is-the-qa-inspector'
+			url: '/case/LP-TEST-001/examination/qa-inspector/qa-inspector/who-is-the-qa-inspector?returnTo=check'
 		});
 		assert.equal(locals.answersToReview[1].name, 'Date appointed');
 		assert.equal(
 			locals.answersToReview[1].url,
-			'/case/LP-TEST-001/examination/qa-inspector/qa-inspector/when-was-the-qa-inspector-appointed'
+			'/case/LP-TEST-001/examination/qa-inspector/qa-inspector/when-was-the-qa-inspector-appointed?returnTo=check'
 		);
 		assert.equal(locals.submitButtonText, 'Save and continue');
 	});

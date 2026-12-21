@@ -18,6 +18,7 @@ import {
 	factCheckDateReceivedFromInspector,
 	letterSentToMHCLGDate,
 	programmeOfficer,
+	QADateAnswers,
 	QAExpectedAnswers,
 	soundUnsound,
 	seededExaminationHearing
@@ -143,6 +144,8 @@ describe('Examination page content', () => {
 
 	it('displays the QA content for a case', { tags: ['smoke', 'regression'] }, () => {
 		examinationPage.verifySectionContent('QA', 'QA', QAExpectedAnswers);
+		examinationPage.verifyNoQaInspectors();
+		examinationPage.verifyQaInspectorLinkBefore(QADateAnswers.QADate.row);
 	});
 });
 

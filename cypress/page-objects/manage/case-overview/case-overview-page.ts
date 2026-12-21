@@ -34,10 +34,7 @@ const actionLinkHrefs: Array<[string, RegExp]> = [
 	['Assessor Gateway 3', /^\/case\/.+\/overview\/contacts\/assessor-gateway-3$/],
 	['Examining Inspector 1', /^\/case\/.+\/overview\/contacts\/examining-inspector-1$/],
 	['Examining Inspector 2', /^\/case\/.+\/overview\/contacts\/examining-inspector-2$/],
-	['Examining Inspector 3', /^\/case\/.+\/overview\/contacts\/examining-inspector-3$/],
-	['QA Inspector 1', /^\/case\/.+\/overview\/contacts\/qa-inspector-1$/],
-	['QA Inspector 2', /^\/case\/.+\/overview\/contacts\/qa-inspector-2$/],
-	['QA Inspector 3', /^\/case\/.+\/overview\/contacts\/qa-inspector-3$/]
+	['Examining Inspector 3', /^\/case\/.+\/overview\/contacts\/examining-inspector-3$/]
 ];
 
 export class CaseOverviewPage extends BasePage {
