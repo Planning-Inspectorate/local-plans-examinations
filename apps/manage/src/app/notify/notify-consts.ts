@@ -65,3 +65,34 @@ export const TemplateLogMessages = {
 	}
 } satisfies Partial<Record<GovTemplateIdsKeys, TemplateLogMessage>>;
 export type NotifyEmailTemplateKey = keyof typeof TemplateLogMessages;
+
+// The ((personalisation)) fields used in the GOV.UK Notify template content
+const GW2_ASSESSOR_APPOINTED_FIELDS = [
+	'plan_ref',
+	'authority_name',
+	'plan_type',
+	'gw2_assessor_initial',
+	'gw2_assessor_lastname',
+	'workshop_week_monday',
+	'contact_info'
+] as const;
+
+const GW2_WORKSHOP_DETAILS_FIELDS = [
+	'plan_ref',
+	'authority_name',
+	'plan_type',
+	'workshop_start_date',
+	'workshop_end_date',
+	'workshop_type',
+	'if_workshop_online',
+	'if_workshop_in-person',
+	'team_email_address',
+	'contact_info'
+] as const;
+
+export const TemplatePersonalisationFields: Partial<Record<NotifyEmailTemplateKey, readonly string[]>> = {
+	gw2AssessorUpdatedAssessor: GW2_ASSESSOR_APPOINTED_FIELDS,
+	gw2AssessorUpdatedLpa: GW2_ASSESSOR_APPOINTED_FIELDS,
+	gw2WorkshopInspector: GW2_WORKSHOP_DETAILS_FIELDS,
+	gw2WorkshopLpa: GW2_WORKSHOP_DETAILS_FIELDS
+};
