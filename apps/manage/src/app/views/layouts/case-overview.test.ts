@@ -408,6 +408,8 @@ describe('case-overview.njk QA inspector block', () => {
 	it('shows the Add QA inspector link on the QA section', () => {
 		const html = renderQaInspectorOverview({ qaInspectorLink, qaInspectors: [] });
 
+		assertStringOccursInHtmlExactlyOnce(html, 'data-cy="qa-inspectors-section"');
+		assert.equal(html.includes('data-cy="qa-inspector-section"'), false);
 		assertStringOccursInHtmlExactlyOnce(
 			html,
 			`<a href="${qaInspectorLink}" class="govuk-link" data-cy="add-qa-inspector">Add QA inspector</a>`
@@ -422,6 +424,8 @@ describe('case-overview.njk QA inspector block', () => {
 			]
 		});
 
+		assertStringOccursInHtmlExactlyOnce(html, 'data-cy="qa-inspectors-section"');
+		assert.equal(html.includes('data-cy="qa-inspector-section"'), false);
 		assert.match(html, /QA inspector 1\s*<\/dt>/);
 		assert.match(html, /QA inspector 1 appointed\s*<\/dt>/);
 		assert.ok(html.includes('Jane Inspector'));

@@ -147,8 +147,8 @@
                   {% if caseNote %}<h2 class="govuk-heading-s govuk-!-margin-bottom-2">Case Notes</h2>{{ caseNote | safe }}{% endif %}
 
                   {% if qaInspectorLink and section.heading == 'QA' %}
-                    {% if qaInspectors and qaInspectors.length %}
-                      <section data-cy="qa-inspector-section">
+                    <section data-cy="qa-inspectors-section">
+                      {% if qaInspectors and qaInspectors.length %}
                         {% set qaInspectorRows = [] %}
                         {% for qaInspector in qaInspectors %}
                           {% set _ = qaInspectorRows.push({
@@ -176,12 +176,12 @@
                         <p class="govuk-body">
                           <a href="{{ qaInspectorLink }}" class="govuk-link" data-cy="add-qa-inspector">Add QA inspector</a>
                         </p>
-                      </section>
-                    {% else %}
-                      <p class="govuk-body">
-                        <a href="{{ qaInspectorLink }}" class="govuk-link" data-cy="add-qa-inspector">Add QA inspector</a>
-                      </p>
-                    {% endif %}
+                      {% else %}
+                        <p class="govuk-body">
+                          <a href="{{ qaInspectorLink }}" class="govuk-link" data-cy="add-qa-inspector">Add QA inspector</a>
+                        </p>
+                      {% endif %}
+                    </section>
                   {% endif %}
 
                   {% if section.heading == 'Workshop'%}
