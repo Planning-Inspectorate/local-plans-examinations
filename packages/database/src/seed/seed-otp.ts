@@ -10,6 +10,7 @@ import {
 	DOCUMENT_SOURCE_SYSTEM_ID,
 	VIRUS_CHECK_STATUS_ID
 } from './static-data/ids/index.ts';
+import { calculateGateway2Status } from '../status/gateway-2-status.ts';
 
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
@@ -172,11 +173,28 @@ export async function seedPortalCases({
 
 		const gateway2Update = {
 			...gateway2InfoUpsert.upsert.update,
+			status: calculateGateway2Status({
+				slaReceivedDate: null,
+				workshops: workshopData
+					? [
+							{
+								workshopDate: workshopData.workshopDate ? new Date(workshopData.workshopDate) : null,
+								workshopLocationType: workshopData.workshopLocationType ?? null,
+								workshopVenueName: workshopData.workshopVenueName ?? null
+							}
+						]
+					: [],
+				documents:
+					gateway2InfoUpsert === gateway2InfoReportIssued
+						? [{ documentSetId: DOCUMENT_SET_ID.G2_REPORT, isDeleted: false, isTemp: false }]
+						: []
+			}),
 			...workshopPrismaQuery
 		};
 
 		const gateway2Create = {
 			...gateway2InfoUpsert.upsert.create,
+			status: gateway2Update.status,
 			...workshopPrismaQuery
 		};
 
