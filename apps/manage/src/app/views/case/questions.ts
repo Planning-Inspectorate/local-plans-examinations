@@ -1760,34 +1760,6 @@ const caseQuestions: Record<string, ManageQuestionConfig> = {
 		},
 		validators: [new FileUploadRequiredValidator('miqs', 'Choose a file to upload')]
 	},
-	qaInspectorName: {
-		type: COMPONENT_TYPES.SELECT,
-		question: 'Who is the QA inspector?',
-		options: [
-			{ value: '', text: '' },
-			{ value: 'inspector-1', text: 'Inspector 1' },
-			{ value: 'inspector-2', text: 'Inspector 2' },
-			{ value: 'inspector-3', text: 'Inspector 3' },
-			{ value: 'inspector-4', text: 'Inspector 4' }
-		],
-		fieldName: 'qaInspectorName',
-		url: 'who-is-the-qa-inspector',
-		title: 'Who is the QA inspector?',
-		validators: [new RequiredValidator('Select a QA inspector')],
-		inputAttributes: { 'data-cy': 'qa-inspector-name' }
-	},
-	qaInspectorAppointmentDate: {
-		type: COMPONENT_TYPES.DATE,
-		question: 'When was the QA inspector appointed?',
-		fieldName: 'qaInspectorAppointmentDate',
-		url: 'when-was-the-qa-inspector-appointed',
-		title: 'When was the QA inspector appointed?',
-		// DateValidator already requires the field and shows 'Enter a valid date';
-		// RequiredValidator must not be used on date questions because it checks
-		// req.body[fieldName], which the _day/_month/_year inputs never set
-		validators: [new DateValidator(' a valid date')],
-		inputAttributes: { 'data-cy': 'qa-inspector-appointment-date' }
-	},
 	...examinationPauseQuestions,
 	...gateway3Questions,
 	...gw2QuestionsWithContinue

@@ -9,7 +9,7 @@ import { COMMON_CONSTS } from '../../classes/common-consts.ts';
 export type QaInspectorRecord = {
 	id: string;
 	name: string;
-	appointmentDate: Date | null;
+	appointmentDate: Date;
 	createdDate: Date;
 };
 
@@ -71,7 +71,7 @@ export async function buildQaInspectorOverview(
 ): Promise<QaInspectorOverview> {
 	const sortedInspectors = sortQaInspectors(records);
 	const urls = getQaInspectorUrls(reference);
-	const rows = await Promise.all(
+	const rows: QaInspectorOverviewRow[] = await Promise.all(
 		sortedInspectors.map(async (inspector, index) => {
 			const query = new URLSearchParams({
 				mode: 'change',
