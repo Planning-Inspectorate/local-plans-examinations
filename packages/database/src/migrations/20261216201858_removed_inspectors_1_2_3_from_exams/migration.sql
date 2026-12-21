@@ -11,6 +11,35 @@ BEGIN TRY
 
 BEGIN TRAN;
 
+-- Copy the legacy inspector slots into the related table before removing them.
+-- The small createdDate offset preserves the legacy slot order for consumers
+-- that display the inspectors in appointment order.
+INSERT INTO [dbo].[ExaminingInspector]
+([id], [examinationInfoId], [examiningInspector], [appointmentDate], [createdDate])
+SELECT
+NEWID(),
+examinationInfo.[id],
+inspectors.[examiningInspector],
+appointment.[appointmentDate],
+DATEADD(MILLISECOND, inspectors.[slot] - 1, appointment.[appointmentDate])
+FROM [dbo].[ExaminationInfo] AS examinationInfo
+CROSS APPLY (
+VALUES
+(1, examinationInfo.[examiningInspector1]),
+(2, examinationInfo.[examiningInspector2]),
+(3, examinationInfo.[examiningInspector3])
+) AS inspectors ([slot], [examiningInspector])
+CROSS APPLY (
+VALUES (
+COALESCE(
+examinationInfo.[examiningInspectorAppointmentDate],
+examinationInfo.[submissionForExaminationDate],
+SYSUTCDATETIME()
+)
+)
+) AS appointment ([appointmentDate])
+WHERE NULLIF(LTRIM(RTRIM(inspectors.[examiningInspector])), '') IS NOT NULL;
+
 -- AlterTable
 ALTER TABLE [dbo].[ExaminationInfo] DROP COLUMN [examiningInspector1],
 [examiningInspector2],
