@@ -151,24 +151,20 @@ export function registerExaminingInspectorJourney(router: IRouter, service: Mana
 		}
 		const inspectorDisplayName = await resolveExaminingInspectorDisplayName(service, req, draft.inspectorId);
 
-		await addExaminingInspector(service.db, caseRecord.id, {
-			examiningInspector: draft.inspectorId,
-			appointmentDate: draft.appointedDate ? new Date(draft.appointedDate) : new Date()
+		// the appointment and its case history entry are written in one transaction so the case
+		// is never left with the inspector recorded in one but not the other
+		await service.db.$transaction(async (tx) => {
+			await addExaminingInspector(tx, caseRecord.id, {
+				examiningInspector: draft.inspectorId,
+				appointmentDate: draft.appointedDate ? new Date(draft.appointedDate) : new Date()
+			});
+
+			await updateCaseHistory(service, req, tx, { examiningInspector1: null }, {}, reference, getCurrentUser(req), {
+				examiningInspector1: `Examining inspector ${inspectorDisplayName} added`
+			});
 		});
 		clearExaminingInspectorDraft(req, reference);
 
-		await updateCaseHistory(
-			service,
-			req,
-			service.db,
-			{ examiningInspector1: null },
-			{},
-			reference,
-			getCurrentUser(req),
-			{
-				examiningInspector1: `Examining inspector ${inspectorDisplayName} added`
-			}
-		);
 		pushAlertToSession(req, 'success', 'Inspector added');
 
 		try {
@@ -223,23 +219,22 @@ export function registerExaminingInspectorJourney(router: IRouter, service: Mana
 		}
 		const inspectorDisplayName = await resolveExaminingInspectorDisplayName(service, req, inspector.examiningInspector);
 
-		const removed = await removeExaminingInspector(service.db, caseRecord.id, inspector.key);
+		// the removal and its case history entry are written in one transaction so the case
+		// is never left with the inspector recorded in one but not the other
+		const removed = await service.db.$transaction(async (tx) => {
+			const removedInspector = await removeExaminingInspector(tx, caseRecord.id, inspector.key);
+			if (!removedInspector) {
+				return null;
+			}
+
+			await updateCaseHistory(service, req, tx, { examiningInspector1: null }, {}, reference, getCurrentUser(req), {
+				examiningInspector1: `Examining inspector ${inspectorDisplayName} removed`
+			});
+			return removedInspector;
+		});
 		if (!removed) {
 			return res.redirect(urls.tabUrl);
 		}
-
-		await updateCaseHistory(
-			service,
-			req,
-			service.db,
-			{ examiningInspector1: null },
-			{},
-			reference,
-			getCurrentUser(req),
-			{
-				examiningInspector1: `Examining inspector ${inspectorDisplayName} removed`
-			}
-		);
 		pushAlertToSession(req, 'success', 'Examining inspector removed');
 
 		res.redirect(urls.tabUrl);
