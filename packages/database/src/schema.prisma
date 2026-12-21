@@ -306,7 +306,7 @@ model QaInspector {
   examinationInfo   ExaminationInfo @relation(fields: [examinationInfoId], references: [id], onDelete: Cascade)
   examinationInfoId String          @db.UniqueIdentifier
   name              String          @db.NVarChar(1000)
-  appointmentDate   DateTime?       @db.DateTime2
+  appointmentDate   DateTime        @db.DateTime2
   createdDate       DateTime        @default(now())
 
   @@index([examinationInfoId])
@@ -350,10 +350,11 @@ model PlanPauseHistory {
 
 /// Local planning authority linked to one or more cases.
 model LPA {
-  lpaCode  String    @id
-  lpaName  String    @default("") @db.NVarChar(200)
-  contacts Contact[]
-  cases    Case[]
+  lpaCode     String          @id
+  lpaName     String          @default("") @db.NVarChar(200)
+  contacts    Contact[]
+  cases       Case[]
+  portalUsers PortalUserLpa[]
 }
 
 /// Contact details for people at an LPA who are associated with a case.
@@ -535,4 +536,35 @@ model DocumentVersionAvScan {
 
   @@id([documentGuid, version])
   @@index([documentGuid], map: "documentGuid")
+}
+
+/// Front office (portal) user, added through the back office. LP-1025.
+/// A user's Admin/Editor roles are scoped per LPA and held on the
+/// PortalUserLpa rows (`role` is a plain string matching ROLES in
+/// packages/lib — Prisma enums are not supported on SQL Server).
+/// Rule summary per LPA (see packages/lib/services/portal-users.service.ts):
+/// both roles can manage documents; admins can also manage users; maximum
+/// of 3 admins; the first 3 users added in the back office are admins;
+/// admins cannot change their own permissions.
+model PortalUser {
+  id          String          @id @default(uuid()) @db.UniqueIdentifier
+  email       String          @unique @db.NVarChar(320)
+  createdBy   String?         @db.NVarChar(320)
+  createdDate DateTime        @default(now())
+  lpaRoles    PortalUserLpa[]
+}
+
+/// The role a portal user holds on one LPA. Removal of the membership row
+/// becomes the deletion of the user only when it is the user's last LPA.
+model PortalUserLpa {
+  id               String     @id @default(uuid()) @db.UniqueIdentifier
+  portalUserLink   PortalUser @relation(fields: [portalUserLinkId], references: [id], onDelete: Cascade)
+  portalUserLinkId String     @db.UniqueIdentifier
+  lpaCode          String
+  lpa              LPA        @relation(fields: [lpaCode], references: [lpaCode], onUpdate: NoAction)
+  /// editor or admin — a plain string matching ROLES in packages/lib
+  role             String     @default("editor") @db.NVarChar(50)
+  createdDate      DateTime   @default(now())
+
+  @@unique([portalUserLinkId, lpaCode])
 }

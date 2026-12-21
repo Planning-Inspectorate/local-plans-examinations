@@ -1,3 +1,4 @@
+import { contactUsPage } from '../../../../page-objects/portal/contact-us-page.ts';
 import { startPortalOtpLogin } from '../../../../flows/portal/login-flow.ts';
 import { portalLoginOtpPage } from '../../../../page-objects/portal/login/otp-page.ts';
 
@@ -9,19 +10,11 @@ describe('Portal login OTP page', () => {
 	after(() => cy.task('clearDb'));
 
 	it('displays the OTP page content', { tags: ['smoke'] }, () => {
-		portalLoginOtpPage.verifyHeading('Enter your one-time password');
-		portalLoginOtpPage.verifyHintText('We sent a code to');
-		portalLoginOtpPage.verifySaveAndContinueVisible();
-		portalLoginOtpPage.verifyMainContains(
-			'If you do not receive the email:',
-			'Check the email address is correct.',
-			'Check your spam or junk folder.',
-			'If everything looks correct but you still have not received the email, you can request a new code.'
-		);
-		portalLoginOtpPage.verifyRequestNewCodeLink();
+		portalLoginOtpPage.verifyContent();
 	});
 
-	it('displays the support details', { tags: ['regression'] }, () => {
-		portalLoginOtpPage.verifyDetailsComponent('If you are still having problems');
+	it('contact us link takes user to contact page', { tags: ['regression'] }, () => {
+		portalLoginOtpPage.contactUsLink.click();
+		contactUsPage.verifyLoaded();
 	});
 });

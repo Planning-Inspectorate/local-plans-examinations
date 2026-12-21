@@ -1,5 +1,4 @@
 {% extends "views/layouts/main.njk" %}
-{% from "govuk/components/button/macro.njk" import govukButton %}
 
 {% block pageTitle %}Remove QA inspector?{% endblock %}
 
@@ -8,7 +7,7 @@
     <div class="govuk-grid-column-two-thirds">
       <span class="govuk-caption-l">{{ reference | replace('-', '/') }}</span>
       <h1 class="govuk-heading-l" data-cy="remove-qa-inspector-heading">Remove QA inspector?</h1>
-      <p class="govuk-body" data-cy="remove-qa-inspector-name">This will remove {{ qaInspectorName }} from this examination</p>
+      <p class="govuk-body" data-cy="remove-qa-inspector-copy">This will remove {{ qaInspectorName }} from this examination.</p>
 
       <form method="post" action="{{ formAction }}">
         {% if _csrf %}<input type="hidden" name="_csrf" value="{{ _csrf }}">{% endif %}

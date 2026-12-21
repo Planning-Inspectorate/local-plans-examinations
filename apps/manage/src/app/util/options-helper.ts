@@ -44,7 +44,9 @@ export async function loadInspectorOptions(service: ManageService, req: Request,
 	questions.assessorGateway2.options = optionsMap;
 	questions.gateway3AssessorsName.options = optionsMap;
 	questions.assessorGateway3.options = optionsMap;
-	questions.qaInspectorName.options = optionsMap;
+	if (questions.qaInspectorName) {
+		questions.qaInspectorName.options = optionsMap;
+	}
 }
 
 /**

@@ -14,22 +14,18 @@ import {
 	examinationDocuments,
 	examinationWebsite,
 	examinationPause,
-	factCheckActualDate,
 	factCheckDateReceivedFromInspector,
 	factCheckDueDate,
 	factCheckReceivedBackFromLpaDate,
-	finalReportIssueDate,
 	hearingDateAndTime,
 	letterSentToMHCLGDate,
 	programmeOfficer,
 	QADateAnswers,
-	qaInspector,
-	soundUnsoundDate,
 	seededExaminationInProgress,
 	seededPausedExamination,
 	seededExaminationHearing,
-	soundUnsound,
-	MIQcheckPage
+	MIQcheckPage,
+	QAInspectorAnswers
 } from '../../../../fixtures/manage/examination.ts';
 import {
 	actualSubmissionDatePage,
@@ -39,22 +35,18 @@ import {
 	examinationProgrammeOfficerPage,
 	examiningInspector1Page,
 	examinationWebsitePage,
-	factCheckActualDatePage,
 	factCheckDateReceivedFromInspectorPage,
 	factCheckDueDatePage,
 	factCheckReceivedBackFromLpaDatePage,
-	finalReportIssueDatePage,
 	letterSentToMHCLGDatePage,
-	qaInspectorNamePage,
-	qaInspectorAppointmentDatePage,
-	qaInspectorCheckPage,
-	removeQaInspectorPage,
 	QADatePage,
 	QAPanelResponseDatePage,
-	soundUnsoundDatePage,
-	soundUnsoundPage,
 	examinationMIQCheckPage,
-	examinationMIQUploadPage
+	examinationMIQUploadPage,
+	examinationAddQAInspectorNamePage,
+	examinationAddQACheckPage,
+	examinationAddQAInspectorDatePage,
+	examinationRemoveQAPage
 } from '../../../../page-objects/manage/examination/index.ts';
 import {
 	HearingDateAndTimePage,
@@ -73,9 +65,7 @@ import {
 const factCheckUpdates = [
 	{ answer: factCheckDateReceivedFromInspector, page: factCheckDateReceivedFromInspectorPage },
 	{ answer: factCheckDueDate, page: factCheckDueDatePage },
-	{ answer: factCheckActualDate, page: factCheckActualDatePage },
-	{ answer: factCheckReceivedBackFromLpaDate, page: factCheckReceivedBackFromLpaDatePage },
-	{ answer: finalReportIssueDate, page: finalReportIssueDatePage }
+	{ answer: factCheckReceivedBackFromLpaDate, page: factCheckReceivedBackFromLpaDatePage }
 ];
 
 const updateDateAnswer = (answer: typeof actualSubmissionDate, page: typeof actualSubmissionDatePage) => {
@@ -104,6 +94,14 @@ const openCaseHistory = () => {
 
 const historyEventFor = (answer: typeof actualSubmissionDate) =>
 	`${answer.row} updated from ${answer.display} to ${answer.updatedDisplay}`;
+
+const today = new Date();
+const todayDisplay = today.toLocaleDateString('en-GB', {
+	day: 'numeric',
+	month: 'long',
+	year: 'numeric',
+	timeZone: 'GMT'
+});
 
 describe('Examination updates', () => {
 	beforeEach(() => {
@@ -270,135 +268,58 @@ describe('Examination updates', () => {
 		returnFromDatePage(factCheckDateReceivedFromInspector, factCheckDateReceivedFromInspectorPage);
 	});
 
-	it('shows the Add QA inspector link without empty inspector rows', { tags: ['regression'] }, () => {
-		examinationPage.verifyNoQaInspectors();
-		examinationPage.openAddQaInspector();
-		qaInspectorNamePage.verifyLoaded();
-		qaInspectorNamePage.verifyBackLink(/^\/case\/.+\/examination$/);
-		qaInspectorNamePage.goBack();
-		examinationPage.verifyNoQaInspectors();
-	});
+	it('Adds a QA inspector and removes them', { tags: ['regression'] }, () => {
+		examinationPage.addInspector();
 
-	it('returns to the QA inspector page from the appointment date back link', { tags: ['regression'] }, () => {
-		examinationPage.openAddQaInspector();
-		qaInspectorNamePage.enterLookupAnswer(qaInspector.name);
-		qaInspectorAppointmentDatePage.verifyLoaded();
-		qaInspectorAppointmentDatePage.cancelButton
-			.should('be.visible')
-			.and('have.attr', 'href')
-			.and('match', /^\/case\/.+\/examination$/);
-		qaInspectorAppointmentDatePage.verifyBackLink(
-			/^\/case\/.+\/examination\/qa-inspector\/qa-inspector\/who-is-the-qa-inspector$/
+		examinationAddQAInspectorNamePage.verifyLoaded();
+		examinationAddQAInspectorNamePage.enterLookupAnswer(QAInspectorAnswers.QAInspectorName.input);
+		examinationAddQACheckPage.verifyLoaded();
+		examinationAddQACheckPage.verifyAppointmentDetails(QAInspectorAnswers.QAInspectorName.display, todayDisplay);
+		examinationAddQACheckPage.changeAssessorDateLink();
+		examinationAddQAInspectorDatePage.verifyLoaded();
+		examinationAddQAInspectorDatePage.enterDate(QAInspectorAnswers.QAInspectorDate.input);
+		examinationAddQACheckPage.verifyLoaded();
+		examinationAddQACheckPage.verifyAppointmentDetails(
+			QAInspectorAnswers.QAInspectorName.display,
+			QAInspectorAnswers.QAInspectorDate.display
 		);
-		qaInspectorAppointmentDatePage.goBack();
+		examinationAddQACheckPage.confirmQAInspector();
 
-		qaInspectorNamePage.verifyLoaded();
-	});
-
-	it('has an Examination cancel link on the QA inspector page', { tags: ['regression'] }, () => {
-		examinationPage.openAddQaInspector();
-		qaInspectorNamePage.verifyLoaded();
-		qaInspectorNamePage.cancelButton
-			.should('be.visible')
-			.and('have.attr', 'href')
-			.and('match', /^\/case\/.+\/examination$/);
-	});
-
-	it('adds a QA inspector and records case history', { tags: ['regression'] }, () => {
-		examinationPage.openAddQaInspector();
-		qaInspectorNamePage.enterLookupAnswer(qaInspector.name);
-		qaInspectorAppointmentDatePage.verifyLoaded();
-		qaInspectorAppointmentDatePage.enterDate(qaInspector.date);
-		qaInspectorCheckPage.verifyLoaded(qaInspector.name, qaInspector.dateDisplay);
-		qaInspectorCheckPage.confirm();
-
-		examinationPage.verifyLoaded(seededCase.planTitle);
-		examinationPage.verifyNotificationBanner('QA inspector added');
-		examinationPage.verifyQaInspector(1, qaInspector.name, qaInspector.dateDisplay, /\/qa-inspector\/remove\/.+/);
-
-		openCaseHistory();
-		caseHistoryPage.verifyHistoryEvent(`QA inspector ${qaInspector.name} added`);
-	});
-
-	it('supports changing QA inspector details from the confirmation page', { tags: ['regression'] }, () => {
-		examinationPage.openAddQaInspector();
-		qaInspectorNamePage.enterLookupAnswer(qaInspector.name);
-		qaInspectorAppointmentDatePage.enterDate(qaInspector.date);
-		qaInspectorCheckPage.verifyLoaded(qaInspector.name, qaInspector.dateDisplay);
-
-		qaInspectorCheckPage.changeInspector();
-		qaInspectorNamePage.verifyLoaded();
-		qaInspectorNamePage.verifyBackLink(/^\/case\/.+\/examination\/qa-inspector\/check$/);
-		qaInspectorNamePage.enterLookupAnswer('Inspector 3');
-		qaInspectorCheckPage.verifyLoaded('Inspector 3', qaInspector.dateDisplay);
-
-		qaInspectorCheckPage.changeAppointmentDate();
-		qaInspectorAppointmentDatePage.verifyLoaded(qaInspector.date);
-		qaInspectorAppointmentDatePage.goBack();
-		qaInspectorCheckPage.verifyLoaded('Inspector 3', qaInspector.dateDisplay);
-		qaInspectorCheckPage.changeAppointmentDate();
-		qaInspectorAppointmentDatePage.enterDate({ day: '11', month: '12', year: '2026' });
-		qaInspectorCheckPage.verifyLoaded('Inspector 3', '11 December 2026');
-		qaInspectorCheckPage.confirm();
-
-		examinationPage.verifyQaInspector(1, 'Inspector 3', '11 December 2026');
-	});
-
-	it('removes a QA inspector and records case history', { tags: ['regression'] }, () => {
-		examinationPage.openAddQaInspector();
-		qaInspectorNamePage.enterLookupAnswer(qaInspector.name);
-		qaInspectorAppointmentDatePage.enterDate(qaInspector.date);
-		qaInspectorCheckPage.confirm();
-
-		examinationPage.openRemoveQaInspector();
-		removeQaInspectorPage.verifyLoaded(qaInspector.name);
-		removeQaInspectorPage.confirmRemoval();
-
-		examinationPage.verifyLoaded(seededCase.planTitle);
-		examinationPage.verifyNotificationBanner('QA inspector removed');
-		examinationPage.verifyNoQaInspectors();
-
-		openCaseHistory();
-		caseHistoryPage.verifyHistoryEvent(`QA inspector ${qaInspector.name} removed`);
-	});
-
-	it('updates QA response sent to inspector date question and records case history', { tags: ['regression'] }, () => {
-		updateDateAnswer(QADateAnswers.QAPanelResponseDate, QAPanelResponseDatePage);
-
-		openCaseHistory();
-		caseHistoryPage.verifyHistoryEvent(historyEventFor(QADateAnswers.QAPanelResponseDate));
-	});
-
-	it('updates Important Dates and records case history', { tags: ['regression'] }, () => {
-		updateDateAnswer(soundUnsoundDate, soundUnsoundDatePage);
-
-		examinationPage.openActionLinkFor(soundUnsound.row);
-		soundUnsoundPage.verifyLoaded(soundUnsound.value);
-		soundUnsoundPage.selectAnswer(soundUnsound.updatedValue);
-
-		examinationPage.verifyLoaded(seededCase.planTitle);
-		examinationPage.verifySummaryRowContains(soundUnsound.row, soundUnsound.updatedDisplay);
-
-		openCaseHistory();
-
-		caseHistoryPage.verifyHistoryEvent(historyEventFor(soundUnsoundDate));
-		caseHistoryPage.verifyHistoryEvent(
-			`${soundUnsound.row} updated from ${soundUnsound.display} to ${soundUnsound.updatedDisplay}`
+		examinationPage.verifySummaryRowContains(
+			`${QAInspectorAnswers.QAInspectorName.row} 1`,
+			QAInspectorAnswers.QAInspectorName.display
 		);
+		examinationPage.verifySummaryRowContains(
+			`${QAInspectorAnswers.QAInspectorName.row} 1 appointed`,
+			QAInspectorAnswers.QAInspectorDate.display
+		);
+
+		openCaseHistory();
+		caseHistoryPage.verifyHistoryEvent('QA inspector Inspector 1 added');
+
+		caseHistoryPage.openServiceNavigationItem('Examination');
+		examinationPage.removeInspector('1');
+		examinationRemoveQAPage.verifyLoaded('Inspector 1');
+		examinationRemoveQAPage.removeQA();
+		examinationPage.verifyLoaded();
+		examinationPage.verifyNoQAInspectors();
+
+		openCaseHistory();
+		caseHistoryPage.verifyHistoryEvent('QA inspector Inspector 1 removed');
 	});
 
-	it('returns to Examination from an Important Dates page back link', { tags: ['regression'] }, () => {
-		returnFromDatePage(soundUnsoundDate, soundUnsoundDatePage);
-	});
+	it(
+		'updates QA panel response sent to Inspector Date question and records case history',
+		{ tags: ['regression'] },
+		() => {
+			updateDateAnswer(QADateAnswers.QAPanelResponseDate, QAPanelResponseDatePage);
+
+			openCaseHistory();
+			caseHistoryPage.verifyHistoryEvent(historyEventFor(QADateAnswers.QAPanelResponseDate));
+		}
+	);
 
 	it('uploads MIQ documents and records case history', { tags: ['regression'] }, () => {
-		const today = new Date();
-		const todayDisplay = today.toLocaleDateString('en-GB', {
-			day: 'numeric',
-			month: 'long',
-			year: 'numeric',
-			timeZone: 'GMT'
-		});
 		examinationPage.openActionLinkFor(MIQcheckPage.row);
 
 		examinationMIQUploadPage.verifyLoaded();

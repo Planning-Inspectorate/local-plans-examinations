@@ -4,7 +4,7 @@ const expectedDate = new Date().toLocaleDateString('en-GB', {
 	day: 'numeric',
 	month: 'short',
 	year: 'numeric',
-	timeZone: 'GMT'
+	timeZone: 'Europe/London'
 });
 
 export class CaseHistoryPage extends BasePage {
@@ -36,7 +36,10 @@ export class CaseHistoryPage extends BasePage {
 			.contains('[data-cy="case-history-event"]', event)
 			.closest('tr')
 			.within(() => {
-				cy.getByData('case-history-date').should('contain.text', expectedDate);
+				cy.getByData('case-history-date')
+					.should('contain.text', expectedDate)
+					.invoke('text')
+					.should('match', /, ([01]\d|2[0-3]):[0-5]\d$/);
 				cy.getByData('case-history-event').should('contain.text', event);
 				cy.getByData('case-history-user').should('contain.text', user);
 			});

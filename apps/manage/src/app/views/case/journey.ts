@@ -478,15 +478,13 @@ export function createExaminationJourney(req: Request, response: JourneyResponse
 				.addQuestion(questions.letterSentToMHCLGDate)
 				.addQuestion(questions.letterIssueDate),
 			new Section('QA', 'QA')
-				.addQuestion(questions.qaDate)
-				.addQuestion(questions.sentToPanelDate)
-				.addQuestion(questions.panelResponseSentToInspector),
+				.addQuestion(questions.qaDateExam)
+				.addQuestion(questions.sentToPanelDateExam)
+				.addQuestion(questions.panelResponseSentToInspectorExam),
 			new Section('Fact Check', 'fact-check')
-				.addQuestion(questions.factCheckDateReceivedFromInspector)
-				.addQuestion(questions.factCheckDueDate)
-				.addQuestion(questions.factCheckActualDate)
-				.addQuestion(questions.factCheckReceivedBackFromLPADate)
-				.addQuestion(questions.finalReportIssueDate),
+				.addQuestion(questions.factCheckDateReceivedFromInspectorExam)
+				.addQuestion(questions.factCheckDueDateExam)
+				.addQuestion(questions.factCheckReceivedBackFromLPADateExam),
 			new Section('Outcome', 'outcome')
 				.addQuestion(questions.isSoundNavigation)
 				.addQuestion(questions.examinationReport)
@@ -497,13 +495,7 @@ export function createExaminationJourney(req: Request, response: JourneyResponse
 				.addQuestion(questions.adoptionDateOutcome)
 				.addQuestion(questions.approvedForCILDateOutcome)
 				.endMultiQuestionCondition('report-uploaded'),
-			pauseSection,
-			new Section('Important dates for this plan', 'important-dates')
-				.addQuestion(questions.withdrawnDate)
-				.addQuestion(questions.isSound)
-				.addQuestion(questions.soundUnsoundDate)
-				.addQuestion(questions.adoptionDate)
-				.addQuestion(questions.approvedForCILDate)
+			pauseSection
 		],
 		journeyTemplate: 'views/layouts/forms-question.njk',
 		taskListTemplate: 'views/layouts/case-overview.njk',
@@ -912,10 +904,16 @@ const examinationQuestionNames = new Set<string>([
 	'qaDate',
 	'sentToPanelDate',
 	'panelResponseSentToInspector',
+	'qaDateExam',
+	'sentToPanelDateExam',
+	'panelResponseSentToInspectorExam',
 	'factCheckDateReceivedFromInspector',
 	'factCheckDueDate',
 	'factCheckActualDate',
 	'factCheckReceivedBackFromLPADate',
+	'factCheckDateReceivedFromInspectorExam',
+	'factCheckDueDateExam',
+	'factCheckReceivedBackFromLPADateExam',
 	'finalReportIssueDate',
 	'withdrawnDate',
 	'isSound',

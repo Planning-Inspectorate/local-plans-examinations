@@ -30,7 +30,9 @@ export const localPlanningAuthority = {
 export const caseOfficer = {
 	row: 'Case officer',
 	path: 'case-officer',
-	display: 'Case Officer 1'
+	display: 'Case Officer 1',
+	updatedValue: 'officer-2',
+	updatedDisplay: 'Case Officer 2'
 } as const;
 
 export const planBand = {

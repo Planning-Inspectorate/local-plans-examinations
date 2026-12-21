@@ -13,9 +13,10 @@ import {
 } from '@planning-inspectorate/dynamic-forms';
 import { COMMON_CONSTS } from '../../classes/common-consts.ts';
 import { getParam, updateCaseHistory } from './controller.ts';
-import { questions, getQuestions } from './questions.ts';
+import { questions } from './questions.ts';
 import { createQaInspectorJourney } from './journey.ts';
 import { formatDateToString, parseDate } from '../../util/date.ts';
+import { loadInspectorOptions } from '../../util/options-helper.ts';
 import { pushAlertToSession } from '../../util/alert.ts';
 import {
 	addQaInspector,
@@ -32,7 +33,7 @@ const CONFIRM_TEMPLATE = 'views/layouts/submit-documents-check-your-answers';
 const REMOVE_TEMPLATE = 'views/layouts/remove-qa-inspector.njk';
 
 type QaInspectorCase = { id: string; planTitle: string | null };
-type QaInspectorDraft = { name: string; appointmentDate: Date; inspectorId?: string; returnTo?: 'overview' };
+type QaInspectorDraft = { name: string; appointmentDate?: Date; inspectorId?: string; returnTo?: 'overview' };
 
 const SESSION_KEY = 'qaInspectorDrafts';
 
@@ -46,11 +47,11 @@ function getDrafts(req: Request): Record<string, QaInspectorDraft> | undefined {
 
 function getDraft(req: Request, reference: string): QaInspectorDraft | undefined {
 	const draft = getDrafts(req)?.[draftKey(reference)];
-	const appointmentDate = draft && toDate(draft.appointmentDate);
-	if (!draft || typeof draft.name !== 'string' || !appointmentDate) return undefined;
+	const appointmentDate = draft && toDate(draft.appointmentDate ?? (draft as any).appointedDate);
+	if (!draft || typeof draft.name !== 'string') return undefined;
 	return {
 		name: draft.name,
-		appointmentDate,
+		...(appointmentDate ? { appointmentDate } : {}),
 		...(typeof draft.inspectorId === 'string' ? { inspectorId: draft.inspectorId } : {}),
 		...(draft.returnTo === 'overview' ? { returnTo: draft.returnTo } : {})
 	};
@@ -99,7 +100,7 @@ export function registerQaInspectorJourney(router: IRouter, service: ManageServi
 	});
 
 	const resolveQuestions = asyncHandler(async (req: Request, _res: Response, next: NextFunction) => {
-		await getQuestions(service, req);
+		await loadInspectorOptions(service, req, questions);
 		next();
 	});
 
@@ -177,7 +178,7 @@ export function registerQaInspectorJourney(router: IRouter, service: ManageServi
 				},
 				{
 					name: 'Date appointed',
-					value: formatDateToString(draft.appointmentDate),
+					value: formatDateToString(draft.appointmentDate ?? new Date()),
 					url: `${urls.appointmentDateUrl}?returnTo=check`
 				}
 			],
@@ -200,8 +201,8 @@ export function registerQaInspectorJourney(router: IRouter, service: ManageServi
 				return res.redirect(urls.questionUrl);
 			}
 			const updated = await updateQaInspector(service.db, caseRecord.id, draft.inspectorId, {
-				name: draft.name,
-				appointmentDate: draft.appointmentDate
+				name: displayName,
+				appointmentDate: draft.appointmentDate ?? new Date()
 			});
 			if (!updated) return res.redirect(urls.questionUrl);
 			clearDraft(req, reference);
@@ -214,7 +215,10 @@ export function registerQaInspectorJourney(router: IRouter, service: ManageServi
 
 		const existing = await getQaInspectors(service.db, caseRecord.id);
 		if (existing.some((inspector) => inspector.name === draft.name)) return res.redirect(urls.questionUrl);
-		await addQaInspector(service.db, caseRecord.id, { name: draft.name, appointmentDate: draft.appointmentDate });
+		await addQaInspector(service.db, caseRecord.id, {
+			name: displayName,
+			appointmentDate: draft.appointmentDate ?? new Date()
+		});
 		clearDraft(req, reference);
 
 		await updateCaseHistory(service, req, service.db, { qaInspectorName: null }, {}, reference, getCurrentUser(req), {

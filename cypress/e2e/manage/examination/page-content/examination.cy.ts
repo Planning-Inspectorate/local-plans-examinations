@@ -13,7 +13,6 @@ import {
 	examiningInspector1,
 	examiningInspectors,
 	examinationFactCheckDates,
-	examinationImportantDates,
 	examinationLetterDates,
 	examinationSubmissionDates,
 	factCheckDateReceivedFromInspector,
@@ -147,10 +146,6 @@ describe('Examination page content', () => {
 		examinationPage.verifySectionContent('QA', 'QA', QAExpectedAnswers);
 		examinationPage.verifyNoQaInspectors();
 		examinationPage.verifyQaInspectorLinkBefore(QADateAnswers.QADate.row);
-	});
-
-	it('displays the Examination Important Dates content for a case', { tags: ['smoke', 'regression'] }, () => {
-		examinationPage.verifySectionContent('Important dates for this plan', 'important-dates', examinationImportantDates);
 	});
 });
 
