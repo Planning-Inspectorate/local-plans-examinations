@@ -471,11 +471,13 @@ export function createExaminationJourney(req: Request, response: JourneyResponse
 				.addQuestion(questions.programmeOfficerDetailsExam)
 				.addQuestion(questions.examinationWebsite)
 				.addQuestion(questions.examinationDocumentsCheck),
-			new Section('Inspectors', 'inspectors')
-				.addQuestion(questions.examiningInspector1)
-				.addQuestion(questions.examiningInspector2)
-				.addQuestion(questions.examiningInspector3)
-				.addQuestion(questions.examiningInspectorAppointmentDate),
+			// LP-1018: the legacy Examining Inspector 1-3 slot questions are not part of the
+			// examination journey any more - the appointed inspectors are listed by the
+			// add/remove journey block (see case-overview.njk), which needs this section to
+			// exist so it renders under the Inspectors heading. The slot questions remain on
+			// the overview journey's Contacts section, where they edit the same
+			// ExaminingInspector table records.
+			new Section('Inspectors', 'inspectors'),
 			new Section('Hearings', 'hearings').addQuestion(questions.miqs),
 			new Section('Letters', 'letters')
 				.addQuestion(questions.letterSentToMHCLGDate)

@@ -17,11 +17,7 @@ export class ExaminationTabHandler extends OverviewPageLoadHandler {
 
 		const journey4Data = await db.examinationInfo.findUnique({
 			where: { caseId: caseRecord.id },
-			include: {
-				planPauseHistory: true,
-				hearings: true,
-				examiningInspectors: { orderBy: [{ createdDate: 'asc' }, { id: 'asc' }] }
-			}
+			include: { planPauseHistory: true, hearings: true }
 		});
 		const gateway3Info = await db.gateway3Info.findUnique({
 			where: { caseId: caseRecord.id },
@@ -47,11 +43,6 @@ export class ExaminationTabHandler extends OverviewPageLoadHandler {
 			COMMON_CONSTS.EXAMINATION_JOURNEY_ID
 		);
 		const journeyResponse = new JourneyResponse(journeyId, '', journey4Data);
-		// LP-1018: the legacy Examining Inspector 1-3 slot questions read their saved answers
-		// from the ExaminingInspector table, mapped back to their slot fields in appointment order
-		(journey4Data.examiningInspectors ?? []).forEach((inspector, index) => {
-			journeyResponse.answers[`examiningInspector${index + 1}`] = inspector.examiningInspector;
-		});
 		if (gateway3Info) {
 			// Only the programme officer is copied across: the Gateway 3 website must not overwrite the examination row's own
 			Object.assign(journeyResponse.answers, {

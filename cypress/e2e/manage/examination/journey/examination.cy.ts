@@ -10,7 +10,6 @@ import type { SeededManageCase } from '../../../../flows/manage/seeded-case-flow
 import { seededCase } from '../../../../fixtures/manage/case.ts';
 import {
 	actualSubmissionDate,
-	examiningInspector1,
 	examinationDocuments,
 	examinationWebsite,
 	examinationPause,
@@ -33,7 +32,6 @@ import {
 	examinationPage,
 	examinationPausePages,
 	examinationProgrammeOfficerPage,
-	examiningInspector1Page,
 	examinationWebsitePage,
 	factCheckDateReceivedFromInspectorPage,
 	factCheckDueDatePage,
@@ -124,30 +122,6 @@ describe('Examination updates', () => {
 
 	it('returns to Examination from an Examination date page back link', { tags: ['regression'] }, () => {
 		returnFromDatePage(actualSubmissionDate, actualSubmissionDatePage);
-	});
-
-	it('updates an Examining Inspector and records case history', { tags: ['regression'] }, () => {
-		examinationPage.openActionLinkFor(examiningInspector1.row);
-
-		examiningInspector1Page.verifyLoaded();
-		examiningInspector1Page.verifyLookupAnswer(examiningInspector1.display);
-		examiningInspector1Page.enterLookupAnswer(examiningInspector1.updatedInput);
-
-		examinationPage.verifyLoaded(seededCase.planTitle);
-		examinationPage.verifySummaryRowContains(examiningInspector1.row, examiningInspector1.updatedInput);
-
-		openCaseHistory();
-		caseHistoryPage.verifyHistoryEvent('Examining inspector updated from Inspector 1 to Inspector 4');
-	});
-
-	it('returns to Examination from an Examining Inspector page back link', { tags: ['regression'] }, () => {
-		examinationPage.openActionLinkFor(examiningInspector1.row);
-		examiningInspector1Page.verifyLoaded();
-		examiningInspector1Page.verifyLookupAnswer(examiningInspector1.display);
-		examiningInspector1Page.goBack();
-
-		examinationPage.verifyLoaded(seededCase.planTitle);
-		examinationPage.verifySummaryRowContains(examiningInspector1.row, examiningInspector1.display);
 	});
 
 	it('saves the Programme officer details and shows them on the Examination tab', { tags: ['regression'] }, () => {

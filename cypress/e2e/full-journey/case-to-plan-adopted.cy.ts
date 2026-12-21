@@ -28,7 +28,8 @@ import { gateway3Page } from '../../page-objects/manage/gateway-3/index.ts';
 import {
 	adoptionDatePage,
 	examinationPage,
-	examiningInspector1Page
+	examiningInspectorExamPage,
+	examiningInspectorConfirmPage
 } from '../../page-objects/manage/examination/index.ts';
 
 // Portal
@@ -60,7 +61,6 @@ import { gateway2Report } from '../../fixtures/manage/gateway-2.ts';
 import {
 	adoptionDate,
 	examinationReport,
-	examiningInspector1,
 	hearingDateAndTime,
 	MIQcheckPage
 } from '../../fixtures/manage/examination.ts';
@@ -267,13 +267,16 @@ describe('Full journey: case creation to Plan adopted', () => {
 	it('9. Manage: assigns inspector and sets up hybrid hearing', () => {
 		loadJourney().then((journey) => {
 			openExaminationPage({ reference: journey.reference, planTitle: journey.planTitle });
-			examinationPage.openActionLinkFor(examiningInspector1.row);
+			examinationPage.addExaminingInspector();
 
-			examiningInspector1Page.getFirstOption().then((inspector) => {
-				examiningInspector1Page.enterLookupAnswer(inspector);
-				examinationPage.verifySummaryRowContains(examiningInspector1.row, inspector);
-			});
+			examiningInspectorExamPage.verifyLoaded();
+			examiningInspectorExamPage.enterLookupAnswer('Inspector 1');
 
+			examiningInspectorConfirmPage.verifyConfirmLoaded('Inspector 1');
+			examiningInspectorConfirmPage.confirmAndNotify();
+
+			examinationPage.verifyLoaded(journey.planTitle);
+			examinationPage.verifySummaryRowContains('Inspector 1', 'Inspector 1');
 			examinationPage.verifyHeaderStatus('Exam in progress');
 
 			setUpHearing({ date: hearingDateAndTime.date, time: hearingDateAndTime.time, type: 'hybrid', expectedDays: '4' });
