@@ -37,7 +37,7 @@
     "redis": "*"
   },
   "devDependencies": {
-    "cypress": "^15.21.1",
+    "cypress": "^16.6.0",
     "nodemon": "*",
     "sass": "*"
   },
