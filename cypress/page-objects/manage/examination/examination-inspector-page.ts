@@ -43,11 +43,14 @@ export const examiningInspectorConfirmPage = new (class extends BasePage {
 		super(/^\/case\/.+\/examination\/inspector\/check$/);
 	}
 
-	verifyConfirmLoaded(name: string) {
+	verifyConfirmLoaded(name: string, appointedDate?: string) {
 		this.verifyPath();
 		this.verifyHeading('Confirm and send notification');
 		this.mainContent.should('contain.text', 'Date appointed');
 		this.mainContent.should('contain.text', name);
+		if (appointedDate) {
+			this.mainContent.should('contain.text', appointedDate);
+		}
 		this.mainContent.should('contain.text', 'A notification will be sent to the inspector and the planning authority.');
 	}
 

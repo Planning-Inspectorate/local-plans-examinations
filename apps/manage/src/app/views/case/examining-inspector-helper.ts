@@ -221,7 +221,9 @@ export function examiningInspectorDraftAnswers(draft: ExaminingInspectorDraft | 
 	}
 	return {
 		examiningInspector1: draft.inspectorId ?? '',
-		examiningInspectorAppointmentDate: draft.appointedDate
+		// until the user has explicitly chosen a date, the date question is pre-populated
+		// with the automatic appointment date (today), matching what the confirm page shows
+		examiningInspectorAppointmentDate: draft.appointedDate ?? new Date()
 	};
 }
 

@@ -148,6 +148,14 @@ describe('examining-inspector-helper', () => {
 				examiningInspector1: 'inspector-1',
 				examiningInspectorAppointmentDate: '2026-11-24T00:00:00.000Z'
 			});
+
+			// the date question pre-populates with the automatic appointment date
+			// (today) until the user has explicitly chosen one, like the confirm page
+			const today = new Date();
+			assert.deepEqual(examiningInspectorDraftAnswers(draft), {
+				examiningInspector1: 'inspector-1',
+				examiningInspectorAppointmentDate: today
+			});
 		});
 	});
 

@@ -631,21 +631,46 @@ describe('Examining inspector journey (LP-1018)', () => {
 	});
 
 	it('changes the appointment date from the confirm page and returns with it updated', { tags: ['regression'] }, () => {
+		const todayDisplay = new Date().toLocaleDateString('en-GB', {
+			day: 'numeric',
+			month: 'long',
+			year: 'numeric',
+			timeZone: 'GMT'
+		});
+		const nowGmt = new Date();
+		const todayParts = {
+			day: nowGmt.toLocaleDateString('en-GB', { day: '2-digit', timeZone: 'GMT' }),
+			month: nowGmt.toLocaleDateString('en-GB', { month: '2-digit', timeZone: 'GMT' }),
+			year: nowGmt.toLocaleDateString('en-GB', { year: 'numeric', timeZone: 'GMT' })
+		};
+
 		examinationPage.addExaminingInspector();
 
 		examiningInspectorExamPage.verifyLoaded();
 		examiningInspectorExamPage.enterLookupAnswer('Inspector 3');
 
-		examiningInspectorConfirmPage.verifyConfirmLoaded('Inspector 3');
-		// the Change link on the Date appointed row takes the user to the date page
-		cy.contains('.govuk-summary-list__row', 'Date appointed').contains('a', 'Change').click();
+		examiningInspectorConfirmPage.verifyConfirmLoaded('Inspector 3', todayDisplay);
+		// the Change links return to the question pages without saving
+		cy.contains('.govuk-summary-list__row', 'Inspector').contains('a', 'Change').click();
+		examiningInspectorExamPage.verifyLoaded();
+		examiningInspectorExamPage.verifyLookupAnswer('Inspector 3');
+		examiningInspectorExamPage.goBack();
 
-		// the date page is empty (the auto date only appears on the confirm page);
+		// the Change link on the Date appointed row takes the user to the date page,
+		// pre-populated with the automatic appointment date (today)
+		cy.contains('.govuk-summary-list__row', 'Date appointed').contains('a', 'Change').click();
+		examiningInspectorDatePage.verifyLoaded(todayParts);
+
+		// the back link returns to the confirm page without saving the input
+		examiningInspectorDatePage.backLink.click();
+		examiningInspectorConfirmPage.verifyConfirmLoaded('Inspector 3', todayDisplay);
+
 		// entering and saving a date returns to the confirm page with it updated
-		examiningInspectorDatePage.verifyLoaded();
+		cy.contains('.govuk-summary-list__row', 'Date appointed').contains('a', 'Change').click();
+		examiningInspectorDatePage.verifyLoaded(todayParts);
 		examiningInspectorDatePage.enterDate({ day: '24', month: '11', year: '2026' });
 
-		examiningInspectorConfirmPage.verifyConfirmLoaded('Inspector 3');
+		examiningInspectorConfirmPage.verifyConfirmLoaded('Inspector 3', '24 November 2026');
 		examiningInspectorConfirmPage.confirmAndNotify();
 
 		// the appointment is the second inspector row (numbered by appointment order)
