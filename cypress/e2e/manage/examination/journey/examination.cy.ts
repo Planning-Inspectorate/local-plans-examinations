@@ -671,6 +671,14 @@ describe('Examining inspector journey (LP-1018)', () => {
 		examiningInspectorDatePage.enterDate({ day: '24', month: '11', year: '2026' });
 
 		examiningInspectorConfirmPage.verifyConfirmLoaded('Inspector 3', '24 November 2026');
+
+		// once a date has been appointed, the date page is pre-populated with it
+		// (instead of the automatic date) when the user changes it again
+		cy.contains('.govuk-summary-list__row', 'Date appointed').contains('a', 'Change').click();
+		examiningInspectorDatePage.verifyLoaded({ day: '24', month: '11', year: '2026' });
+		examiningInspectorDatePage.backLink.click();
+		examiningInspectorConfirmPage.verifyConfirmLoaded('Inspector 3', '24 November 2026');
+
 		examiningInspectorConfirmPage.confirmAndNotify();
 
 		// the appointment is the second inspector row (numbered by appointment order)
