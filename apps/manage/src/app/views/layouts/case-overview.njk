@@ -150,15 +150,7 @@
                           }) %}
                           {% set _ = inspectorRows.push({
                             key: { text: 'Inspector ' + inspector.number + ' appointed' },
-                            value: { text: inspector.appointedDate },
-                            actions: {
-                              items: [{
-                                href: inspector.appointmentDateEditLink,
-                                text: 'Change',
-                                visuallyHiddenText: 'appointment date for inspector ' + inspector.number,
-                                attributes: { 'data-cy': 'edit-inspector-date-' + inspector.number }
-                              }]
-                            }
+                            value: { text: inspector.appointedDate }
                           }) %}
                         {% endfor %}
                         {{ govukSummaryList({

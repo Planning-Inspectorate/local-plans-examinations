@@ -48,7 +48,6 @@ import {
 	examiningInspectorExamPage,
 	examiningInspectorConfirmPage,
 	examiningInspectorDatePage,
-	editExaminingInspectorDatePage,
 	removeExaminingInspectorPage
 } from '../../../../page-objects/manage/examination/index.ts';
 import {
@@ -708,35 +707,5 @@ describe('Examining inspector journey (LP-1018)', () => {
 
 		openCaseHistory();
 		caseHistoryPage.verifyHistoryEvent('Examining inspector Inspector 2 removed');
-	});
-
-	it('changes the appointment date of an existing appointment', { tags: ['regression'] }, () => {
-		// the seeded appointment is Inspector 1, appointed on 1 September 2026
-		examinationPage.mainContent.find('[data-cy="edit-inspector-date-1"]').contains('Change').click();
-
-		editExaminingInspectorDatePage.verifyEditDateLoaded('Inspector 1', { day: '01', month: '09', year: '2026' });
-		editExaminingInspectorDatePage.backToTab();
-		examinationPage.verifyLoaded(seededCase.planTitle);
-
-		examinationPage.mainContent.find('[data-cy="edit-inspector-date-1"]').contains('Change').click();
-		editExaminingInspectorDatePage.verifyEditDateLoaded('Inspector 1', { day: '01', month: '09', year: '2026' });
-		editExaminingInspectorDatePage.enterDate({ day: '05', month: '10', year: '2026' });
-
-		examinationPage.verifyLoaded(seededCase.planTitle);
-		examinationPage.verifyNotificationBanner('Appointment date updated');
-		examinationPage.verifySummaryRowContains('Inspector 1 appointed', '5 October 2026');
-
-		openCaseHistory();
-		caseHistoryPage.verifyHistoryEvent('Examining inspector Inspector 1 appointment date updated to 5 October 2026');
-	});
-
-	it('shows an error when the changed appointment date is invalid', { tags: ['regression'] }, () => {
-		examinationPage.mainContent.find('[data-cy="edit-inspector-date-1"]').contains('Change').click();
-
-		editExaminingInspectorDatePage.verifyEditDateLoaded('Inspector 1', { day: '01', month: '09', year: '2026' });
-		editExaminingInspectorDatePage.enterDate({ day: '31', month: '02', year: '2026' });
-
-		editExaminingInspectorDatePage.verifyEditDateLoaded('Inspector 1', { day: '31', month: '02', year: '2026' });
-		editExaminingInspectorDatePage.verifyValidationError('Enter a valid date');
 	});
 });

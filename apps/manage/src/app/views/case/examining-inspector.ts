@@ -28,19 +28,16 @@ import {
 	getExaminingInspectorRemoveUrl,
 	getExaminingInspectorUrls,
 	getExaminingInspectors,
-	getExaminingInspectorEditDateUrl,
 	isExistingInspectingInspector,
 	removeExaminingInspector,
 	resolveExaminingInspectorDisplayName,
 	setExaminingInspectorDraft,
-	updateExaminingInspectorAppointmentDate,
 	updateExaminingInspectorDraft,
 	getExaminingInspectorBackUrl
 } from './examining-inspector-helper.ts';
 
 const CONFIRM_TEMPLATE = 'views/layouts/submit-documents-check-your-answers';
 const REMOVE_TEMPLATE = 'views/layouts/remove-examining-inspector.njk';
-const EDIT_DATE_TEMPLATE = 'views/layouts/edit-examining-inspector-date.njk';
 
 type InspectorCase = { id: string; planTitle: string | null };
 
@@ -210,92 +207,6 @@ export function registerExaminingInspectorJourney(router: IRouter, service: Mana
 		});
 	});
 
-	/** Splits a date into the two-digit D/M/Y (GMT) parts the appointment date page renders */
-	const datePartsGmt = (date: Date | null | undefined) => {
-		if (!date) {
-			return { day: '', month: '', year: '' };
-		}
-		return {
-			day: date.toLocaleDateString('en-GB', { day: '2-digit', timeZone: 'GMT' }),
-			month: date.toLocaleDateString('en-GB', { month: '2-digit', timeZone: 'GMT' }),
-			year: date.toLocaleDateString('en-GB', { year: 'numeric', timeZone: 'GMT' })
-		};
-	};
-
-	const getEditDate = asyncHandler(async (req: Request, res: Response) => {
-		const reference = getParam(req.params.reference);
-		const urls = getExaminingInspectorUrls(reference);
-		const inspector = await findInspector(req, res);
-		if (!inspector) {
-			return res.redirect(urls.tabUrl);
-		}
-		res.render(EDIT_DATE_TEMPLATE, {
-			reference,
-			inspectorName: await resolveExaminingInspectorDisplayName(service, req, inspector.examiningInspector),
-			dateParts: datePartsGmt(inspector.appointmentDate ? new Date(inspector.appointmentDate) : null),
-			backLink: urls.tabUrl,
-			formAction: getExaminingInspectorEditDateUrl(reference, inspector.key)
-		});
-	});
-
-	const postEditDate = asyncHandler(async (req: Request, res: Response) => {
-		const reference = getParam(req.params.reference);
-		const urls = getExaminingInspectorUrls(reference);
-		const caseRecord = res.locals.inspectorCase as InspectorCase;
-		// the date inputs post as appointmentDate-day/month/year (see the edit-date template)
-		const day = Number(String(req.body?.['appointmentDate-day'] ?? '').trim());
-		const month = Number(String(req.body?.['appointmentDate-month'] ?? '').trim());
-		const year = Number(String(req.body?.['appointmentDate-year'] ?? '').trim());
-		// a valid calendar date: the parsed components must round-trip (e.g. no 31 February)
-		const parsed =
-			Number.isInteger(day) && Number.isInteger(month) && Number.isInteger(year)
-				? new Date(Date.UTC(year, month - 1, day))
-				: null;
-		const isValid =
-			parsed !== null &&
-			parsed.getUTCDate() === day &&
-			parsed.getUTCMonth() === month - 1 &&
-			parsed.getUTCFullYear() === year;
-
-		const inspector = await findInspector(req, res);
-		if (!inspector) {
-			return res.redirect(urls.tabUrl);
-		}
-
-		if (!isValid || !parsed) {
-			return res.render(EDIT_DATE_TEMPLATE, {
-				reference,
-				inspectorName: await resolveExaminingInspectorDisplayName(service, req, inspector.examiningInspector),
-				dateParts: {
-					day: Number.isInteger(day) ? String(day).padStart(2, '0') : '',
-					month: Number.isInteger(month) ? String(month).padStart(2, '0') : '',
-					year: Number.isInteger(year) ? String(year) : ''
-				},
-				errorMessage: 'Enter a valid date',
-				backLink: urls.tabUrl,
-				formAction: req.originalUrl
-			});
-		}
-
-		const inspectorName = await resolveExaminingInspectorDisplayName(service, req, inspector.examiningInspector);
-
-		// the date update and its case history entry are written in one transaction
-		const updated = await service.db.$transaction(async (tx) => {
-			const updatedInspector = await updateExaminingInspectorAppointmentDate(tx, caseRecord.id, inspector.key, parsed);
-
-			await updateCaseHistory(service, req, tx, { examiningInspector1: null }, {}, reference, getCurrentUser(req), {
-				examiningInspector1: `Examining inspector ${inspectorName} appointment date updated to ${formatDateToString(parsed)}`
-			});
-			return updatedInspector;
-		});
-		if (!updated) {
-			return res.redirect(urls.tabUrl);
-		}
-		pushAlertToSession(req, 'success', 'Appointment date updated');
-
-		res.redirect(urls.tabUrl);
-	});
-
 	const postRemove = asyncHandler(async (req: Request, res: Response) => {
 		const reference = getParam(req.params.reference);
 		const urls = getExaminingInspectorUrls(reference);
@@ -348,10 +259,6 @@ export function registerExaminingInspectorJourney(router: IRouter, service: Mana
 
 	router.get(`${basePath}/remove/:inspectorKey`, loadCase, resolveQuestions, getRemove);
 	router.post(`${basePath}/remove/:inspectorKey`, loadCase, resolveQuestions, postRemove);
-
-	// registered before the generic question route so 'edit-date' is not read as a section name
-	router.get(`${basePath}/edit-date/:inspectorKey`, loadCase, getEditDate);
-	router.post(`${basePath}/edit-date/:inspectorKey`, loadCase, postEditDate);
 
 	router.get(
 		`${basePath}/:section/:question`,
