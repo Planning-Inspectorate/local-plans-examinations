@@ -53,14 +53,18 @@ export async function getExaminingInspectorNames(
 		where: { reference },
 		select: {
 			examinationInfo: {
-				select: { examiningInspector1: true, examiningInspector2: true, examiningInspector3: true }
+				select: {
+					examiningInspectors: {
+						orderBy: [{ createdDate: 'asc' }, { id: 'asc' }],
+						select: {
+							examiningInspector: true
+						}
+					}
+				}
 			}
 		}
 	});
-	const info = caseRecord?.examinationInfo;
-	const ids = [info?.examiningInspector1, info?.examiningInspector2, info?.examiningInspector3].filter(
-		(id): id is string => Boolean(id)
-	);
+	const ids = caseRecord?.examinationInfo?.examiningInspectors.map((inspector) => inspector.examiningInspector) ?? [];
 
 	return Promise.all(
 		ids.map(async (id) => {

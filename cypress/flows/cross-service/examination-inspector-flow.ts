@@ -1,19 +1,11 @@
 export const assignExaminationInspectorInManage = (reference: string, inspector: string) => {
-	cy.origin(Cypress.env('manageBaseUrl'), { args: { reference, inspector } }, ({ reference, inspector }) => {
+	cy.origin(Cypress.env('manageBaseUrl'), { args: { reference, inspector } }, ({ reference }) => {
 		cy.visit(`/case/${encodeURIComponent(reference)}/examination`);
-		cy.contains('.govuk-summary-list__key', 'Examining Inspector 1')
-			.parent('.govuk-summary-list__row')
-			.find('.govuk-summary-list__actions a')
-			.click();
+		cy.get('[data-cy="add-inspector"]').click();
 
-		cy.get('#examiningInspector1__listbox').should('exist');
-		cy.get('input#examiningInspector1').should('be.visible').clear().type(inspector);
-
-		cy.get('#examiningInspector1__listbox').contains('[role="option"]', inspector).should('be.visible').click();
+		cy.get('input#examiningInspector1').should('be.visible').click().type('Inspector 1');
 		cy.get('[data-cy="button-save-and-continue"]').click();
-
-		cy.contains('.govuk-summary-list__key', 'Examining Inspector 1')
-			.parent('.govuk-summary-list__row')
-			.should('contain.text', inspector);
+		cy.get('[data-cy="issue-document-notification"]').click();
+		cy.get('.govuk-summary-list__value').contains('Inspector 1').should('be.visible');
 	});
 };

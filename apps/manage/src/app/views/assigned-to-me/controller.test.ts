@@ -121,15 +121,8 @@ describe('buildAssignedToMe', () => {
 					//},
 					{
 						examinationInfo: {
-							OR: [
-								//{assessorName: 'officer-1'},
-								{ examiningInspector1: 'officer-1' },
-								{ examiningInspector2: 'officer-1' },
-								{ examiningInspector3: 'officer-1' }
-								//{ qaInspector1: 'officer-1-1' },
-								//{ qaInspector2: 'officer-1' },
-								//{ qaInspector3: 'officer-1' }
-							]
+							// LP-1018: inspectors live on ExaminingInspector rows now
+							examiningInspectors: { some: { examiningInspector: 'officer-1' } }
 						}
 					}
 				]

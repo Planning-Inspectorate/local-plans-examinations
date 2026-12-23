@@ -52,9 +52,7 @@ type ExaminationInfoRecord = {
 	soundUnsoundDate: Date | null;
 	miqDocumentSharedDate: Date | null;
 	miqDocumentSharedBy?: string | null;
-	examiningInspector1?: string | null;
-	examiningInspector2?: string | null;
-	examiningInspector3?: string | null;
+	examiningInspectors?: { examiningInspector: string }[];
 	statusLookup: { displayName: string } | null;
 	planPauseHistory?: ExaminationPause[];
 };
@@ -284,11 +282,10 @@ export function setExaminationViewLocals(req: Request, res: Response) {
 		res.locals.targetDate = formatDisplayDate(examinationInfo.expectedSubmissionForExaminationDate);
 	}
 	if (examinationInfo && examinationStatus && examinationStatus !== EXAMINATION_STATUS_ID.CANNOT_START_YET) {
-		const displayStatus = getExaminationStatusForDisplay(examinationInfo.status, [
-			examinationInfo.examiningInspector1,
-			examinationInfo.examiningInspector2,
-			examinationInfo.examiningInspector3
-		]);
+		const displayStatus = getExaminationStatusForDisplay(
+			examinationInfo.status,
+			(examinationInfo.examiningInspectors ?? []).map((inspector) => inspector.examiningInspector)
+		);
 
 		let label;
 		if (examinationStatus === EXAMINATION_STATUS_ID.PAUSED) {
@@ -447,7 +444,8 @@ export function buildGetJourneyResponseFromCase(service: PortalService): Request
 				examinationInfo: {
 					include: {
 						statusLookup: true,
-						planPauseHistory: true
+						planPauseHistory: true,
+						examiningInspectors: { orderBy: [{ createdDate: 'asc' }, { id: 'asc' }] }
 					}
 				},
 				gateway3Info: {

@@ -31,6 +31,9 @@ function buildContext(journeyId: string, reference: string, session = {}) {
 						planPauseHistory: reference === 'PLAN-123456' ? [{ planPauseDate: new Date(0) }] : []
 					})
 				},
+				examiningInspector: {
+					findMany: async () => []
+				},
 				documentSet: {
 					findMany: async ({ where }: { where: { folderName: { in: string[] } } }) =>
 						where.folderName.in.map((folderName) => ({ id: folderName, folderName }))

@@ -12,6 +12,7 @@ import { resolveExaminationWebsite } from '../../../util/examination-website.ts'
 type OverviewData = NonNullable<Awaited<ReturnType<typeof getOverviewData>>>;
 
 export function mapOverviewDataToAnswers(overviewData: OverviewData): Record<string, any> {
+	const examiningInspectors = overviewData.examinationInfo?.examiningInspectors ?? [];
 	return {
 		...overviewData,
 		assessorName: overviewData.gateway2Info?.assessorName,
@@ -19,9 +20,9 @@ export function mapOverviewDataToAnswers(overviewData: OverviewData): Record<str
 		programmeOfficerFirstName: overviewData.gateway3Info?.programmeOfficerFirstName,
 		programmeOfficerLastName: overviewData.gateway3Info?.programmeOfficerLastName,
 		programmeOfficerEmail: overviewData.gateway3Info?.programmeOfficerEmail,
-		examiningInspector1: overviewData.examinationInfo?.examiningInspector1,
-		examiningInspector2: overviewData.examinationInfo?.examiningInspector2,
-		examiningInspector3: overviewData.examinationInfo?.examiningInspector3,
+		examiningInspector1: examiningInspectors[0]?.examiningInspector,
+		examiningInspector2: examiningInspectors[1]?.examiningInspector,
+		examiningInspector3: examiningInspectors[2]?.examiningInspector,
 		examinationWebsite: resolveExaminationWebsite({
 			examinationInfo: overviewData.examinationInfo,
 			gateway3Info: overviewData.gateway3Info

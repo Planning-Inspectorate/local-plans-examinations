@@ -40,15 +40,27 @@ export async function seedExaminationInExamination({
 				status: EXAMINATION_STATUS_ID.IN_EXAMINATION,
 				submissionForExaminationDate: submittedAt,
 				submissionForExaminationBy: submitterEmail,
-				examiningInspector1: EXAMINING_INSPECTOR_1_ANSWER,
-				examiningInspectorAppointmentDate: submittedAt
+				examiningInspectors: {
+					create: [
+						{
+							examiningInspector: EXAMINING_INSPECTOR_1_ANSWER,
+							appointmentDate: submittedAt
+						}
+					]
+				}
 			},
 			update: {
 				status: EXAMINATION_STATUS_ID.IN_EXAMINATION,
 				submissionForExaminationDate: submittedAt,
 				submissionForExaminationBy: submitterEmail,
-				examiningInspector1: EXAMINING_INSPECTOR_1_ANSWER,
-				examiningInspectorAppointmentDate: submittedAt
+				examiningInspectors: {
+					create: [
+						{
+							examiningInspector: EXAMINING_INSPECTOR_1_ANSWER,
+							appointmentDate: submittedAt
+						}
+					]
+				}
 			}
 		});
 

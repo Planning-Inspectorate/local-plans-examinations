@@ -7,6 +7,7 @@ import { consumeAlertsFromSession } from '../../../util/alert.ts';
 import { COMMON_CONSTS } from '../../../classes/common-consts.ts';
 import { fileUploaderCaseSessionKeyForField } from '../controller.ts';
 import { resolveExaminationWebsite } from '../../../util/examination-website.ts';
+import { buildExaminingInspectorTabLocals } from '../examining-inspector-helper.ts';
 import { buildQaInspectorTabLocals } from '../qa-inspector-helper.ts';
 
 export class ExaminationTabHandler extends OverviewPageLoadHandler {
@@ -68,6 +69,16 @@ export class ExaminationTabHandler extends OverviewPageLoadHandler {
 			journeyResponse.answers[`planPauseEndDate-${i + 1}`] = sortedPauseData[i].planPauseEndDate;
 			journeyResponse.answers[`planPauseEndDetails-${i + 1}`] = sortedPauseData[i].planPauseEndDetails;
 		}
+		// LP-1018: the examination tab's Inspectors section shows the appointed
+		// inspectors and the 'Add inspector' link
+		const examiningInspectorLocals = await buildExaminingInspectorTabLocals(
+			service,
+			req,
+			context.reference,
+			caseRecord.id
+		);
+		Object.assign(res.locals, examiningInspectorLocals);
+
 		// the examination tab's QA section shows the QA inspector rows and the 'Add QA inspector' link
 		const qaInspectorLocals = await buildQaInspectorTabLocals(db, context.reference);
 		Object.assign(res.locals, qaInspectorLocals);

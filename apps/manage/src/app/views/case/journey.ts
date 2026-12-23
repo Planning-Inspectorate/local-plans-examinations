@@ -471,11 +471,13 @@ export function createExaminationJourney(req: Request, response: JourneyResponse
 				.addQuestion(questions.programmeOfficerDetailsExam)
 				.addQuestion(questions.examinationWebsite)
 				.addQuestion(questions.examinationDocumentsCheck),
-			new Section('Inspectors', 'inspectors')
-				.addQuestion(questions.examiningInspector1)
-				.addQuestion(questions.examiningInspector2)
-				.addQuestion(questions.examiningInspector3)
-				.addQuestion(questions.examiningInspectorAppointmentDate),
+			// LP-1018: the legacy Examining Inspector 1-3 slot questions are not part of the
+			// examination journey any more - the appointed inspectors are listed by the
+			// add/remove journey block (see case-overview.njk), which needs this section to
+			// exist so it renders under the Inspectors heading. The slot questions remain on
+			// the overview journey's Contacts section, where they edit the same
+			// ExaminingInspector table records.
+			new Section('Inspectors', 'inspectors'),
 			new Section('Hearings', 'hearings').addQuestion(questions.miqs),
 			new Section('Letters', 'letters')
 				.addQuestion(questions.letterSentToMHCLGDate)
@@ -824,6 +826,45 @@ export function createQaInspectorJourney(req: Request, response: JourneyResponse
 
 	if (req.session) {
 		req.session.currentJourney = COMMON_CONSTS.QA_INSPECTOR_JOURNEY_ID;
+	}
+	return getBackLinksAndSetReference(journey, examinationUrl, req.params.reference);
+}
+
+export function createExaminingInspectorJourney(
+	req: Request,
+	response: JourneyResponse,
+	questions: Record<string, any>
+) {
+	const examinationUrl = `${req.baseUrl}/${COMMON_CONSTS.EXAMINATION_JOURNEY_ID}`;
+	const inspectorUrl = `${examinationUrl}/${COMMON_CONSTS.EXAMINING_INSPECTOR_BASE_PATH}`;
+	// dynamic-forms renders the section name as the page caption above the question
+	// heading, so the plan reference is used as the section name
+	const planReference = typeof req.params.reference === 'string' && req.params.reference ? req.params.reference : '';
+
+	const journey = new Journey({
+		journeyId: COMMON_CONSTS.EXAMINING_INSPECTOR_JOURNEY_ID,
+		sections: [
+			// the inspector question and the appointment date question; the date is
+			// auto-populated with today's date on the confirm page and can be changed
+			// there, so the journey goes straight to the check page after the inspector
+			// is saved
+			new Section(planReference || 'Inspectors', COMMON_CONSTS.EXAMINING_INSPECTOR_SECTION)
+				.addQuestion(questions.examiningInspectorExam)
+				.addQuestion(questions.examiningInspectorAppointmentDateExam)
+		],
+		// after answering the questions, go to the "Confirm and send notification" page
+		taskListUrl: 'check',
+		journeyTemplate: 'views/layouts/forms-question-with-plan-reference.njk',
+		taskListTemplate: 'views/layouts/forms-check-your-answers.njk',
+		journeyTitle: 'Examining inspector',
+		returnToListing: false,
+		makeBaseUrl: () => inspectorUrl,
+		initialBackLink: examinationUrl,
+		response
+	});
+
+	if (req.session) {
+		req.session.currentJourney = COMMON_CONSTS.EXAMINING_INSPECTOR_JOURNEY_ID;
 	}
 	return getBackLinksAndSetReference(journey, examinationUrl, req.params.reference);
 }

@@ -326,7 +326,11 @@ export const seededExaminationInProgress = {
 		decision: GATEWAY_3_DECISION_ID.PROCEED_TO_EXAMINATION,
 		completionDate: '2026-09-01T12:00:00.000Z'
 	},
-	examination: { examiningInspector1: 'inspector-1' }
+	examination: {
+		examiningInspectors: {
+			create: [{ examiningInspector: 'inspector-1', appointmentDate: '2026-09-01T12:00:00.000Z' }]
+		}
+	}
 } satisfies SeedCyOptions;
 
 export const examinationPause = {

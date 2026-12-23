@@ -51,9 +51,7 @@ type PortalCase = {
 		soundUnsoundDate: Date | null;
 		status: string;
 		statusLookup: { displayName: string } | null;
-		examiningInspector1?: string | null;
-		examiningInspector2?: string | null;
-		examiningInspector3?: string | null;
+		examiningInspectors?: { examiningInspector: string }[];
 		planPauseHistory: {
 			createdAt: Date;
 			planPauseDate: Date;
@@ -207,11 +205,10 @@ function mapCaseToPlan(caseRecord: PortalCase): Plan | null {
 	const gateway3Date = caseRecord.gateway3Info?.expectedDate;
 	const persistedExaminationStatus = caseRecord.examinationInfo?.status ?? EXAMINATION_STATUS_ID.CANNOT_START_YET;
 	const activePause = getActiveExaminationPause(caseRecord.examinationInfo?.planPauseHistory);
-	const displayExaminationStatus = getExaminationStatusForDisplay(persistedExaminationStatus, [
-		caseRecord.examinationInfo?.examiningInspector1,
-		caseRecord.examinationInfo?.examiningInspector2,
-		caseRecord.examinationInfo?.examiningInspector3
-	]);
+	const displayExaminationStatus = getExaminationStatusForDisplay(
+		persistedExaminationStatus,
+		(caseRecord.examinationInfo?.examiningInspectors ?? []).map((inspector) => inspector.examiningInspector)
+	);
 	const examinationStatus = activePause ? EXAMINATION_STATUS_ID.PAUSED : displayExaminationStatus;
 	const examinationDate =
 		persistedExaminationStatus === EXAMINATION_STATUS_ID.PLAN_ADOPTED
@@ -297,9 +294,10 @@ const planCaseInclude = {
 			adoptionDate: true,
 			soundUnsoundDate: true,
 			status: true,
-			examiningInspector1: true,
-			examiningInspector2: true,
-			examiningInspector3: true,
+			examiningInspectors: {
+				orderBy: [{ createdDate: 'asc' as const }, { id: 'asc' as const }],
+				select: { examiningInspector: true }
+			},
 			planPauseHistory: {
 				select: {
 					createdAt: true,
