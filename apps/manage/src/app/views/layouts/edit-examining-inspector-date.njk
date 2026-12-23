@@ -1,0 +1,58 @@
+{% extends "views/layouts/main.njk" %}
+
+{% from "govuk/components/date-input/macro.njk" import govukDateInput %}
+
+{% block pageTitle %}When was the inspector appointed?{% endblock %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      <a href="{{ backLink }}" class="govuk-back-link">Back</a>
+      <span class="govuk-caption-l">{{ reference | replace('-', '/') }}</span>
+      <h1 class="govuk-heading-l" data-cy="edit-examining-inspector-date-heading">When was the inspector appointed?</h1>
+      <p class="govuk-body">Change the appointment date for <strong>{{ inspectorName }}</strong>.</p>
+
+      {% if errorMessage %}
+        <div class="govuk-error-summary" data-module="govuk-error-summary">
+          <div role="alert">
+            <h2 class="govuk-error-summary__title">There is a problem</h2>
+            <div class="govuk-error-summary__body">
+              <ul class="govuk-list govuk-error-summary__list">
+                <li><a href="#appointmentDate">{{ errorMessage }}</a></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      {% endif %}
+
+      <form method="post" action="{{ formAction }}" novalidate>
+        {% if _csrf %}<input type="hidden" name="_csrf" value="{{ _csrf }}">{% endif %}
+
+        {% set appointmentDateItems = [
+          { name: "day", label: "Day", classes: "govuk-input--width-2", value: dateParts.day, autocomplete: "off" },
+          { name: "month", label: "Month", classes: "govuk-input--width-2", value: dateParts.month, autocomplete: "off" },
+          { name: "year", label: "Year", classes: "govuk-input--width-4", value: dateParts.year, autocomplete: "off" }
+        ] %}
+        {% set dateErrorMessage = null %}
+        {% if errorMessage %}
+          {% set dateErrorMessage = { text: errorMessage } %}
+        {% endif %}
+        {{ govukDateInput({
+            id: "appointmentDate",
+            namePrefix: "appointmentDate",
+            items: appointmentDateItems,
+            fieldset: { legend: { text: "When was the inspector appointed?", classes: "govuk-fieldset__legend--s" } },
+            errorMessage: dateErrorMessage
+        }) }}
+
+        <div class="govuk-button-group">
+          {{ govukButton({
+            text: "Save and continue",
+            attributes: { "data-cy": "save-examining-inspector-date" }
+          }) }}
+          <a href="{{ backLink }}" class="govuk-link" data-cy="cancel-edit-examining-inspector-date">Cancel</a>
+        </div>
+      </form>
+    </div>
+  </div>
+{% endblock %}

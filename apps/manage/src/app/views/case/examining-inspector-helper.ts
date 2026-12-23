@@ -117,6 +117,46 @@ export async function removeExaminingInspector(
 	};
 }
 
+/**
+ * Update the appointment date of an appointed inspector, leaving the row (and its
+ * position in the appointment order) unchanged. Returns the removed inspector when
+ * no update was possible.
+ */
+export async function updateExaminingInspectorAppointmentDate(
+	db: ExaminingInspectorDb,
+	caseId: string,
+	key: string,
+	appointmentDate: Date
+): Promise<ExaminingInspectorEntry | null> {
+	const info = await findInfo(db, caseId);
+
+	if (!info) {
+		return null;
+	}
+
+	const existing = await db.examiningInspector.findFirst({
+		where: {
+			id: key,
+			examinationInfoId: info.id
+		}
+	});
+
+	if (!existing) {
+		return null;
+	}
+
+	const updated = await db.examiningInspector.update({
+		where: { id: existing.id },
+		data: { appointmentDate }
+	});
+
+	return {
+		key: updated.id,
+		examiningInspector: updated.examiningInspector,
+		appointmentDate: updated.appointmentDate
+	};
+}
+
 export const DUPLICATE_EXAMINING_INSPECTOR_ERROR = 'This inspector has already been assigned to the examination';
 
 /** Whether the given inspector is already appointed to this examination */
@@ -169,13 +209,19 @@ export function getExaminingInspectorUrls(reference: string) {
 		questionUrl: `${baseUrl}/${COMMON_CONSTS.EXAMINING_INSPECTOR_SECTION}/${questions.examiningInspectorExam.url}`,
 		dateUrl: `${baseUrl}/${COMMON_CONSTS.EXAMINING_INSPECTOR_SECTION}/${questions.examiningInspectorAppointmentDateExam.url}`,
 		checkUrl: `${baseUrl}/check`,
-		removeUrl: `${baseUrl}/remove`
+		removeUrl: `${baseUrl}/remove`,
+		editDateUrl: `${baseUrl}/edit-date`
 	};
 }
 
 /** Build the url of the "Remove examining inspector?" page for one appointed inspector */
 export function getExaminingInspectorRemoveUrl(reference: string, key: string) {
 	return `${getExaminingInspectorUrls(reference).removeUrl}/${encodeURIComponent(key)}`;
+}
+
+/** Build the url of the "When was the inspector appointed?" edit page for one appointed inspector */
+export function getExaminingInspectorEditDateUrl(reference: string, key: string) {
+	return `${getExaminingInspectorUrls(reference).editDateUrl}/${encodeURIComponent(key)}`;
 }
 
 const SESSION_KEY = 'examiningInspectorDrafts';
@@ -296,7 +342,8 @@ export async function buildExaminingInspectorTabLocals(
 			number: index + 1,
 			name: await resolveExaminingInspectorDisplayName(service, req, inspector.examiningInspector),
 			appointedDate: inspector.appointmentDate ? formatDateToString(new Date(inspector.appointmentDate)) : '',
-			removeLink: getExaminingInspectorRemoveUrl(reference, inspector.key)
+			removeLink: getExaminingInspectorRemoveUrl(reference, inspector.key),
+			appointmentDateEditLink: getExaminingInspectorEditDateUrl(reference, inspector.key)
 		});
 	}
 	return { inspectorLink: questionUrl, inspectingInspectors: inspectors };

@@ -82,3 +82,34 @@ export const removeExaminingInspectorPage = new (class extends BasePage {
 		this.mainContent.find('[data-cy="cancel-remove-examining-inspector"]').click();
 	}
 })();
+
+// LP-1018: edit the appointment date of an existing appointment
+export const editExaminingInspectorDatePage = new (class extends BasePage {
+	constructor() {
+		super(/^\/case\/.+\/examination\/inspector\/edit-date\/.+$/);
+	}
+
+	verifyEditDateLoaded(name: string, { day, month, year }: { day: string; month: string; year: string }) {
+		this.verifyPath();
+		this.verifyHeading('When was the inspector appointed?');
+		this.mainContent.should('contain.text', name);
+		cy.get('[name="appointmentDate-day"]').should('have.value', day);
+		cy.get('[name="appointmentDate-month"]').should('have.value', month);
+		cy.get('[name="appointmentDate-year"]').should('have.value', year);
+	}
+
+	enterDate({ day, month, year }: { day: string; month: string; year: string }) {
+		cy.get('[name="appointmentDate-day"]').clearAndWrite(day);
+		cy.get('[name="appointmentDate-month"]').clearAndWrite(month);
+		cy.get('[name="appointmentDate-year"]').clearAndWrite(year);
+		this.mainContent.find('[data-cy="save-examining-inspector-date"]').click();
+	}
+
+	backToTab() {
+		this.mainContent.getByData('back-link').click();
+	}
+
+	verifyValidationError(message: string) {
+		cy.get('.govuk-error-summary').should('contain.text', message);
+	}
+})();

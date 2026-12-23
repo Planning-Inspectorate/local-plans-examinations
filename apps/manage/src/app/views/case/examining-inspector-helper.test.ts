@@ -11,6 +11,7 @@ import {
 	isExistingInspectingInspector,
 	removeExaminingInspector,
 	toExaminingInspectors,
+	updateExaminingInspectorAppointmentDate,
 	updateExaminingInspectorDraft
 } from './examining-inspector-helper.ts';
 
@@ -49,6 +50,12 @@ function dbMock() {
 				const index = rows.findIndex((row) => row.id === where.id);
 				if (index === -1) throw new Error('record not found');
 				return rows.splice(index, 1)[0];
+			}),
+			update: mock.fn(async ({ where, data }: { where: { id: string }; data: { appointmentDate: Date } }) => {
+				const row = rows.find((candidate) => candidate.id === where.id);
+				if (!row) throw new Error('record not found');
+				row.appointmentDate = data.appointmentDate;
+				return row;
 			})
 		}
 	};
@@ -129,6 +136,37 @@ describe('examining-inspector-helper', () => {
 
 		it('returns null when the key does not match any inspector', async () => {
 			const result = await removeExaminingInspector(dbMock().db as never, 'case-1', 'unknown-key');
+			assert.strictEqual(result, null);
+		});
+	});
+
+	describe('updateExaminingInspectorAppointmentDate', () => {
+		it('updates the appointment date of the existing row', async () => {
+			const { db } = dbMock();
+			await addExaminingInspector(db as never, 'case-1', {
+				examiningInspector: 'inspector-1',
+				appointmentDate: new Date('2026-09-01T12:00:00.000Z')
+			});
+			const [{ key }] = await getExaminingInspectors(db as never, 'case-1');
+
+			const updated = await updateExaminingInspectorAppointmentDate(
+				db as never,
+				'case-1',
+				key,
+				new Date('2026-10-05T00:00:00.000Z')
+			);
+			assert.equal(updated?.appointmentDate.toISOString(), '2026-10-05T00:00:00.000Z');
+			const [{ appointmentDate }] = await getExaminingInspectors(db as never, 'case-1');
+			assert.equal(appointmentDate.toISOString(), '2026-10-05T00:00:00.000Z');
+		});
+
+		it('returns null for an unknown key', async () => {
+			const result = await updateExaminingInspectorAppointmentDate(
+				dbMock().db as never,
+				'case-1',
+				'unknown-key',
+				new Date()
+			);
 			assert.strictEqual(result, null);
 		});
 	});
