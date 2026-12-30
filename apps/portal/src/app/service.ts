@@ -1,5 +1,7 @@
 import { initGovNotify } from '@pins/local-plans-lib/govnotify/index.ts';
 import type { GovNotifyClient } from '@pins/local-plans-lib/govnotify/index.ts';
+import { initAppEntraClient } from '@pins/local-plans-lib/entra/app-entra-client.ts';
+import type { AppEntraClient } from '@pins/local-plans-lib/entra/app-entra-client.ts';
 import type { Config } from './config.ts';
 import { STATUS, STAGE, buildPlan, validPlan } from './types.ts';
 import type { Plan } from './types.ts';
@@ -356,6 +358,7 @@ export class PortalService extends Service {
 	readonly environment: Config['environment'];
 	readonly nodeEnv: Config['NODE_ENV'];
 	readonly notifyClient: GovNotifyClient | null;
+	readonly entraClient: AppEntraClient | null;
 
 	constructor(config: Config) {
 		super(config);
@@ -365,6 +368,7 @@ export class PortalService extends Service {
 		this.clarityId = config.clarityId;
 		this.googleAnalyticsId = config.googleAnalyticsId;
 		this.notifyClient = initGovNotify(config.govNotify, this.logger);
+		this.entraClient = initAppEntraClient(config.entra, this.logger);
 	}
 
 	override get otherSessionOptions() {

@@ -18,7 +18,6 @@ export function exposeAuthToViews(req: Request, res: Response, next: NextFunctio
 
 export function checkCaseOwnership(service: PortalService): RequestHandler {
 	return async (req: Request, res: Response, next: NextFunction) => {
-		console.log('caseRecord1');
 		const rawRef = req.params.planReference;
 		const planReference = Array.isArray(rawRef) ? rawRef[0] : rawRef;
 		if (!planReference) {

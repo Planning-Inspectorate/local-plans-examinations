@@ -80,10 +80,20 @@ module "app_portal" {
     BLOB_STORE_CONTAINER   = azurerm_storage_container.local_planning_documents.name
 
     #Gov Notify
-    GOV_NOTIFY_API_KEY                    = local.key_vault_refs["localplans-gov-notify-api-key"]
-    GOV_NOTIFY_AUTH_CODE_TEMPLATE_ID      = var.gov_notify.templates.auth_id
-    GOV_NOTIFY_GW2_SUBMISSION_TEMPLATE_ID = var.gov_notify.templates.gw2_submission_id
-    LOCAL_PLANS_TEAM_EMAIL                = "enquiries@planninginspectorate.gov.uk"
+    GOV_NOTIFY_API_KEY                         = local.key_vault_refs["localplans-gov-notify-api-key"]
+    GOV_NOTIFY_AUTH_CODE_TEMPLATE_ID           = var.gov_notify.templates.auth_id
+    GOV_NOTIFY_GW2_SUBMISSION_TEMPLATE_ID      = var.gov_notify.templates.gw2_submission_id
+    GOV_NOTIFY_GW3_SUBMISSION_TEMPLATE_ID      = var.gov_notify.templates.gw3_submission_id
+    GOV_NOTIFY_GW3_SUBMISSION_CO_TEMPLATE_ID   = var.gov_notify.templates.gw3_submission_co_id
+    GOV_NOTIFY_GW3_RESUBMISSION_TEMPLATE_ID    = var.gov_notify.templates.gw3_resubmission_id
+    GOV_NOTIFY_GW3_RESUBMISSION_CO_TEMPLATE_ID = var.gov_notify.templates.gw3_resubmission_co_id
+    LOCAL_PLANS_TEAM_EMAIL                     = "enquiries@planninginspectorate.gov.uk"
+
+    # Entra app registration, to look up case officer emails in Microsoft Graph
+    # (needs the Graph application permission User.Read.All, with admin consent)
+    ENTRA_CLIENT_ID     = var.apps_config.auth.client_id
+    ENTRA_CLIENT_SECRET = local.key_vault_refs["localplans-client-secret"]
+    ENTRA_TENANT_ID     = data.azurerm_client_config.current.tenant_id
 
     # Microsoft Clarity tracking id (optional)
     CLARITY_ID = var.clarity_id
