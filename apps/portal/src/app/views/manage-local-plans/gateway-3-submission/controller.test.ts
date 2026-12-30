@@ -1197,7 +1197,8 @@ describe('buildPostDeclarationPage', () => {
 				document: { updateMany: mock.fn(async () => ({ count: 0 })) }
 			},
 			logger: {
-				error: mock.fn()
+				error: mock.fn(),
+				warn: mock.fn()
 			}
 		};
 	}
@@ -1226,8 +1227,10 @@ describe('buildPostDeclarationPage', () => {
 				...declarationService.db,
 				case: {
 					...(declarationService.db as { case?: object }).case,
+					// Case.email is the primary LPA contact; Case.caseOfficer is the officer's Entra object ID
 					findUnique: mock.fn(async () => ({
-						email: 'case.officer@example.com',
+						email: 'jane.smith@norfolk.gov.uk',
+						caseOfficer: 'officer-entra-id',
 						planType: 'local-plan',
 						lpas: [{ lpaName: 'Bristol' }],
 						contacts: [{ email: 'contact@lpa.gov.uk' }]
@@ -1235,7 +1238,8 @@ describe('buildPostDeclarationPage', () => {
 				}
 			},
 			logger: { ...declarationService.logger, warn: mock.fn(), info: mock.fn() },
-			notifyClient: { sendEmail }
+			notifyClient: { sendEmail },
+			entraClient: { getUserEmail: mock.fn(async () => 'jane.officer@planninginspectorate.gov.uk') }
 		};
 		return { service, sendEmail };
 	}
@@ -1248,7 +1252,7 @@ describe('buildPostDeclarationPage', () => {
 			const req = {
 				currentCase: { id: 'case-1' },
 				params: { planReference: 'PLAN-001' },
-				session: { email: 'submitter@lpa.gov.uk' }
+				session: { isAuthenticated: true, authenticatedEmail: 'submitter@lpa.gov.uk' }
 			} as unknown as Request;
 			let redirectUrl = '';
 			const res = { locals: {}, redirect: (url: string) => (redirectUrl = url) } as Response;
@@ -1262,7 +1266,7 @@ describe('buildPostDeclarationPage', () => {
 				}),
 				[
 					['gw3-submission-template', 'submitter@lpa.gov.uk', 'gateway-3-submission:PLAN-001'],
-					['gw3-submission-co-template', 'case.officer@example.com', 'gateway-3-submission:PLAN-001']
+					['gw3-submission-co-template', 'jane.officer@planninginspectorate.gov.uk', 'gateway-3-submission:PLAN-001']
 				]
 			);
 			assert.strictEqual(redirectUrl, '/manage-local-plans/PLAN-001/gateway-3-submission/submission-complete');
@@ -1282,7 +1286,7 @@ describe('buildPostDeclarationPage', () => {
 			const req = {
 				currentCase: { id: 'case-1' },
 				params: { planReference: 'PLAN-001' },
-				session: { email: 'submitter@lpa.gov.uk' }
+				session: { isAuthenticated: true, authenticatedEmail: 'submitter@lpa.gov.uk' }
 			} as unknown as Request;
 			const res = {
 				locals: {},

@@ -852,7 +852,7 @@ export function buildPostDeclarationPage(service: PortalService): RequestHandler
 		new ODWServiceBusDataSender(service).sendUpdateMessageSafe({ caseId: caseId }, false, false);
 
 		// send GOV.UK Notify emails to the submitting LPA user and the case officer
-		await sendGw3SubmissionEmails(service, planReference ?? '', 'submission', req.session?.email);
+		await sendGw3SubmissionEmails(service, planReference ?? '', 'submission', req.session?.authenticatedEmail);
 
 		res.locals.submissionCompleted = true;
 		return res.redirect(`/manage-local-plans/${encodedPlanReference}/gateway-3-submission/submission-complete`);

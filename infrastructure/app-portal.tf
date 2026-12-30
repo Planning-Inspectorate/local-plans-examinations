@@ -89,6 +89,12 @@ module "app_portal" {
     GOV_NOTIFY_GW3_RESUBMISSION_CO_TEMPLATE_ID = var.gov_notify.templates.gw3_resubmission_co_id
     LOCAL_PLANS_TEAM_EMAIL                     = "enquiries@planninginspectorate.gov.uk"
 
+    # Entra app registration, to look up case officer emails in Microsoft Graph
+    # (needs the Graph application permission User.Read.All, with admin consent)
+    ENTRA_CLIENT_ID     = var.apps_config.auth.client_id
+    ENTRA_CLIENT_SECRET = local.key_vault_refs["localplans-client-secret"]
+    ENTRA_TENANT_ID     = data.azurerm_client_config.current.tenant_id
+
     # Microsoft Clarity tracking id (optional)
     CLARITY_ID = var.clarity_id
 

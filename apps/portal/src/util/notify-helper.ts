@@ -16,17 +16,10 @@ export async function sendLPAEmail(service: PortalService, reference: string): P
 }
 
 export async function sendCOEmail(service: PortalService, reference: string): Promise<void> {
-	try {
-		await sendNotifyEmail(service, reference, 'gw2SubmissionCo', {
-			notifyReference: `gateway-2-submission:${reference}`,
-			logMessages: {
-				emailSent: 'gateway 2 submission - CO email sent',
-				failedToSend: 'failed to send gateway 2 submission CO email'
-			}
-		});
-	} catch (error) {
-		service.logger.error({ error, reference }, 'failed to send gateway 2 submission CO email');
-	}
+	await sendCaseOfficerEmail(service, reference, 'gw2SubmissionCo', {
+		notifyReference: 'gateway-2-submission',
+		label: 'gateway 2 submission CO email'
+	});
 }
 
 export type Gateway3Journey = 'submission' | 'resubmission';
@@ -57,8 +50,8 @@ const GATEWAY_3_EMAILS: Record<
 };
 
 /**
- * Emails the LPA user who confirmed the Gateway 3 (re)submission.
- * Falls back to the case's LPA contacts when the submitter's email is not known.
+ * Emails only the LPA user who confirmed the Gateway 3 (re)submission, whether or not they are a case contact.
+ * `submitterEmail` is the signed-in user's `session.authenticatedEmail` (login clears `session.email`).
  */
 export async function sendGw3LPAEmail(
 	service: PortalService,
@@ -68,9 +61,13 @@ export async function sendGw3LPAEmail(
 ): Promise<void> {
 	const { notifyReference, lpa } = GATEWAY_3_EMAILS[journey];
 	const submitter = submitterEmail?.trim();
+	if (!submitter) {
+		service.logger.warn({ reference }, `submitter email not known, ${lpa.label} not sent`);
+		return;
+	}
 	try {
 		await sendNotifyEmail(service, reference, lpa.templateKey, {
-			recipients: submitter ? [submitter] : undefined,
+			recipients: [submitter],
 			notifyReference: `${notifyReference}:${reference}`,
 			logMessages: {
 				emailSent: `${lpa.label} sent`,
@@ -83,7 +80,7 @@ export async function sendGw3LPAEmail(
 }
 
 /**
- * Emails the case officer (Case.caseOfficer) that a Gateway 3 (re)submission has been made.
+ * Emails the case officer that a Gateway 3 (re)submission has been made.
  */
 export async function sendGw3CaseOfficerEmail(
 	service: PortalService,
@@ -91,34 +88,10 @@ export async function sendGw3CaseOfficerEmail(
 	journey: Gateway3Journey
 ): Promise<void> {
 	const { notifyReference, caseOfficer } = GATEWAY_3_EMAILS[journey];
-	try {
-		if (!service.notifyClient) {
-			service.logger.warn('Notify client not configured');
-			return;
-		}
-		if (process.env.GOV_NOTIFY_DISABLED === 'true') return;
-
-		const caseRecord = await service.db.case.findUnique({
-			where: { reference },
-			select: { caseOfficer: true, email: true }
-		});
-		const caseOfficerEmail = caseRecord?.email;
-		if (!caseOfficerEmail?.includes('@')) {
-			service.logger.warn({ reference }, `case officer has no email address, ${caseOfficer.label} not sent`);
-			return;
-		}
-
-		await sendNotifyEmail(service, reference, caseOfficer.templateKey, {
-			recipients: [caseOfficerEmail],
-			notifyReference: `${notifyReference}:${reference}`,
-			logMessages: {
-				emailSent: `${caseOfficer.label} sent`,
-				failedToSend: `failed to send ${caseOfficer.label}`
-			}
-		});
-	} catch (error) {
-		service.logger.error({ error, reference }, `failed to send ${caseOfficer.label}`);
-	}
+	await sendCaseOfficerEmail(service, reference, caseOfficer.templateKey, {
+		notifyReference,
+		label: caseOfficer.label
+	});
 }
 
 /**
@@ -133,4 +106,61 @@ export async function sendGw3SubmissionEmails(
 ): Promise<void> {
 	await sendGw3LPAEmail(service, reference, journey, submitterEmail);
 	await sendGw3CaseOfficerEmail(service, reference, journey);
+}
+
+/**
+ * Emails the case's case officer.
+ *
+ * `Case.caseOfficer` is the officer's Entra object ID, so their address is looked up in Entra.
+ * Do not use `Case.email`: that is the case's primary LPA contact, not the case officer.
+ * Never throws: failures are logged.
+ */
+async function sendCaseOfficerEmail(
+	service: PortalService,
+	reference: string,
+	templateKey: string,
+	{ notifyReference, label }: { notifyReference: string; label: string }
+): Promise<void> {
+	try {
+		// skip the case and Entra lookups when no email can be sent anyway
+		if (!service.notifyClient) {
+			service.logger.warn('Notify client not configured');
+			return;
+		}
+		if (process.env.GOV_NOTIFY_DISABLED === 'true') return;
+
+		const caseRecord = await service.db.case.findUnique({
+			where: { reference },
+			select: { caseOfficer: true }
+		});
+		const caseOfficerId = caseRecord?.caseOfficer?.trim();
+		if (!caseOfficerId) {
+			service.logger.warn({ reference }, `case has no case officer, ${label} not sent`);
+			return;
+		}
+		if (!service.entraClient) {
+			service.logger.warn({ reference }, `Entra client not configured, ${label} not sent`);
+			return;
+		}
+
+		const caseOfficerEmail = await service.entraClient.getUserEmail(caseOfficerId);
+		if (!caseOfficerEmail?.includes('@')) {
+			service.logger.warn(
+				{ reference, caseOfficerId },
+				`case officer has no email address in Entra, ${label} not sent`
+			);
+			return;
+		}
+
+		await sendNotifyEmail(service, reference, templateKey, {
+			recipients: [caseOfficerEmail],
+			notifyReference: `${notifyReference}:${reference}`,
+			logMessages: {
+				emailSent: `${label} sent`,
+				failedToSend: `failed to send ${label}`
+			}
+		});
+	} catch (error) {
+		service.logger.error({ error, reference }, `failed to send ${label}`);
+	}
 }
