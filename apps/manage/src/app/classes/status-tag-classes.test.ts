@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { DOCUMENT_SET_ID } from '@pins/local-plans-database/src/seed/static-data/ids/document-set.ts';
 import { GATEWAY_3_DECISION_ID } from '@pins/local-plans-database/src/seed/static-data/ids/case.ts';
+import { GATEWAY_2_STATUS_ID } from '@pins/local-plans-database/src/seed/static-data/ids/gateway-2-status.ts';
 import type { DocumentModel, Gateway3SubmissionModel } from '@pins/local-plans-database/src/client/models.ts';
 import type { examinationStatusWithPause } from '../../util/util.ts';
 import {
@@ -32,6 +33,10 @@ const makeSubmission = (overrides: Partial<Gateway3SubmissionModel> = {}): Gatew
 	...overrides
 });
 
+const persistedGateway2Status = (id: string, displayName: string) => ({
+	statusLookup: { id, displayName }
+});
+
 describe('getPlanStatusClasses', () => {
 	it('returns the mapped GOV.UK class for a known status', () => {
 		assert.equal(getPlanStatusClasses('Awaiting SLA'), 'govuk-tag--yellow');
@@ -52,7 +57,13 @@ describe('resolveCaseHeaderStatus', () => {
 			documentSetId: DOCUMENT_SET_ID.G2_REPORT
 		});
 
-		const result = resolveCaseHeaderStatus([gateway2Report], [makeDocument()], null, null, [makeSubmission()]);
+		const result = resolveCaseHeaderStatus(
+			[gateway2Report],
+			[makeDocument()],
+			null,
+			persistedGateway2Status(GATEWAY_2_STATUS_ID.REPORT, 'GW2 report'),
+			[makeSubmission()]
+		);
 
 		assert.equal(result.headerStatusText, 'GW3 pending');
 	});
@@ -149,7 +160,7 @@ describe('resolveCaseHeaderStatus', () => {
 				slaReceivedDate: null,
 				dsaChecked: null
 			},
-			null,
+			persistedGateway2Status(GATEWAY_2_STATUS_ID.AWAITING_SLA, 'Awaiting SLA'),
 			[]
 		);
 
@@ -173,7 +184,7 @@ describe('resolveCaseHeaderStatus', () => {
 				slaReceivedDate: new Date(),
 				dsaChecked: null
 			},
-			null,
+			persistedGateway2Status(GATEWAY_2_STATUS_ID.PENDING, 'GW2 pending'),
 			[]
 		);
 
@@ -209,6 +220,7 @@ describe('resolveCaseHeaderStatus', () => {
 				reportIssuedDate: null,
 				reportPublishedByLPA: null,
 				workshopDocumentUploadedDate: null,
+				...persistedGateway2Status(GATEWAY_2_STATUS_ID.WORKSHOP_CONFIRMED, 'GW2 workshop confirmed'),
 				workshops: [
 					{
 						id: 'workshop_g2',
@@ -266,6 +278,7 @@ describe('resolveCaseHeaderStatus', () => {
 				reportIssuedDate: null,
 				reportPublishedByLPA: null,
 				workshopDocumentUploadedDate: null,
+				...persistedGateway2Status(GATEWAY_2_STATUS_ID.REPORT, 'GW2 report'),
 				workshops: [
 					{
 						id: 'workshop_g2',
@@ -321,7 +334,7 @@ describe('resolveCaseHeaderStatus', () => {
 				slaReceivedDate: new Date(),
 				dsaChecked: null
 			},
-			null,
+			persistedGateway2Status(GATEWAY_2_STATUS_ID.RECEIVED, 'GW2 received'),
 			[]
 		);
 
@@ -367,6 +380,7 @@ describe('resolveCaseHeaderStatus', () => {
 				reportIssuedDate: null,
 				reportPublishedByLPA: null,
 				workshopDocumentUploadedDate: null,
+				...persistedGateway2Status(GATEWAY_2_STATUS_ID.WORKSHOP_CONFIRMED, 'GW2 workshop confirmed'),
 				workshops: [
 					{
 						id: 'workshop_g2',
@@ -422,6 +436,7 @@ describe('resolveCaseHeaderStatus', () => {
 				reportIssuedDate: null,
 				reportPublishedByLPA: null,
 				workshopDocumentUploadedDate: null,
+				...persistedGateway2Status(GATEWAY_2_STATUS_ID.PENDING, 'GW2 pending'),
 				workshops: []
 			},
 			[]
@@ -468,6 +483,7 @@ describe('resolveCaseHeaderStatus', () => {
 				reportIssuedDate: null,
 				reportPublishedByLPA: null,
 				workshopDocumentUploadedDate: null,
+				...persistedGateway2Status(GATEWAY_2_STATUS_ID.REPORT, 'GW2 report'),
 				workshops: [
 					{
 						id: 'workshop_g2',
@@ -523,7 +539,7 @@ describe('resolveCaseHeaderStatus', () => {
 				slaReceivedDate: new Date(),
 				dsaChecked: null
 			},
-			null,
+			persistedGateway2Status(GATEWAY_2_STATUS_ID.REPORT, 'GW2 report'),
 			[]
 		);
 
@@ -566,7 +582,7 @@ describe('resolveCaseHeaderStatus', () => {
 				slaReceivedDate: new Date(),
 				dsaChecked: null
 			},
-			null,
+			persistedGateway2Status(GATEWAY_2_STATUS_ID.PENDING, 'GW2 pending'),
 			[]
 		);
 

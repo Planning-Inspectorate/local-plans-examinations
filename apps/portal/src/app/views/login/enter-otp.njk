@@ -1,7 +1,6 @@
 {% extends "views/layouts/main.njk" %}
 
 {% from "govuk/components/button/macro.njk" import govukButton %}
-{% from "govuk/components/details/macro.njk" import govukDetails %}
 {% from "govuk/components/input/macro.njk" import govukInput %}
 {% from "govuk/components/notification-banner/macro.njk" import govukNotificationBanner %}
 
@@ -35,11 +34,11 @@
                     id: "otp",
                     name: "otp",
                     label: {
-                        text: "One-time password",
+                        text: "Security code",
                         classes: "govuk-visually-hidden"
                     },
                     hint: {
-                        text: ("Request a new code to sign in to " + userEmail + ".") if otpDeliveryFailed else ("We sent a code to " + userEmail + ". It may take a few minutes to arrive."),
+                        text: "If we recognise your email address, we'll send you a code. It may take a few minutes to arrive.",
                         attributes: {
                             "data-cy": "otp-hint"
                         }
@@ -70,15 +69,7 @@
                 <li>Check your spam or junk folder.</li>
             </ul>
             <p class="govuk-body">If everything looks correct but you still have not received the email, you can <a href="{{ backLinkUrl }}/request-new-code" class="govuk-link govuk-link--no-visited-state" data-cy="request-new-code">request a new code</a>.</p>
-
-
-            {{ govukDetails({
-                summaryText: "If you are still having problems",
-                attributes: {
-                    "data-cy": "support-details"
-                },
-                html: '<p class="govuk-body">Contact our support team.</p><p class="govuk-body">Telephone: 0303 444 5000<br>Monday to Friday, 9am to midday (except public holidays)</p><p class="govuk-body"><a href="https://www.gov.uk/call-charges" class="govuk-link govuk-link--no-visited-state">Find out about call charges</a></p>'
-            }) }}
+            <p class="govuk-body">If you're still having problems, <a href="/contact" class="govuk-link govuk-link--no-visited-state" data-cy="contact-us">contact us</a>.</p>
         </div>
     </div>
 {% endblock %}

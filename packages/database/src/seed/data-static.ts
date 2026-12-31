@@ -7,6 +7,7 @@ import {
 	DOCUMENT_SOURCE_SYSTEMS,
 	DSA_CHECKED_VALUES,
 	EXAMINATION_STATUSES,
+	GATEWAY_2_STATUSES,
 	GATEWAYS,
 	GATEWAY_3_DECISIONS,
 	Gateway3FrontOfficeStatuses,
@@ -62,6 +63,10 @@ export async function seedStaticData(dbClient: PrismaClient) {
 
 	for (const input of EXAMINATION_STATUSES) {
 		await upsertReferenceData({ delegate: dbClient.examinationStatus, input });
+	}
+
+	for (const input of GATEWAY_2_STATUSES) {
+		await upsertReferenceData({ delegate: dbClient.gateway2Status, input });
 	}
 
 	for (const input of AUTHORITY_STATUSES) {

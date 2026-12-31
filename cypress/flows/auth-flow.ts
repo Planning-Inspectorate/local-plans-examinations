@@ -89,7 +89,7 @@ function verifyManageLogin() {
 
 function verifyPortalLogin() {
 	portalLoginEmailPage.verifyLoaded();
-	portalLoginEmailPage.verifyHeading('Sign-in');
+	portalLoginEmailPage.verifyHeading('Email address');
 	portalLoginEmailPage.emailInput.should('be.visible');
 }
 

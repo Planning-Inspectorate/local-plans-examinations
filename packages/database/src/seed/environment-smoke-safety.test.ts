@@ -31,7 +31,7 @@ describe('environment smoke database safety', () => {
 				assertEnvironmentSmokeDatabase(connectionString, {
 					actionName: 'Environment smoke setup'
 				}),
-			/Environment smoke setup can only run against the Test database/
+			/Environment smoke setup can only run against the Test or Training database/
 		);
 	});
 
@@ -45,7 +45,7 @@ describe('environment smoke database safety', () => {
 				assertEnvironmentSmokeDatabase(connectionString, {
 					actionName: 'Environment smoke cleanup'
 				}),
-			/Environment smoke cleanup can only run against the Test database/
+			/Environment smoke cleanup can only run against the Test or Training database/
 		);
 	});
 
@@ -65,6 +65,11 @@ describe('environment smoke database safety', () => {
 			'sqlserver://pins-sql-local-plans-primary-training.database.windows.net;database=pins-sqldb-local-plans-training;user=test-user;password=test-password';
 
 		assert.equal(isTrainingDatabaseConnectionString(connectionString), true);
+		assert.doesNotThrow(() =>
+			assertEnvironmentSmokeDatabase(connectionString, {
+				actionName: 'Environment smoke setup'
+			})
+		);
 	});
 
 	it('rejects a non-Training SQL host', () => {

@@ -1,14 +1,16 @@
 import assert from 'node:assert';
 import type { Request } from 'express';
-import { describe, it } from 'node:test';
+import { describe, it, mock } from 'node:test';
 import type { UploadedFile } from '@pins/local-plans-lib/forms/custom-components/file-uploader/index.ts';
 import { DOCUMENT_SET_ID } from '@pins/local-plans-database/src/seed/static-data/ids/document-set.ts';
+import { GATEWAY_2_STATUS_ID } from '@pins/local-plans-database/src/seed/static-data/ids/index.ts';
 import { buildGateway2ReportFilesViewModel } from '../../plan-page/gateway-2-report.ts';
 import {
 	syncGateway2UploadAnswer,
 	buildSubmittedGateway2View,
 	formatWorkshopTime,
-	setGateway2CheckAnswersViewLocals
+	setGateway2CheckAnswersViewLocals,
+	saveGateway2DocumentsForCase
 } from './controller.ts';
 import { JOURNEY_ID } from './journey.ts';
 import { configureNunjucks } from '../../../nunjucks.ts';
@@ -17,6 +19,61 @@ import { STATUS, StatusTag } from '../../../types.ts';
 
 const GATEWAY_2_COVER_LETTER_UPLOAD_GUIDANCE =
 	'Each file must be a PDF, DOC, DOCX, PPT, PPTX, XLS, XLSX, MSG, JPG, JPEG, PNG, TIF or TIFF and smaller than 250MB. The total size of your uploaded files must be smaller than 1GB.';
+
+describe('Gateway 2 document deletion status', () => {
+	it('soft deletes the document and refreshes the persisted status', async () => {
+		let firstDocumentRead = true;
+		const documentUpdate = mock.fn(async () => undefined);
+		const documentVersionUpdateMany = mock.fn(async () => undefined);
+		const documentFindMany = mock.fn(async () => {
+			if (firstDocumentRead) {
+				firstDocumentRead = false;
+				return [
+					{
+						guid: 'cover-letter-guid',
+						name: 'cover-letter.pdf',
+						documentSetId: DOCUMENT_SET_ID.G2_COVER_LETTER,
+						isDeleted: false,
+						isTemp: false,
+						latestDocumentVersion: null
+					}
+				];
+			}
+			return [];
+		});
+		const gateway2StatusUpdate = mock.fn(async () => undefined);
+		const service = {
+			db: {
+				documentSet: { findFirst: mock.fn(async () => ({ id: DOCUMENT_SET_ID.G2_COVER_LETTER })) },
+				document: { findMany: documentFindMany, update: documentUpdate },
+				documentVersion: { updateMany: documentVersionUpdateMany },
+				gateway1Info: { findUnique: mock.fn(async () => ({ slaReceivedDate: new Date() })) },
+				gateway2Info: {
+					findUnique: mock.fn(async () => ({ workshops: [] })),
+					update: gateway2StatusUpdate
+				},
+				$transaction: mock.fn(async (callback) =>
+					callback({
+						document: { update: documentUpdate },
+						documentVersion: { updateMany: documentVersionUpdateMany }
+					})
+				)
+			}
+		};
+		const req = { currentCase: { id: 'case-1' } } as unknown as Request;
+
+		await saveGateway2DocumentsForCase(service as any, req, 'covering-letter', []);
+
+		assert.deepEqual(documentUpdate.mock.calls[0].arguments[0], {
+			where: { guid: 'cover-letter-guid' },
+			data: { isDeleted: true }
+		});
+		assert.deepEqual(gateway2StatusUpdate.mock.calls[0].arguments[0], {
+			where: { caseId: 'case-1' },
+			data: { status: GATEWAY_2_STATUS_ID.PENDING }
+		});
+	});
+});
 
 describe('Gateway 2 cover letter upload page', () => {
 	it('renders file requirements and total upload size guidance as one paragraph', () => {

@@ -4,6 +4,7 @@ import type { Request } from 'express';
 import { describe, it, beforeEach, afterEach, type Mock, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { ODWServiceBusDataSender } from '@pins/local-plans-lib/odw/odw-service-bus.ts';
+import { GATEWAY_2_STATUS_ID } from '@pins/local-plans-database/src/seed/static-data/ids/index.ts';
 
 type MockServiceType = {
 	db: {
@@ -18,6 +19,10 @@ type MockServiceType = {
 		gateway2Info: {
 			findUnique: any;
 			upsert: any;
+			update: any;
+		};
+		document: {
+			findMany: any;
 		};
 		gateway3Info: {
 			findUnique: any;
@@ -63,7 +68,11 @@ function createMockService(): MockServiceType {
 			},
 			gateway2Info: {
 				findUnique: mock.fn<() => {}>(),
-				upsert: mock.fn(async () => ({}))
+				upsert: mock.fn(async () => ({})),
+				update: mock.fn(async () => ({}))
+			},
+			document: {
+				findMany: mock.fn(async () => [])
 			},
 			gateway3Info: {
 				findUnique: mock.fn<() => {}>(),
@@ -731,6 +740,36 @@ describe('test Gateway2SaveController', () => {
 			}
 		};
 		assert.deepEqual(mockService.db.gateway2Info.upsert.mock.calls[0].arguments.at(0), expectedQuery);
+	});
+	it('refreshes Gateway 2 status after deleting a workshop', async () => {
+		const mockService = createMockService();
+		const futureWorkshop = {
+			id: 'future-workshop',
+			createdDate: mockDate,
+			workshopDate: new Date('2026-02-01T00:00:00.000Z'),
+			workshopLocationType: 'remote'
+		};
+		mockService.db.case.findUnique = mock.fn(async () => ({
+			id: 'someCaseId',
+			gateway2Info: { workshops: [futureWorkshop] }
+		}));
+		mockService.db.gateway1Info.findUnique = mock.fn(async () => ({ slaReceivedDate: mockDate }));
+		mockService.db.gateway2Info.findUnique = mock.fn(async () => ({ workshops: [] }));
+		mockService.db.document.findMany = mock.fn(async () => [
+			{ documentSetId: 'g2-cover-letter', isDeleted: false, isTemp: false }
+		]);
+
+		const req = {
+			params: { question: undefined },
+			url: '/check-your-answers-1'
+		} as unknown as Request<any, any, any, any, Record<string, any>>;
+
+		await new Gateway2SaveController(mockService as unknown as ManageService, req, 'caseRef').deleteWorkshop(1);
+
+		assert.deepEqual(mockService.db.gateway2Info.update.mock.calls[0].arguments[0], {
+			where: { caseId: 'someCaseId' },
+			data: { status: GATEWAY_2_STATUS_ID.RECEIVED }
+		});
 	});
 	it('Rejects when attempting to delete a workshop id greater than the number of workshops', async () => {
 		const mockService = createMockService();

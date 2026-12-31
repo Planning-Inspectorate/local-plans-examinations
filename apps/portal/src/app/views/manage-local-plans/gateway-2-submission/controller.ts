@@ -25,6 +25,7 @@ import {
 } from './questions.ts';
 import { buildSaveController } from './save.ts';
 import { DocumentUtil } from '@pins/local-plans-lib/util/documents.ts';
+import { updateGateway2Status } from '@pins/local-plans-lib/status/gateway-2-status.ts';
 import { asyncHandler } from '@planning-inspectorate/core/util';
 import {
 	createFileUploaderDeleteController,
@@ -114,6 +115,20 @@ const gateway2FileUploadQuestionsByUrl = new Map(
 	gateway2FileUploadQuestionConfigs.map((questionConfig) => [questionConfig.url, questionConfig])
 );
 const GATEWAY_2_SUBMIT_ERROR = 'Add at least one document before submitting';
+
+export async function saveGateway2DocumentsForCase(
+	service: PortalService,
+	req: Request,
+	documentSetFolderName: string,
+	uploadedFiles: UploadedFile[]
+) {
+	await DocumentUtil.saveDocuments(service, req, documentSetFolderName, uploadedFiles);
+	const caseId = (req as Gateway2Request).currentCase?.id;
+	if (!caseId) {
+		throw new Error('Cannot update Gateway 2 status without a loaded case');
+	}
+	await updateGateway2Status(service.db, caseId);
+}
 
 type Gateway2Session = Request['session'] &
 	FileUploaderSession & {
@@ -919,7 +934,7 @@ export function buildGateway2Middleware(service: PortalService) {
 					storage: fileUploaderStorage,
 					sessionKey: fileUploaderCaseSessionKey,
 					onFilesChange: async ({ req, uploadedFiles }) => {
-						await DocumentUtil.saveDocuments(service, req, questionConfig.url, uploadedFiles);
+						await saveGateway2DocumentsForCase(service, req, questionConfig.url, uploadedFiles);
 						syncGateway2UploadAnswer(req, questionConfig.fieldName, uploadedFiles);
 						logGateway2Deleted(service, req, questionConfig, uploadedFiles);
 					},

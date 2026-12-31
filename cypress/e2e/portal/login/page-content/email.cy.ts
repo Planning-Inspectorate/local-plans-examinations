@@ -8,8 +8,8 @@ describe('Portal login email page', () => {
 	after(() => cy.task('clearDb'));
 
 	it('displays the sign-in page content', { tags: ['smoke'] }, () => {
-		portalLoginEmailPage.verifyHeading('Sign-in');
-		portalLoginEmailPage.verifyMainContains('What is your email address');
+		portalLoginEmailPage.verifyHeading('Email address');
+		portalLoginEmailPage.mainContent.should('not.contain.text', 'What is your email address');
 		portalLoginEmailPage.verifySaveAndContinueVisible();
 	});
 

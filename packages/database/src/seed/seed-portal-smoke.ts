@@ -3,7 +3,12 @@ import { loadConfig } from '../configuration/config.ts';
 import { seedStaticData } from './data-static.ts';
 import { loadSeedEnv } from './load-env.ts';
 import { assertEnvironmentSmokeDatabase } from './environment-smoke-safety.ts';
-import { PLAN_TYPE_ID, EXAMINATION_STATUS_ID, GATEWAY_3_DECISION_ID } from './static-data/ids/index.ts';
+import {
+	PLAN_TYPE_ID,
+	EXAMINATION_STATUS_ID,
+	GATEWAY_2_STATUS_ID,
+	GATEWAY_3_DECISION_ID
+} from './static-data/ids/index.ts';
 
 loadSeedEnv();
 
@@ -100,6 +105,7 @@ async function createSmokeCase(dbClient: ReturnType<typeof newDatabaseClient>) {
 					},
 					gateway2Info: {
 						create: {
+							status: GATEWAY_2_STATUS_ID.AWAITING_SLA,
 							expectedDate: new Date('2026-07-21T12:00:00.000Z')
 						}
 					},

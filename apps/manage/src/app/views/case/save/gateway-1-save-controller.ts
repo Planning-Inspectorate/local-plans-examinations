@@ -3,6 +3,10 @@ import type { Gateway1Input } from './save-inputs.ts';
 import { COMMON_CONSTS } from '../../../classes/common-consts.ts';
 
 export class Gateway1SaveController extends SaveController {
+	protected shouldUpdateGateway2Status() {
+		return true;
+	}
+
 	protected async shouldSaveToSession() {
 		return false;
 	}

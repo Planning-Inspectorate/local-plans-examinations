@@ -42,6 +42,7 @@ export const uploadGateway3DocumentInPortal = (reference: string, fileName: stri
 export const submitGateway3InPortal = (reference: string) => {
 	cy.origin(Cypress.env('portalBaseUrl'), { args: { reference } }, ({ reference }) => {
 		cy.visit(`/manage-local-plans/${encodeURIComponent(reference)}/gateway-3-submission`);
+		cy.get('[data-cy="ready-to-submit-section"]').should('contain.text', 'Ready to submit for Gateway 3');
 		cy.get('[data-cy="submit-gateway-3"]').click();
 		cy.contains('h1', "Are you sure you're ready to submit?").should('be.visible');
 		cy.get('[data-cy="confirm-submission"]').click();

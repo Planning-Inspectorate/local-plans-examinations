@@ -162,11 +162,13 @@ export const portalLoginWithSession = (email: string) => {
 export const manageToPortalLogin = (email: string) => {
 	cy.origin(Cypress.env('portalBaseUrl'), { args: { email, otp: LOCAL_TEST_OTP } }, ({ email, otp }) => {
 		cy.visit('/login');
+		cy.contains('h1', 'Email address').should('be.visible');
 		cy.setCookie('cookie_consent', 'accept');
 		cy.get('[data-cy="email"]').clear().type(email);
-		cy.get('[data-cy="button-save-and-continue"]').click();
-		cy.location('pathname').should('eq', '/login/enter-code');
+		cy.get('[data-cy="email"]').should('have.value', email);
+		cy.get('[data-cy="button-save-and-continue"]').should('be.visible').click();
 
+		cy.location('pathname').should('eq', '/login/enter-code');
 		cy.get('[data-cy="otp"]').clear().type(otp);
 		cy.get('[data-cy="button-save-and-continue"]').click();
 		cy.location('pathname').should('eq', '/manage-local-plans/your-plans');
