@@ -94,8 +94,8 @@ export function buildPostDeclarationPage(service: PortalService): RequestHandler
 
 		res.locals.submissionCompleted = true;
 
-		// send email to LPA contacts using GOV.UK Notify
-		await sendLPAEmail(service, reference).catch((error) => {
+		// send GOV.UK Notify emails to the submitting LPA user and the case officer
+		await sendLPAEmail(service, reference, req.session?.authenticatedEmail).catch((error) => {
 			logger.error({ error }, `Failed to send LPA email for case ${reference}`);
 		});
 		await sendCOEmail(service, reference).catch((error) => {

@@ -22,11 +22,15 @@ delete process.env.PORTAL_URL;
 
 const LPA_TEMPLATE_ID = '123';
 const CO_TEMPLATE_ID = '456';
+const SUBMITTER_EMAIL = 'submitter@example.com';
+const CASE_OFFICER_ID = 'officer-entra-id';
+const CASE_OFFICER_EMAIL = 'jane.officer@planninginspectorate.gov.uk';
 
 function createReq(overrides: { params?: Record<string, string>; body?: Record<string, unknown> } = {}) {
 	const req = {
 		params: { planReference: 'PLAN-123456', ...overrides.params },
-		body: overrides.body ?? {}
+		body: overrides.body ?? {},
+		session: { isAuthenticated: true, authenticatedEmail: SUBMITTER_EMAIL }
 	} as unknown as Request;
 
 	const renderCalls: Array<[string, unknown?]> = [];
@@ -65,13 +69,15 @@ function createMockService() {
 			},
 			error(msg: string) {
 				errorCalls.push(msg);
-			}
+			},
+			warn: mock.fn()
 		},
 		db: {
 			case: {
 				findUnique: async () => {
 					return {
 						id: 'case-1',
+						caseOfficer: CASE_OFFICER_ID,
 						planType: 'local-plan',
 						lpas: [{ lpaName: 'Test Planning Authority' }],
 						contacts: [
@@ -102,6 +108,9 @@ function createMockService() {
 				sendCalls.push({ templateId, to, options });
 				return { id: 'mock-notify-id' };
 			}
+		},
+		entraClient: {
+			getUserEmail: async (userId: string) => (userId === CASE_OFFICER_ID ? CASE_OFFICER_EMAIL : undefined)
 		},
 		infoCalls,
 		errorCalls,
@@ -169,7 +178,7 @@ describe('buildPostDeclarationPage', () => {
 
 		const lpaCalls = sendCallsFor(service, LPA_TEMPLATE_ID);
 		assert.equal(lpaCalls.length, 1);
-		assert.equal(lpaCalls[0].to, 'lpa@example.com');
+		assert.equal(lpaCalls[0].to, SUBMITTER_EMAIL);
 		assert.deepEqual(lpaCalls[0].options.personalisation, {
 			plan_ref: 'PLAN-123456',
 			authority_name: 'Test Planning Authority',
@@ -181,7 +190,7 @@ describe('buildPostDeclarationPage', () => {
 		assert.equal(service.errorCalls.length, 0);
 	});
 
-	it('sends the CO email with the gateway 2 submission CO template', async () => {
+	it('sends the CO email only to the case officer with the gateway 2 submission CO template', async () => {
 		const service = createMockService();
 		const { req, res } = createReq();
 
@@ -189,26 +198,21 @@ describe('buildPostDeclarationPage', () => {
 
 		const coCalls = sendCallsFor(service, CO_TEMPLATE_ID);
 		assert.equal(coCalls.length, 1);
-		assert.equal(coCalls[0].to, 'lpa@example.com');
+		assert.equal(coCalls[0].to, CASE_OFFICER_EMAIL);
 		assert.equal(coCalls[0].options.reference, 'gateway-2-submission:PLAN-123456');
 		assert.equal(coCalls[0].options.personalisation.plan_ref, 'PLAN-123456');
 		assert.equal(service.sendCalls.length, 2);
 	});
 
-	it('emails each LPA contact once, even when the case lists an address twice', async () => {
+	it('does not send the LPA email to the case contacts when the submitter is not one of them', async () => {
 		const service = createMockService();
-		const caseRecord = await service.db.case.findUnique({ where: { reference: 'PLAN-123456' } });
-		service.db.case.findUnique = (async () => ({
-			...caseRecord,
-			contacts: [...caseRecord.contacts, { email: ' lpa@example.com ' }, { email: 'other@example.com' }]
-		})) as any;
 		const { req, res } = createReq();
 
 		await buildPostDeclarationPage(service)(req, res);
 
 		assert.deepEqual(
 			sendCallsFor(service, LPA_TEMPLATE_ID).map((call) => call.to),
-			['lpa@example.com', 'other@example.com']
+			[SUBMITTER_EMAIL]
 		);
 	});
 
