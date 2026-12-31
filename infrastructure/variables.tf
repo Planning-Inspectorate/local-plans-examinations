@@ -125,6 +125,7 @@ variable "gov_notify" {
       auth_id                       = string
       case_created                  = string
       gw2_submission_id             = string
+      gw2_submission_co_id          = string
       gw2_assessor_updated_assessor = string
       gw2_assessor_updated_lpa      = string
       gw2_workshop_inspector        = string

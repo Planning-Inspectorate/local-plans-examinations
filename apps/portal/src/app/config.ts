@@ -16,7 +16,14 @@ export type Config = ConfigWithBlob & {
 		templateIds: {
 			authCode: string;
 			gw2Submission: string;
+			gw2SubmissionCo: string;
 		};
+	};
+	// Entra app registration used to look up back-office users, e.g. case officer emails (optional)
+	entra: {
+		clientId: string;
+		clientSecret: string;
+		tenantId: string;
 	};
 	// Microsoft Clarity tracking id (optional, set via CLARITY_ID)
 	clarityId?: string;
@@ -64,6 +71,7 @@ export function loadConfig(): Config {
 		GOV_NOTIFY_API_KEY,
 		GOV_NOTIFY_AUTH_CODE_TEMPLATE_ID,
 		GOV_NOTIFY_GW2_SUBMISSION_TEMPLATE_ID,
+		GOV_NOTIFY_GW2_SUBMISSION_CO_TEMPLATE_ID,
 		LOCAL_PLANS_TEAM_EMAIL,
 		BLOB_STORE_CONTAINER,
 		BLOB_STORE_CONNECTION_STRING,
@@ -71,6 +79,9 @@ export function loadConfig(): Config {
 		CLARITY_ID,
 		GOOGLE_ANALYTICS_ID,
 		ENVIRONMENT,
+		ENTRA_CLIENT_ID,
+		ENTRA_CLIENT_SECRET,
+		ENTRA_TENANT_ID,
 		OTP_BYPASS_CODE,
 		ODW_SERVICE_BUS_NAME
 	} = process.env;
@@ -147,8 +158,15 @@ export function loadConfig(): Config {
 			localPlansTeamEmail: LOCAL_PLANS_TEAM_EMAIL || '',
 			templateIds: {
 				authCode: GOV_NOTIFY_AUTH_CODE_TEMPLATE_ID || '',
-				gw2Submission: GOV_NOTIFY_GW2_SUBMISSION_TEMPLATE_ID || ''
+				gw2Submission: GOV_NOTIFY_GW2_SUBMISSION_TEMPLATE_ID || '',
+				gw2SubmissionCo: GOV_NOTIFY_GW2_SUBMISSION_CO_TEMPLATE_ID || ''
 			}
+		},
+		// Entra app registration for Microsoft Graph lookups (optional)
+		entra: {
+			clientId: ENTRA_CLIENT_ID || '',
+			clientSecret: ENTRA_CLIENT_SECRET || '',
+			tenantId: ENTRA_TENANT_ID || ''
 		},
 		// Microsoft Clarity id for analytics tracking (optional)
 		clarityId: CLARITY_ID || undefined,

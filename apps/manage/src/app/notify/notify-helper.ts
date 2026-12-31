@@ -1,15 +1,14 @@
-import { type GovTemplateIdsKeys, loadGovNotifyConfig } from '../config.ts';
+import { loadGovNotifyConfig } from '../config.ts';
+import {
+	sendNotifyEmail as sendSharedNotifyEmail,
+	type SendNotifyEmailOptions
+} from '@pins/local-plans-lib/govnotify/send-notify-email.ts';
 import type { AuthSession } from '#util/cached-entra-client.ts';
 import type { ManageService } from '#service';
 import type { Request } from 'express';
 import { getExaminingInspectorContacts } from '#util/util.ts';
 import { getExaminingInspectorNames } from '../util/util.ts';
 import { type NotifyEmailTemplateKey, TemplateLogMessages } from './notify-consts.ts';
-
-export interface SendNotifyEmailOptions {
-	recipients?: string[];
-	personalisation?: Record<string, any>;
-}
 
 /**
  * Returns the Gov Notify config when emails can be sent, otherwise null.
@@ -22,23 +21,6 @@ function getNotifyConfig(service: ManageService) {
 	}
 	const config = loadGovNotifyConfig();
 	return config.disabled ? null : config;
-}
-
-function templateEnvVarName(templateKey: GovTemplateIdsKeys): string {
-	const snakeCase = templateKey.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toUpperCase();
-	return `GOV_NOTIFY_${snakeCase}_TEMPLATE_ID`;
-}
-
-/**
- * Extracts the useful parts of a Notify/Axios error without logging request headers (which contain the bearer token).
- */
-function notifyErrorDetails(error: unknown) {
-	const err = error as { message?: string; response?: { status?: number; data?: { errors?: unknown } } };
-	return {
-		message: err?.message,
-		status: err?.response?.status,
-		errors: err?.response?.data?.errors
-	};
 }
 
 async function getGw2Info(service: ManageService, reference: string) {
@@ -58,61 +40,24 @@ async function getAssessorEmail(service: ManageService, req: Request, assessorId
 	return entraClient.getUserEmailFromId(inspectorId ?? '');
 }
 
+/**
+ * Sends a manage case email through the shared Notify helper, with manage's log messages and Notify reference.
+ * Manage emails link to the portal login, so PORTAL_URL is required here.
+ */
 export const sendNotifyEmail = async (
 	service: ManageService,
 	reference: string,
 	templateKey: NotifyEmailTemplateKey,
 	options: SendNotifyEmailOptions = {}
 ) => {
-	const config = getNotifyConfig(service);
-	if (!config) return;
-
-	const portalUrl = process.env.PORTAL_URL;
-	const templateId = config.templateIds[templateKey];
-	if (!portalUrl) throw new Error('PORTAL_URL environment variable is not set');
-	if (!templateId) throw new Error(`${templateEnvVarName(templateKey)} environment variable is not set`);
-
-	const caseRecord = await service.db.case.findUnique({
-		where: { reference },
-		select: {
-			id: true,
-			lpas: true,
-			planType: true,
-			contacts: true
-		}
+	if (service.notifyClient && process.env.GOV_NOTIFY_DISABLED !== 'true' && !process.env.PORTAL_URL) {
+		throw new Error('PORTAL_URL environment variable is not set');
+	}
+	await sendSharedNotifyEmail(service, reference, templateKey, {
+		notifyReference: `create-case:${reference}`,
+		logMessages: TemplateLogMessages[templateKey],
+		...options
 	});
-	const caseLpas = caseRecord?.lpas.map((lpa) => lpa.lpaName) ?? [];
-	const recipients = options.recipients ?? [...new Set(caseRecord!.contacts.map((contact) => contact.email))];
-
-	const notifyReference = `create-case:${reference}`;
-	const personalisationDetails = {
-		portalLoginURL: `${portalUrl}/login`,
-		['plan_ref']: reference,
-		['authority_name']: caseLpas.join(', '),
-		['plan_type']: caseRecord!.planType
-			.split('-')
-			.map((word: string) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
-			.join(' '),
-		['team_email_address']: service.localPlansTeamEmail,
-		['contact_info']: 'If you need to contact us, call 0303 444 5000',
-		...options.personalisation
-	};
-
-	const { emailSent, failedToSend } = TemplateLogMessages[templateKey];
-
-	await Promise.allSettled(
-		recipients.map(async (email) => {
-			try {
-				await service.notifyClient?.sendEmail(templateId, email.trim(), {
-					personalisation: personalisationDetails,
-					reference: notifyReference
-				});
-				service.logger.info({ email, templateKey }, emailSent);
-			} catch (error) {
-				service.logger.error({ email, templateKey, ...notifyErrorDetails(error) }, failedToSend);
-			}
-		})
-	);
 };
 
 export async function sendGw2WorkshopSetUpNotifyEmail(
