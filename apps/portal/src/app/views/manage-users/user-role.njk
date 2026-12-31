@@ -1,0 +1,34 @@
+{% extends "views/layouts/main.njk" %}
+
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/radios/macro.njk" import govukRadios %}
+
+{% block pageContent %}
+	<div class="govuk-grid-row">
+		<div class="govuk-grid-column-two-thirds">
+			<form action="{{ formAction }}" method="post" novalidate>
+				<input type="hidden" name="_csrf" value="{{ _csrf }}">
+
+				{{ govukRadios({
+					idPrefix: "role",
+					name: "role",
+					fieldset: {
+						legend: {
+							text: pageHeading,
+							classes: "govuk-fieldset__legend--l",
+							isPageHeading: true
+						}
+					},
+					items: roleItems,
+					errorMessage: errors.role and { text: errors.role.msg }
+				}) }}
+
+				{{ govukButton({
+					text: "Continue",
+					type: "submit",
+					attributes: { "data-cy": "button-save-and-continue" }
+				}) }}
+			</form>
+		</div>
+	</div>
+{% endblock %}

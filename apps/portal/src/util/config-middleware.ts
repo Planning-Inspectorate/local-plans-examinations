@@ -14,6 +14,10 @@ export function addLocalsConfiguration(clarityId?: string, environment = 'local'
 				href: '/guidance'
 			},
 			{
+				text: 'Manage users',
+				href: '/manage-users'
+			},
+			{
 				text: 'Sign out',
 				href: '/logout'
 			}

@@ -15,6 +15,7 @@ import { createMonitoringRoutes } from '@planning-inspectorate/core/controllers'
 import type { PortalService } from '#service';
 import type { IRouter } from 'express';
 import { createLoginRoutes } from './views/login/index.ts';
+import { createManageUsersRoutes } from './views/manage-users/index.ts';
 import { checkCaseOwnership, checkIsAuthenticated, exposeAuthToViews } from './auth/guards.ts';
 
 /**
@@ -43,6 +44,7 @@ export function buildRouter(service: PortalService): IRouter {
 			res.redirect('/login');
 		});
 	});
+	router.use('/manage-users', checkIsAuthenticated, createManageUsersRoutes(service));
 	router.use('/landingPage', createLandingPageRoutes(service));
 	router.use('/manage-local-plans', checkIsAuthenticated);
 	router.use('/manage-local-plans/your-plans', createLandingPageRoutes(service));
