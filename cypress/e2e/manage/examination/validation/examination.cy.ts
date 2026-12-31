@@ -9,6 +9,7 @@ import {
 	factCheckDateReceivedFromInspector,
 	hearingDateAndTime,
 	programmeOfficer,
+	seededPausedExamination,
 	seededRestartedExamination,
 	soundUnsound
 } from '../../../../fixtures/manage/examination.ts';
@@ -28,6 +29,7 @@ import {
 	hearingExpectedDaysPage
 } from '../../../../page-objects/manage/examination/hearing-page.ts';
 import { examiningInspector1 } from 'cypress/fixtures/manage/overview.ts';
+import { caseHistoryPage } from '../../../../page-objects/manage/case-history/index.ts';
 
 describe('Examination validation', () => {
 	beforeEach(() => {
@@ -138,6 +140,21 @@ describe('Examination validation', () => {
 describe('Examination pause validation', () => {
 	beforeEach(() => cy.task('clearDb'));
 	after(() => cy.task('clearDb'));
+
+	it('rejects a restart before the pause date without saving it', { tags: ['regression'] }, () => {
+		const { restartDate } = examinationPausePages();
+		openSeededExaminationPage(seededPausedExamination);
+		examinationPage.openActionLinkFor('Examination restart date');
+		restartDate.enterDate({ day: '31', month: '8', year: '2026' });
+		restartDate.verifyLoaded();
+		restartDate.verifyValidationError('The restart date must be on or after the pause start date');
+		restartDate.goBack();
+		cy.reload();
+		examinationPage.verifyPaused();
+		examinationPage.openServiceNavigationItem('Case History');
+		caseHistoryPage.verifyLoaded();
+		caseHistoryPage.table.should('not.contain.text', 'Plan restarted');
+	});
 
 	it('cannot clear a saved restart date', { tags: ['regression'] }, () => {
 		const { restartDate } = examinationPausePages();

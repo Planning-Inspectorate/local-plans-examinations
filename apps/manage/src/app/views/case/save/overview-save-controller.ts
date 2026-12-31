@@ -2,6 +2,7 @@ import { SaveController } from './save-controller.ts';
 import type { CaseOverviewInput } from './save-inputs.ts';
 import { questions } from '../questions.ts';
 import type { Prisma } from '@pins/local-plans-database/src/client/client.ts';
+import type * as authSession from '@planning-inspectorate/core/auth';
 import {
 	type CaseRelation,
 	FIELD_RELATIONS,
@@ -23,6 +24,13 @@ export class OverviewSaveController extends SaveController {
 	protected async saveToDatabase(answers: CaseOverviewInput) {
 		const lpaName = (questions.lpa.options || []).find((opt: any) => opt.value === answers.lpa)?.text || '';
 		const { caseFields, nestedData } = this.splitOverviewAnswers(answers);
+
+		if ('caseOfficer' in caseFields) {
+			// LPBO-532: the case lists (all cases, assigned to me) display the denormalised
+			// caseOfficerName column, while only the overview tab re-resolves the raw id,
+			// so the name must be kept in sync whenever the officer changes
+			caseFields.caseOfficerName = await this.resolveCaseOfficerName(String(caseFields.caseOfficer ?? ''));
+		}
 
 		const hasContactFields =
 			this.section === 'contacts' ||
@@ -114,6 +122,33 @@ export class OverviewSaveController extends SaveController {
 	/** A reusable `connectOrCreate` clause for an LPA by its code. */
 	private lpaConnectOrCreate(lpaCode: string, lpaName: string): Prisma.LPACreateOrConnectWithoutContactsInput {
 		return { where: { lpaCode }, create: { lpaCode, lpaName } };
+	}
+
+	/**
+	 * Resolves the display name for an appointed case officer, from the loaded question
+	 * options first (populated from the case officers group), then Entra; empty when the
+	 * officer is cleared or the id cannot be resolved.
+	 */
+	private async resolveCaseOfficerName(officerId: string): Promise<string> {
+		const id = officerId.trim();
+		if (!id) return '';
+
+		const option = (questions.caseOfficer.options ?? []).find((opt: any) => opt.value === id);
+		if (option?.text) {
+			return option.text;
+		}
+		if (!this.service.authDisabled) {
+			try {
+				const entraClient = this.service.getEntraClient(this.req.session as authSession.SessionWithAuth);
+				const displayName = entraClient ? await entraClient.getUserDisplayName(id) : undefined;
+				if (displayName) {
+					return displayName;
+				}
+			} catch {
+				/* fall through to empty */
+			}
+		}
+		return '';
 	}
 
 	/** Builds the shared contact `data` payload used by both create and update. */

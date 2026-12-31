@@ -5,9 +5,9 @@ import { parseSqlConnectionString } from '../../packages/database/src/seed/envir
 
 export function settings(env = process.env) {
 	const local = env.PERFORMANCE_LOCAL === 'true';
-	const positiveInteger = (name: string, fallback: number) => {
+	const integer = (name: string, fallback: number, minimum = 1) => {
 		const value = Number(env[name] ?? fallback);
-		if (!Number.isInteger(value) || value < 1) throw new Error(`${name} must be a positive integer`);
+		if (!Number.isInteger(value) || value < minimum) throw new Error(`${name} must be an integer >= ${minimum}`);
 		return value;
 	};
 	const database = env.SQL_CONNECTION_STRING || '';
@@ -26,17 +26,27 @@ export function settings(env = process.env) {
 	}
 	const userId = env.CYPRESS_AUTH_USER_ID || (local ? 'performance-local-user' : '');
 	if (!userId) throw new Error('CYPRESS_AUTH_USER_ID is required');
+
+	const manageUsers = integer('PERFORMANCE_MANAGE_USERS', 5, 0);
+	const portalUsers = integer('PERFORMANCE_PORTAL_USERS', 3, 0);
+	if (manageUsers + portalUsers === 0) throw new Error('At least one performance user is required');
+	const portalEmail = env.CYPRESS_AUTH_USERNAME || (local ? 'performance@example.gov.uk' : '');
+	if (portalUsers && !portalEmail) throw new Error('CYPRESS_AUTH_USERNAME is required for Portal');
 	return {
 		local,
 		database,
 		userId,
 		manageUrl: new URL(env.MANAGE_BASE_URL || 'https://local-plans-manage-test.planninginspectorate.gov.uk').origin,
-		manageUsers: positiveInteger('PERFORMANCE_MANAGE_USERS', 5),
-		rampSeconds: positiveInteger('PERFORMANCE_RAMP_SECONDS', 120),
-		durationSeconds: positiveInteger('PERFORMANCE_DURATION_SECONDS', 600),
-		requestPauseMs: positiveInteger('PERFORMANCE_REQUEST_PAUSE_MS', 10000),
-		readMs: positiveInteger('PERFORMANCE_READ_MS', 2000),
-		saveMs: positiveInteger('PERFORMANCE_SAVE_MS', 3000),
+		portalUrl: new URL(env.PORTAL_BASE_URL || 'https://local-plans-portal-test.planninginspectorate.gov.uk').origin,
+		portalEmail,
+		manageUsers,
+		portalUsers,
+		rampSeconds: integer('PERFORMANCE_RAMP_SECONDS', 120),
+		durationSeconds: integer('PERFORMANCE_DURATION_SECONDS', 600),
+		requestPauseMs: integer('PERFORMANCE_REQUEST_PAUSE_MS', 10000),
+		readMs: integer('PERFORMANCE_READ_MS', 2000),
+		saveMs: integer('PERFORMANCE_SAVE_MS', 3000),
+		fileMs: integer('PERFORMANCE_FILE_MS', 5000),
 		minimumSamples: local ? 1 : 20,
 		privateDir: resolve(env.PERFORMANCE_PRIVATE_DIR || `${tmpdir()}/local-plans-performance-${process.pid}`),
 		resultsDir: resolve(env.PERFORMANCE_RESULTS_DIR || 'performance/results')
@@ -49,23 +59,30 @@ export async function writeRunFiles(config: Settings, env = process.env) {
 	const workload = {
 		manageUrl: config.manageUrl,
 		manageUsers: config.manageUsers,
+		portalUrl: config.portalUrl,
+		portalUsers: config.portalUsers,
 		rampSeconds: config.rampSeconds,
 		durationSeconds: config.durationSeconds,
 		requestPauseMs: config.requestPauseMs,
 		readMs: config.readMs,
 		saveMs: config.saveMs,
+		fileMs: config.fileMs,
 		minimumSamples: config.minimumSamples
 	};
-	const url = new URL(config.manageUrl);
 	const properties = {
 		...workload,
 		totalSeconds: config.rampSeconds + config.durationSeconds,
 		privateDir: config.privateDir,
-		scriptDir: resolve('performance/scripts'),
-		manageHost: url.hostname,
-		manageProtocol: url.protocol.slice(0, -1),
-		managePort: url.port
+		scriptDir: resolve('performance/scripts')
 	};
+	for (const [app, address] of Object.entries({ manage: config.manageUrl, portal: config.portalUrl })) {
+		const url = new URL(address);
+		Object.assign(properties, {
+			[`${app}Host`]: url.hostname,
+			[`${app}Protocol`]: url.protocol.slice(0, -1),
+			[`${app}Port`]: url.port
+		});
+	}
 	await mkdir(config.resultsDir, { recursive: true });
 	await writeFile(
 		resolve(config.privateDir, 'jmeter.properties'),

@@ -1,4 +1,5 @@
 import {
+	caseOverviewCaseOfficerPage,
 	caseOverviewContactDetailsListPage,
 	caseOverviewLocalPlanningAuthoritiesPage,
 	caseOverviewExaminationWebsitePage,
@@ -113,6 +114,20 @@ describe('Case overview updates', () => {
 
 		caseOverviewPage.verifyLoaded(planTitle.updatedValue);
 		caseOverviewPage.verifySummaryRowContains(planTitle.row, planTitle.updatedValue);
+	});
+
+	it('updates the case officer on Overview and All cases after refresh', { tags: ['regression'] }, () => {
+		caseOverviewPage.openActionLinkFor(caseOfficer.row);
+		caseOverviewCaseOfficerPage.verifyLoaded();
+		caseOverviewCaseOfficerPage.selectCaseOfficer(caseOfficer.updatedValue);
+
+		caseOverviewPage.verifyLoaded(seededPlanTitle);
+		caseOverviewPage.verifySummaryRowContains(caseOfficer.row, caseOfficer.updatedDisplay);
+
+		manageHomePage.visit();
+		cy.reload();
+		manageHomePage.verifyLoaded();
+		manageHomePage.verifyTableRows(manageHomePage.casesTable, [[seededPlanTitle, caseOfficer.updatedDisplay]]);
 	});
 
 	it('updates the plan type from the overview change link', { tags: ['regression'] }, () => {

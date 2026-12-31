@@ -14,10 +14,11 @@ import { createExaminationJourney } from './journey.ts';
 import { COMMON_CONSTS } from '../../classes/common-consts.ts';
 import { DUPLICATE_EXAMINATION_INSPECTOR_ERROR } from '../../classes/case-field-mappings.ts';
 import { configureNunjucks } from '../../nunjucks.ts';
+import DateRangeValidator from '../validators/date-range-validator.ts';
 
-async function validate(key: string, body: Record<string, unknown>) {
+async function validate(key: string, body: Record<string, unknown>, answers: Record<string, unknown> = {}) {
 	const question = questions[key];
-	const req = { body };
+	const req = { body, res: { locals: { journeyResponse: { answers } } } };
 	for (const validator of question.validators) {
 		const chains = [validator.validate(question)].flat();
 		for (const chain of chains) await chain.run(req);
@@ -636,5 +637,43 @@ describe('Examining inspector questions', () => {
 		assert.match(select, /govuk-select--error/);
 		assert.match(select, /aria-describedby="examiningInspector2-error"/);
 		assert.match(html, /href="#examiningInspector2"/);
+	});
+});
+
+describe('Examination pause date range validation', () => {
+	for (const key of ['examinationPauseStartDate-1', 'examinationPauseEndDate-1']) {
+		it(`runs the date range validator on ${key}`, () => {
+			const question = questions[key];
+			assert.ok(
+				question.validators.some((validator: unknown) => validator instanceof DateRangeValidator),
+				`${key} does not run the date range validator`
+			);
+		});
+	}
+
+	it('rejects a restart date before the saved pause start date', async () => {
+		const errors = await validate(
+			'examinationPauseEndDate-1',
+			{
+				'planPauseEndDate-1_day': '18',
+				'planPauseEndDate-1_month': '11',
+				'planPauseEndDate-1_year': '2026'
+			},
+			{ 'planPauseDate-1': new Date('2026-11-19T00:00:00.000Z') }
+		);
+		assert.equal(errors['planPauseEndDate-1_day']?.msg, 'The restart date must be on or after the pause start date');
+	});
+
+	it('rejects changing a later pause start date to after its saved restart date', async () => {
+		const errors = await validate(
+			'examinationPauseStartDate-2',
+			{
+				'planPauseDate-2_day': '20',
+				'planPauseDate-2_month': '11',
+				'planPauseDate-2_year': '2026'
+			},
+			{ 'planPauseEndDate-2': new Date('2026-11-19T00:00:00.000Z') }
+		);
+		assert.equal(errors['planPauseDate-2_day']?.msg, 'The pause start date must be on or before the restart date');
 	});
 });

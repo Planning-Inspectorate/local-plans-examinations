@@ -2,7 +2,8 @@ import {
 	openSeededGateway3Page,
 	openSeededGateway3PageWithSubmissionDocuments,
 	removeGateway3Assessor,
-	requestGateway3DecisionWithMissingDocuments
+	requestGateway3DecisionWithMissingDocuments,
+	visitGateway3ReviewDocumentsPage
 } from '../../../../flows/manage/gateway-3-flow.ts';
 import { seededCase } from '../../../../fixtures/manage/case.ts';
 import {
@@ -136,12 +137,24 @@ describe('Gateway 3 validation', () => {
 	});
 });
 
-describe('Gateway 3 submission documents validation', () => {
+describe('Gateway 3 submission validation', () => {
 	beforeEach(() => {
 		cy.task('clearDb');
 	});
 
 	after(() => cy.task('clearDb'));
+
+	[1, 2].forEach((submissionNumber) => {
+		it(`requires an assessment outcome for submission ${submissionNumber}`, { tags: ['regression'] }, () => {
+			openSeededGateway3PageWithSubmissionDocuments({ resubmission: submissionNumber === 2 });
+			visitGateway3ReviewDocumentsPage(submissionNumber);
+			gateway3ReviewDocumentsPage.issueDecision();
+
+			gateway3DecisionPage.verifyLoaded();
+			gateway3DecisionPage.submitAndVerifyValidationErrors('Please select an option before you continue');
+			gateway3DecisionPage.verifyLoaded();
+		});
+	});
 
 	it('only shows errors for the required documents that are still missing', { tags: ['regression'] }, () => {
 		const [missingProposedLocalPlan, missingMapOfPolicies, ...addedDocuments] = gateway3RequiredSubmissionDocuments;

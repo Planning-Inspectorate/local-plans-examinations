@@ -67,6 +67,8 @@ module "app_portal" {
     ENVIRONMENT                                = var.environment
     OTP_BYPASS_CODE                            = var.environment == "prod" ? "" : "12345"
 
+    AUTH_RATE_LIMIT_MAX = var.environment == "test" ? "100" : ""
+
     # logging
     LOG_LEVEL = var.apps_config.logging.level
 

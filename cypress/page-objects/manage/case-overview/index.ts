@@ -1,3 +1,4 @@
+export * from './case-officer-page.ts';
 export * from './contact-details-list-page.ts';
 export * from './contact-details-page.ts';
 export * from './case-overview-page.ts';
