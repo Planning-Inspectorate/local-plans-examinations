@@ -116,7 +116,9 @@ function createService() {
 						lpas: [{ lpaName: 'Test Council' }],
 						planType: 'local-plan',
 						contacts: [{ email: ' lpa@example.com ' }, { email: ' lpa@example.com ' }],
-						examinationInfo: { examiningInspector1: 'inspector-1', examiningInspector2: 'inspector-2' }
+						examinationInfo: {
+							examiningInspectors: [{ examiningInspector: 'inspector-1' }, { examiningInspector: 'inspector-2' }]
+						}
 					})),
 					update: mock.fn(async () => ({}))
 				},
@@ -129,9 +131,7 @@ function createService() {
 				},
 				examinationInfo: {
 					findUnique: mock.fn(async (_args: unknown) => ({
-						examiningInspector1: 'inspector-1',
-						examiningInspector2: 'inspector-2',
-						examiningInspector3: null
+						examiningInspectors: [{ examiningInspector: 'inspector-1' }, { examiningInspector: 'inspector-2' }]
 					}))
 				}
 			},
@@ -481,7 +481,7 @@ describe('sendExaminationNotifyEmail', () => {
 		});
 
 		assert.deepStrictEqual(service.db.examinationInfo.findUnique.mock.calls[0].arguments, [
-			{ where: { caseId: 'case-id' } }
+			{ where: { caseId: 'case-id' }, include: { examiningInspectors: true } }
 		]);
 		assert.deepStrictEqual(
 			entraClient.getUserEmailFromId.mock.calls.map(({ arguments: args }) => args[0]),

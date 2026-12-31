@@ -241,9 +241,7 @@ describe('examination view data', () => {
 					examinationInfo: {
 						status: EXAMINATION_STATUS_ID.SUBMITTED,
 						statusLookup: { displayName: 'Submitted' },
-						examiningInspector1: null,
-						examiningInspector2: 'inspector-id',
-						examiningInspector3: null
+						examiningInspectors: [{ examiningInspector: 'inspector-id' }]
 					}
 				}
 			} as unknown as Request,

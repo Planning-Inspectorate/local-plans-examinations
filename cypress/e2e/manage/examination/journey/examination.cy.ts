@@ -10,7 +10,6 @@ import type { SeededManageCase } from '../../../../flows/manage/seeded-case-flow
 import { seededCase } from '../../../../fixtures/manage/case.ts';
 import {
 	actualSubmissionDate,
-	examiningInspector1,
 	examinationDocuments,
 	examinationWebsite,
 	examinationPause,
@@ -25,7 +24,8 @@ import {
 	seededPausedExamination,
 	seededExaminationHearing,
 	MIQcheckPage,
-	QAInspectorAnswers
+	QAInspectorAnswers,
+	ExaminingInspectorAnswers
 } from '../../../../fixtures/manage/examination.ts';
 import {
 	actualSubmissionDatePage,
@@ -33,7 +33,6 @@ import {
 	examinationPage,
 	examinationPausePages,
 	examinationProgrammeOfficerPage,
-	examiningInspector1Page,
 	examinationWebsitePage,
 	factCheckDateReceivedFromInspectorPage,
 	factCheckDueDatePage,
@@ -46,7 +45,11 @@ import {
 	examinationAddQAInspectorNamePage,
 	examinationAddQACheckPage,
 	examinationAddQAInspectorDatePage,
-	examinationRemoveQAPage
+	examinationRemoveQAPage,
+	examiningInspectorExamPage,
+	examiningInspectorConfirmPage,
+	examiningInspectorDatePage,
+	removeExaminingInspectorPage
 } from '../../../../page-objects/manage/examination/index.ts';
 import {
 	HearingDateAndTimePage,
@@ -120,30 +123,6 @@ describe('Examination updates', () => {
 
 	it('returns to Examination from an Examination date page back link', { tags: ['regression'] }, () => {
 		returnFromDatePage(actualSubmissionDate, actualSubmissionDatePage);
-	});
-
-	it('updates an Examining Inspector and records case history', { tags: ['regression'] }, () => {
-		examinationPage.openActionLinkFor(examiningInspector1.row);
-
-		examiningInspector1Page.verifyLoaded();
-		examiningInspector1Page.verifyLookupAnswer(examiningInspector1.display);
-		examiningInspector1Page.enterLookupAnswer(examiningInspector1.updatedInput);
-
-		examinationPage.verifyLoaded(seededCase.planTitle);
-		examinationPage.verifySummaryRowContains(examiningInspector1.row, examiningInspector1.updatedInput);
-
-		openCaseHistory();
-		caseHistoryPage.verifyHistoryEvent('Examining Inspector 1 updated from inspector-1 to inspector-4');
-	});
-
-	it('returns to Examination from an Examining Inspector page back link', { tags: ['regression'] }, () => {
-		examinationPage.openActionLinkFor(examiningInspector1.row);
-		examiningInspector1Page.verifyLoaded();
-		examiningInspector1Page.verifyLookupAnswer(examiningInspector1.display);
-		examiningInspector1Page.goBack();
-
-		examinationPage.verifyLoaded(seededCase.planTitle);
-		examinationPage.verifySummaryRowContains(examiningInspector1.row, examiningInspector1.display);
 	});
 
 	it('saves the Programme officer details and shows them on the Examination tab', { tags: ['regression'] }, () => {
@@ -266,46 +245,6 @@ describe('Examination updates', () => {
 
 	it('returns to Examination from a Fact Check date page back link', { tags: ['regression'] }, () => {
 		returnFromDatePage(factCheckDateReceivedFromInspector, factCheckDateReceivedFromInspectorPage);
-	});
-
-	it('Adds a QA inspector and removes them', { tags: ['regression'] }, () => {
-		examinationPage.addInspector();
-
-		examinationAddQAInspectorNamePage.verifyLoaded();
-		examinationAddQAInspectorNamePage.enterLookupAnswer(QAInspectorAnswers.QAInspectorName.input);
-		examinationAddQACheckPage.verifyLoaded();
-		examinationAddQACheckPage.verifyAppointmentDetails(QAInspectorAnswers.QAInspectorName.display, todayDisplay);
-		examinationAddQACheckPage.changeAssessorDateLink();
-		examinationAddQAInspectorDatePage.verifyLoaded();
-		examinationAddQAInspectorDatePage.enterDate(QAInspectorAnswers.QAInspectorDate.input);
-		examinationAddQACheckPage.verifyLoaded();
-		examinationAddQACheckPage.verifyAppointmentDetails(
-			QAInspectorAnswers.QAInspectorName.display,
-			QAInspectorAnswers.QAInspectorDate.display
-		);
-		examinationAddQACheckPage.confirmQAInspector();
-
-		examinationPage.verifySummaryRowContains(
-			`${QAInspectorAnswers.QAInspectorName.row} 1`,
-			QAInspectorAnswers.QAInspectorName.display
-		);
-		examinationPage.verifySummaryRowContains(
-			`${QAInspectorAnswers.QAInspectorName.row} 1 appointed`,
-			QAInspectorAnswers.QAInspectorDate.display
-		);
-
-		openCaseHistory();
-		caseHistoryPage.verifyHistoryEvent('QA inspector Inspector 1 added');
-
-		caseHistoryPage.openServiceNavigationItem('Examination');
-		examinationPage.removeInspector('1');
-		examinationRemoveQAPage.verifyLoaded('Inspector 1');
-		examinationRemoveQAPage.removeQA();
-		examinationPage.verifyLoaded();
-		examinationPage.verifyNoQAInspectors();
-
-		openCaseHistory();
-		caseHistoryPage.verifyHistoryEvent('QA inspector Inspector 1 removed');
 	});
 
 	it(
@@ -617,4 +556,91 @@ describe('Hearing set up', () => {
 			examinationPage.verifyNotificationBannerAbovePlanTitle('Hearing created');
 		}
 	);
+});
+
+describe('Examining and QA inspector journeys', () => {
+	beforeEach(() => {
+		cy.task('clearDb');
+		openSeededExaminationPage(seededExaminationInProgress);
+	});
+
+	after(() => cy.task('clearDb'));
+
+	it('Adds a QA inspector, removes them and records case history', { tags: ['regression'] }, () => {
+		examinationPage.addQAInspector();
+
+		examinationAddQAInspectorNamePage.verifyLoaded();
+		examinationAddQAInspectorNamePage.enterLookupAnswer(QAInspectorAnswers.QAInspectorName.input);
+		examinationAddQACheckPage.verifyLoaded();
+		examinationAddQACheckPage.verifyAppointmentDetails(QAInspectorAnswers.QAInspectorName.display, todayDisplay);
+		examinationAddQACheckPage.changeAssessorDateLink();
+		examinationAddQAInspectorDatePage.verifyLoaded();
+		examinationAddQAInspectorDatePage.enterDate(QAInspectorAnswers.QAInspectorDate.input);
+		examinationAddQACheckPage.verifyLoaded();
+		examinationAddQACheckPage.verifyAppointmentDetails(
+			QAInspectorAnswers.QAInspectorName.display,
+			QAInspectorAnswers.QAInspectorDate.display
+		);
+		examinationAddQACheckPage.confirmQAInspector();
+
+		examinationPage.verifySummaryRowContains(
+			`${QAInspectorAnswers.QAInspectorName.row} 1`,
+			QAInspectorAnswers.QAInspectorName.display
+		);
+		examinationPage.verifySummaryRowContains(
+			`${QAInspectorAnswers.QAInspectorName.row} 1 appointed`,
+			QAInspectorAnswers.QAInspectorDate.display
+		);
+
+		openCaseHistory();
+		caseHistoryPage.verifyHistoryEvent('QA inspector Inspector 1 added');
+
+		caseHistoryPage.openServiceNavigationItem('Examination');
+		examinationPage.removeQAInspector('1');
+		examinationRemoveQAPage.verifyLoaded('Inspector 1');
+		examinationRemoveQAPage.removeQA();
+		examinationPage.verifyLoaded();
+		examinationPage.verifyNoQAInspectors();
+
+		openCaseHistory();
+		caseHistoryPage.verifyHistoryEvent('QA inspector Inspector 1 removed');
+	});
+
+	it('adds an examining inspector, removes them and records case history', { tags: ['regression'] }, () => {
+		examinationPage.addExaminingInspector();
+
+		examiningInspectorExamPage.verifyLoaded();
+		examiningInspectorExamPage.enterLookupAnswer(ExaminingInspectorAnswers.InspectorName.input);
+		examiningInspectorConfirmPage.verifyLoaded();
+		examiningInspectorConfirmPage.verifyAppointmentDetails(ExaminingInspectorAnswers.InspectorName.input, todayDisplay);
+		examiningInspectorConfirmPage.changeAssessorDateLink();
+		examiningInspectorDatePage.verifyLoaded();
+		examiningInspectorDatePage.enterDate(ExaminingInspectorAnswers.InspectorDate.input);
+		examiningInspectorConfirmPage.verifyLoaded();
+		examiningInspectorConfirmPage.verifyAppointmentDetails(
+			ExaminingInspectorAnswers.InspectorName.display,
+			ExaminingInspectorAnswers.InspectorDate.display
+		);
+		examiningInspectorConfirmPage.confirmInspector();
+
+		examinationPage.verifyLoaded(seededCase.planTitle);
+		examinationPage.verifySummaryRowContains(
+			`${ExaminingInspectorAnswers.InspectorName.row} 2`,
+			ExaminingInspectorAnswers.InspectorName.display
+		);
+
+		openCaseHistory();
+		caseHistoryPage.verifyHistoryEvent('Examining inspector Inspector 2 added');
+
+		caseHistoryPage.openServiceNavigationItem('Examination');
+		examinationPage.removeExaminingInspector('2');
+
+		removeExaminingInspectorPage.verifyLoaded(ExaminingInspectorAnswers.InspectorName.display);
+		removeExaminingInspectorPage.confirmRemove();
+		examinationPage.verifyLoaded(seededCase.planTitle);
+		examinationPage.verifyNotificationBanner('Examining inspector removed');
+
+		openCaseHistory();
+		caseHistoryPage.verifyHistoryEvent('Examining inspector Inspector 2 removed');
+	});
 });

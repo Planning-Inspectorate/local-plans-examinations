@@ -9,13 +9,15 @@ describe('getExaminingInspectorNames', () => {
 	const request = { session: {} } as InspectorRequest;
 
 	function createService(
-		examinationInfo: Record<string, string | null> | null,
+		examiningInspectors: { examiningInspector: string }[] | null,
 		names: Record<string, { givenName: string | null; surname: string | null }> = {}
 	) {
 		const entraClient = {
 			getUserName: mock.fn(async (id: string) => names[id] ?? { givenName: null, surname: null })
 		};
-		const findUnique = mock.fn(async (_args: unknown) => (examinationInfo === null ? null : { examinationInfo }));
+		const findUnique = mock.fn(async (_args: unknown) =>
+			examiningInspectors === null ? null : { examinationInfo: { examiningInspectors } }
+		);
 		const service = {
 			getEntraClient: mock.fn((_session: unknown) => entraClient),
 			db: { case: { findUnique } }
@@ -24,9 +26,9 @@ describe('getExaminingInspectorNames', () => {
 		return { service, entraClient, findUnique };
 	}
 
-	it('looks up the name of each assigned examining inspector in order', async () => {
+	it('looks up the name of the first inspector and each additional inspector in appointment order', async () => {
 		const { service, entraClient, findUnique } = createService(
-			{ examiningInspector1: 'inspector-1', examiningInspector2: null, examiningInspector3: 'inspector-3' },
+			[{ examiningInspector: 'inspector-1' }, { examiningInspector: 'inspector-3' }],
 			{
 				'inspector-1': { givenName: 'Jane', surname: 'Smith' },
 				'inspector-3': { givenName: 'Alex', surname: null }
@@ -44,7 +46,12 @@ describe('getExaminingInspectorNames', () => {
 				where: { reference: 'PLAN-1' },
 				select: {
 					examinationInfo: {
-						select: { examiningInspector1: true, examiningInspector2: true, examiningInspector3: true }
+						select: {
+							examiningInspectors: {
+								orderBy: [{ createdDate: 'asc' }, { id: 'asc' }],
+								select: { examiningInspector: true }
+							}
+						}
 					}
 				}
 			}
@@ -57,7 +64,7 @@ describe('getExaminingInspectorNames', () => {
 	});
 
 	it('returns an empty list without querying the database when there is no Entra client', async () => {
-		const { service, findUnique } = createService({ examiningInspector1: 'inspector-1' });
+		const { service, findUnique } = createService([{ examiningInspector: 'inspector-1' }]);
 		service.getEntraClient.mock.mockImplementation(() => null);
 
 		const result = await getExaminingInspectorNames(service as unknown as ManageService, 'PLAN-1', request);
@@ -76,7 +83,7 @@ describe('getExaminingInspectorNames', () => {
 	});
 
 	it('rejects when an Entra name lookup fails', async () => {
-		const { service, entraClient } = createService({ examiningInspector1: 'inspector-1' });
+		const { service, entraClient } = createService([{ examiningInspector: 'inspector-1' }]);
 		entraClient.getUserName.mock.mockImplementation(async () => {
 			throw new Error('Graph unavailable');
 		});

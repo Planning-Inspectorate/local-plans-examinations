@@ -584,59 +584,43 @@ describe('Examining inspector questions', () => {
 			assert.equal(errors[key].msg, `Input Examining Inspector ${key.at(-1)}`);
 		});
 	}
+});
 
-	it('shows the duplicate inspector error inline with the select and links to it from the error summary', async () => {
-		const answers = { examiningInspector1: 'inspector-1' };
-		const journeyRequest = {
-			baseUrl: '/case/LP-TEST-001',
-			params: { reference: 'LP-TEST-001' },
-			query: {},
-			session: {}
-		} as unknown as Request;
-		const journey = createExaminationJourney(
-			journeyRequest,
-			new JourneyResponse(COMMON_CONSTS.EXAMINATION_JOURNEY_ID, '', answers),
-			questions
-		);
-		const rendered: { view?: string; viewModel?: Record<string, any> } = {};
-		const res = {
-			locals: { journey, journeyResponse: journey.response },
-			render: (view: string, viewModel: Record<string, any>) => Object.assign(rendered, { view, viewModel }),
-			redirect: () => assert.fail('should not redirect when the inspector is a duplicate')
-		};
-		const req = {
-			params: { reference: 'LP-TEST-001', section: 'inspectors', question: questions.examiningInspector2.url },
-			body: { examiningInspector2: ' inspector-1 ' },
-			res
-		} as unknown as Request;
-		req.res = res as any;
-		const saveData = mock.fn(async () => {});
-		const next = () => {};
-
-		// The middleware the save route runs: validate -> validationErrorHandler -> buildSave
-		await validateMiddleware(req, res as any, next);
-		validationErrorHandler(req, res as any, next);
-		await buildSave(saveData)(req, res as any, next);
-
-		assert.equal(saveData.mock.callCount(), 0);
-		assert.equal(rendered.view, 'components/select/index');
-		assert.equal(rendered.viewModel?.errors.examiningInspector2.msg, DUPLICATE_EXAMINATION_INSPECTOR_ERROR);
-		assert.deepEqual(rendered.viewModel?.errorSummary, [
-			{ text: DUPLICATE_EXAMINATION_INSPECTOR_ERROR, href: '#examiningInspector2' }
-		]);
-
-		const html = configureNunjucks().render(`${rendered.view}.njk`, {
-			...rendered.viewModel,
-			config: { headerTitle: 'Manage', footerLinks: [] }
+describe('Examination pause date range validation', () => {
+	for (const key of ['examinationPauseStartDate-1', 'examinationPauseEndDate-1']) {
+		it(`runs the date range validator on ${key}`, () => {
+			const question = questions[key];
+			assert.ok(
+				question.validators.some((validator: unknown) => validator instanceof DateRangeValidator),
+				`${key} does not run the date range validator`
+			);
 		});
-		const inlineError = html.match(/<p id="examiningInspector2-error" class="govuk-error-message">([\s\S]*?)<\/p>/);
-		assert.ok(inlineError, 'expected an inline govuk error message for examiningInspector2');
-		assert.ok(inlineError[1].includes(DUPLICATE_EXAMINATION_INSPECTOR_ERROR));
-		const select = html.match(/<select\b[^>]*id="examiningInspector2"[^>]*>/)?.[0];
-		assert.ok(select, 'expected the examiningInspector2 select');
-		assert.match(select, /govuk-select--error/);
-		assert.match(select, /aria-describedby="examiningInspector2-error"/);
-		assert.match(html, /href="#examiningInspector2"/);
+	}
+
+	it('rejects a restart date before the saved pause start date', async () => {
+		const errors = await validate(
+			'examinationPauseEndDate-1',
+			{
+				'planPauseEndDate-1_day': '18',
+				'planPauseEndDate-1_month': '11',
+				'planPauseEndDate-1_year': '2026'
+			},
+			{ 'planPauseDate-1': new Date('2026-11-19T00:00:00.000Z') }
+		);
+		assert.equal(errors['planPauseEndDate-1_day']?.msg, 'The restart date must be on or after the pause start date');
+	});
+
+	it('rejects changing a later pause start date to after its saved restart date', async () => {
+		const errors = await validate(
+			'examinationPauseStartDate-2',
+			{
+				'planPauseDate-2_day': '20',
+				'planPauseDate-2_month': '11',
+				'planPauseDate-2_year': '2026'
+			},
+			{ 'planPauseEndDate-2': new Date('2026-11-19T00:00:00.000Z') }
+		);
+		assert.equal(errors['planPauseDate-2_day']?.msg, 'The pause start date must be on or before the restart date');
 	});
 });
 

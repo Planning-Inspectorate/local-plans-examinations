@@ -1,27 +1,17 @@
 import { SaveController } from './save-controller.ts';
-import { examinationHearingBaseUrls } from '../questions.ts';
+import { examinationHearingBaseUrls, questions } from '../questions.ts';
 import { sortByDateColumn } from '#util/util.ts';
 import { parseDate } from '../../../util/date.ts';
 import type { ExaminationInput } from './save-inputs.ts';
 import { examinationPauseBaseUrls } from '../questions.ts';
 import { COMMON_CONSTS, NUM_EXAMINATION_HEARING_QUESTIONS } from '../../../classes/common-consts.ts';
-import {
-	DUPLICATE_EXAMINATION_INSPECTOR_ERROR,
-	EXAMINING_INSPECTOR_FIELDS
-} from '../../../classes/case-field-mappings.ts';
+import { EXAMINING_INSPECTOR_FIELDS } from '../../../classes/case-field-mappings.ts';
 import { formatDateToString } from '../../../util/date.ts';
 import type { PlanPauseHistory } from '@pins/local-plans-database/src/client/client.ts';
 import { EXAMINATION_STATUS_ID } from '@pins/local-plans-database/src/seed/static-data/ids/index.ts';
 import { sendExaminationNotifyEmail } from '../../../notify/notify-helper.ts';
+import { saveExaminingInspectorSlots } from '../examining-inspector-helper.ts';
 import { syncPortalExaminationWebsite } from '../../../util/examination-website.ts';
-
-type ExaminingInspectorField = (typeof EXAMINING_INSPECTOR_FIELDS)[number];
-
-const INSPECTOR_FIELD_BY_QUESTION: Record<string, ExaminingInspectorField> = {
-	[COMMON_CONSTS.EXAMINING_INSPECTOR_1_QUESTION]: 'examiningInspector1',
-	[COMMON_CONSTS.EXAMINING_INSPECTOR_2_QUESTION]: 'examiningInspector2',
-	[COMMON_CONSTS.EXAMINING_INSPECTOR_3_QUESTION]: 'examiningInspector3'
-};
 
 /** The outcome email sent to the planning authority for each plan outcome (isSound) answer */
 const OUTCOME_TEMPLATES = {
@@ -31,23 +21,6 @@ const OUTCOME_TEMPLATES = {
 } as const;
 
 type IsSoundAnswer = keyof typeof OUTCOME_TEMPLATES;
-
-export { DUPLICATE_EXAMINATION_INSPECTOR_ERROR };
-
-export class DuplicateExaminationInspectorError extends Error {
-	public errorSummary: { text: string; href: string }[];
-	constructor(field: ExaminingInspectorField) {
-		super(DUPLICATE_EXAMINATION_INSPECTOR_ERROR);
-		this.name = 'DuplicateExaminationInspectorError';
-		this.errorSummary = [{ text: DUPLICATE_EXAMINATION_INSPECTOR_ERROR, href: `#${field}` }];
-	}
-}
-
-export const PENDING_EXAMINATION_INSPECTOR_NOTIFICATION = 'pendingExaminationInspectorNotification';
-
-export type PendingExaminationInspectorNotification = {
-	inspectorIds: string[];
-};
 
 /** Statuses that mean the examination report has already been issued, so the outcome email has already been sent */
 const REPORT_ALREADY_ISSUED_STATUSES = new Set<string>([
@@ -62,7 +35,7 @@ function isIsSoundAnswer(value: unknown): value is IsSoundAnswer {
 type PreviousExaminationInfo = {
 	status: string | null;
 	isSound: string | null;
-} & Record<ExaminingInspectorField, string | null>;
+};
 
 export class ExaminationSaveController extends SaveController {
 	private caseId: string | undefined;
@@ -158,73 +131,14 @@ export class ExaminationSaveController extends SaveController {
 	}
 
 	/**
-	 * Throws a DuplicateExaminationInspectorError if any submitted examining inspector would then be assigned to the
-	 * case more than once, either because they are already assigned in another slot or because the same inspector
-	 * was submitted for more than one slot. Re-saving an inspector in the slot they already hold is allowed.
-	 *
-	 * This is a server-side backstop. On the inspector question pages the same rule is enforced first by the
-	 * SameAnswerValidator on each examining inspector question, so the error is shown inline against the field:
-	 * an error thrown from here only reaches the error summary, because dynamic-forms' buildSave does not pass
-	 * field errors to the view when saving fails.
-	 * @param answers The trimmed answers being saved
-	 */
-	protected checkForDuplicateInspectors(answers: ExaminationInput) {
-		const submittedFields = EXAMINING_INSPECTOR_FIELDS.filter((field) => String(answers[field] ?? '') !== '');
-		if (submittedFields.length === 0) return;
-
-		// The inspectors that would be assigned once these answers are saved
-		const assignedInspectors: Record<ExaminingInspectorField, string> = Object.fromEntries(
-			EXAMINING_INSPECTOR_FIELDS.map((field) => [
-				field,
-				String((field in answers ? answers[field] : this.previousExaminationInfo?.[field]) ?? '').trim()
-			])
-		) as Record<ExaminingInspectorField, string>;
-
-		for (const field of submittedFields) {
-			const inspector = assignedInspectors[field];
-			const isDuplicate = EXAMINING_INSPECTOR_FIELDS.some(
-				(otherField) => otherField !== field && assignedInspectors[otherField] === inspector
-			);
-			if (isDuplicate) {
-				throw new DuplicateExaminationInspectorError(field);
-			}
-		}
-	}
-
-	/**
 	 * Called after the answers have been written to the database. Compares the answers with the values from
 	 * before the save, so notification work is only triggered when something has actually changed.
 	 */
 	protected async fireNotifications(answers: ExaminationInput) {
-		this.queueInspectorAppointment(answers);
+		// LP-1018: the appointed inspector notification is sent from the
+		// add-inspector journey's confirm page, which writes directly to the
+		// examination record instead of going through this save controller
 		await this.notifyExaminationOutcome(answers);
-	}
-
-	/**
-	 * Remembers newly appointed inspectors until the appointment is confirmed. Only the confirmation action sends
-	 * the Notify emails.
-	 */
-	private queueInspectorAppointment(answers: ExaminationInput) {
-		const field = INSPECTOR_FIELD_BY_QUESTION[String(this.req.params.question)];
-		if (!field) return;
-
-		const appointedInspector = String(answers[field] ?? '').trim();
-		if (!appointedInspector) return;
-
-		const previous = this.previousExaminationInfo;
-		const alreadyAppointed = EXAMINING_INSPECTOR_FIELDS.some(
-			(inspectorField) => previous?.[inspectorField] === appointedInspector
-		);
-		if (alreadyAppointed) return;
-		if (!this.req.session) return;
-
-		const session = this.req.session as typeof this.req.session & {
-			[PENDING_EXAMINATION_INSPECTOR_NOTIFICATION]?: PendingExaminationInspectorNotification;
-		};
-		const inspectorIds = session[PENDING_EXAMINATION_INSPECTOR_NOTIFICATION]?.inspectorIds ?? [];
-		session[PENDING_EXAMINATION_INSPECTOR_NOTIFICATION] = {
-			inspectorIds: [...new Set([...inspectorIds, appointedInspector])]
-		};
 	}
 
 	/**
@@ -277,9 +191,12 @@ export class ExaminationSaveController extends SaveController {
 						hearings: true,
 						status: true,
 						isSound: true,
-						examiningInspector1: true,
-						examiningInspector2: true,
-						examiningInspector3: true
+						examiningInspectors: {
+							orderBy: [{ createdDate: 'asc' }, { id: 'asc' }],
+							select: {
+								examiningInspector: true
+							}
+						}
 					}
 				}
 			},
@@ -294,10 +211,7 @@ export class ExaminationSaveController extends SaveController {
 		this.examinationStatus = caseDetails.examinationInfo?.status;
 		this.previousExaminationInfo = {
 			status: caseDetails.examinationInfo?.status ?? null,
-			isSound: caseDetails.examinationInfo?.isSound ?? null,
-			examiningInspector1: caseDetails.examinationInfo?.examiningInspector1 ?? null,
-			examiningInspector2: caseDetails.examinationInfo?.examiningInspector2 ?? null,
-			examiningInspector3: caseDetails.examinationInfo?.examiningInspector3 ?? null
+			isSound: caseDetails.examinationInfo?.isSound ?? null
 		};
 		if (caseDetails.examinationInfo?.hearings == undefined) {
 			throw Error(`Could not find hearing data for case with reference '${this.caseReference}'`);
@@ -430,7 +344,8 @@ export class ExaminationSaveController extends SaveController {
 			};
 		}
 		const trimmedAnswers = this.trimStringValues(answers as ExaminationInput);
-		this.checkForDuplicateInspectors(trimmedAnswers);
+		// LP-1018: duplicate inspector checks moved to the add examining inspector
+		// journey (a table-aware validator on the question page and re-checked at confirm)
 		return trimmedAnswers;
 	}
 	protected saveToSession(answers: ExaminationInput) {
@@ -566,8 +481,16 @@ export class ExaminationSaveController extends SaveController {
 			COMMON_CONSTS.EXAMINING_INSPECTOR_2_QUESTION,
 			COMMON_CONSTS.EXAMINING_INSPECTOR_3_QUESTION
 		];
-		if (question && inspectorQuestions.includes(question)) {
-			answers.examiningInspectorAppointmentDate = new Date();
+		// LP-1018: examining inspector slots are stored in the ExaminingInspector table, and the
+		// shared appointment date applies to every appointed inspector, so neither the slot fields
+		// nor the legacy appointment date field exist on the ExaminationInfo row any more
+		const isAppointmentDateQuestion = question === questions.examiningInspectorAppointmentDate.url;
+		const slotAnswers: Partial<Record<'examiningInspector1' | 'examiningInspector2' | 'examiningInspector3', string>> =
+			{};
+		for (const field of EXAMINING_INSPECTOR_FIELDS) {
+			if (answers[field] !== undefined) {
+				slotAnswers[field] = String(answers[field] ?? '');
+			}
 		}
 		let statusUpdate: { status?: string } =
 			question && inspectorQuestions.includes(question) && this.examinationStatus === EXAMINATION_STATUS_ID.SUBMITTED
@@ -578,6 +501,10 @@ export class ExaminationSaveController extends SaveController {
 		}
 		const createData: Record<string, any> = { ...answers, ...statusUpdate };
 		const updateData: Record<string, any> = { ...answers, ...statusUpdate };
+		for (const field of [...EXAMINING_INSPECTOR_FIELDS, 'examiningInspectorAppointmentDate']) {
+			delete createData[field];
+			delete updateData[field];
+		}
 		if ('planPauseHistory' in answers) {
 			const pauses = sortByDateColumn(
 				answers.planPauseHistory as { createdAt: Date; [key: string]: any }[],
@@ -658,6 +585,17 @@ export class ExaminationSaveController extends SaveController {
 				update: { ...updateData },
 				create: { caseId: this.caseId, ...createData }
 			});
+			// LP-1018: write the slot answers to the ExaminingInspector table once the
+			// ExaminationInfo row exists (createData/updateData no longer carry them)
+			if (Object.keys(slotAnswers).length > 0) {
+				await saveExaminingInspectorSlots(this.service.db, this.caseId, slotAnswers);
+			}
+			if (isAppointmentDateQuestion && 'examiningInspectorAppointmentDate' in answers) {
+				await this.service.db.examiningInspector.updateMany({
+					where: { examinationInfo: { caseId: this.caseId } },
+					data: { appointmentDate: answers.examiningInspectorAppointmentDate as Date }
+				});
+			}
 			if ('examinationWebsite' in answers) {
 				// Manage reads the website from where the Portal submitted it, so the change is saved there too
 				await syncPortalExaminationWebsite(this.service.db, this.caseId, answers.examinationWebsite);

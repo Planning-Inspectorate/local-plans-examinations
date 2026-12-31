@@ -597,7 +597,9 @@ describe('resolveCaseHeaderStatus', () => {
 		const pastDate = new Date(Date.now() - 60_000);
 		const examinationStatus: ExaminationStage = {
 			submissionForExaminationDate: new Date(DATE),
-			examiningInspector1: 'Alice'
+			examiningInspectors: [
+				{ id: 'insp', examiningInspector: 'Alice', appointmentDate: new Date(DATE), createdDate: new Date(DATE) }
+			]
 		};
 		const resolvedCaseHeaderStatus = resolveCaseHeaderStatus(
 			[],
@@ -641,7 +643,9 @@ describe('resolveCaseHeaderStatus', () => {
 		const DATE = '2026-01-01';
 		const pastDate = new Date(Date.now() - 60_000);
 		const examinationStatus: ExaminationStage = {
-			examiningInspector2: 'Alice'
+			examiningInspectors: [
+				{ id: 'insp', examiningInspector: 'Alice', appointmentDate: new Date(DATE), createdDate: new Date(DATE) }
+			]
 		};
 		const resolvedCaseHeaderStatus = resolveCaseHeaderStatus(
 			[],
@@ -1078,9 +1082,12 @@ describe('resolveExaminationStage', () => {
 	describe('single field set', () => {
 		const cases: [keyof ExaminationStage, string | Date, string | null][] = [
 			['submissionForExaminationDate', DATE, 'Submission received'],
-			['examiningInspector1', 'inspector-1', 'Exam in progress'],
-			['examiningInspector2', 'inspector-2', 'Exam in progress'],
-			['examiningInspector3', 'inspector-3', 'Exam in progress'],
+			// LP-1018: inspectors live on PortalUserLpa rows and arrive on the status as an array
+			[
+				'examiningInspectors',
+				[{ id: 'insp', examiningInspector: 'inspector-1', appointmentDate: DATE, createdDate: DATE }],
+				'Exam in progress'
+			],
 			['qaInspector1', 'qa-1', null],
 			['qaInspector2', 'qa-2', null],
 			['qaInspector3', 'qa-3', null],
@@ -1100,7 +1107,9 @@ describe('resolveExaminationStage', () => {
 	describe('multiple fields set', () => {
 		it('does not advance beyond Exam in progress when QA Inspectors are assigned without a report-sent date', () => {
 			const status: ExaminationStage = {
-				examiningInspector1: 'inspector-1',
+				examiningInspectors: [
+					{ id: 'insp', examiningInspector: 'inspector-1', appointmentDate: DATE, createdDate: DATE }
+				],
 				qaInspector1: 'qa-1',
 				qaInspector2: 'qa-2',
 				qaInspector3: 'qa-3',
@@ -1147,7 +1156,12 @@ describe('resolveExaminationStage', () => {
 		});
 
 		it('uses field order, not which fields are filled in sequence', () => {
-			const status: ExaminationStage = { examiningInspector1: 'inspector-1', adoptionDate: DATE };
+			const status: ExaminationStage = {
+				examiningInspectors: [
+					{ id: 'insp', examiningInspector: 'inspector-1', appointmentDate: DATE, createdDate: DATE }
+				],
+				adoptionDate: DATE
+			};
 
 			assert.strictEqual(resolveExaminationStage(status, true), 'Plan adopted');
 		});

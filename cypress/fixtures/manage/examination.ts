@@ -79,49 +79,6 @@ export const examinationReport = {
 	addedMessage: 'Document added and notification sent'
 };
 
-export const examiningInspector1 = {
-	row: 'Examining Inspector 1',
-	heading: 'Which Inspector is assigned for Examination?',
-	fieldName: 'examiningInspector1',
-	path: 'examining-inspector-1',
-	display: 'Inspector 1',
-	updatedInput: 'Inspector 4'
-};
-
-export const examiningInspector2 = {
-	row: 'Examining Inspector 2',
-	heading: 'Which Inspector is assigned for Examination?',
-	fieldName: 'examiningInspector2',
-	path: 'examining-inspector-2',
-	display: 'Inspector 2'
-};
-
-export const examiningInspector3 = {
-	row: 'Examining Inspector 3',
-	heading: 'Which Inspector is assigned for Examination?',
-	fieldName: 'examiningInspector3',
-	path: 'examining-inspector-3',
-	display: 'Inspector 3'
-};
-
-export const examiningInspectorAppointmentDate = {
-	row: 'Examining Inspector(s) appointment date',
-	heading: 'When were the examining Inspectors appointed?',
-	fieldName: 'examiningInspectorAppointmentDate',
-	path: 'examination-examining-inspector-appointment-date',
-	input: { day: '1', month: '9', year: '2026' },
-	display: '1 September 2026',
-	updatedInput: { day: '2', month: '9', year: '2026' },
-	updatedDisplay: '2 September 2026'
-};
-
-export const examiningInspectors = [
-	examiningInspector1,
-	examiningInspector2,
-	examiningInspector3,
-	examiningInspectorAppointmentDate
-];
-
 export const examinationWebsite = {
 	row: 'Examination website',
 	heading: 'What is the address of the examination website?',
@@ -262,6 +219,26 @@ export const QAInspectorAnswers = {
 	}
 };
 
+export const ExaminingInspectorAnswers = {
+	InspectorName: {
+		row: 'Inspector',
+		addLinkCyData: 'add-inspector',
+		heading: 'Who is the examining inspector?',
+		fieldName: 'examiningInspector1',
+		path: 'who-is-the-examining-inspector',
+		input: 'Inspector 2',
+		display: 'Inspector 2'
+	},
+	InspectorDate: {
+		row: 'Date appointed',
+		heading: 'When was the inspector appointed?',
+		fieldName: 'examiningInspectorAppointmentDate',
+		path: 'when-was-the-inspector-appointed',
+		input: { day: '25', month: '12', year: '2026' },
+		display: '25 December 2026'
+	}
+};
+
 export const examinationFactCheckDates = [
 	factCheckDateReceivedFromInspector,
 	factCheckDueDate,
@@ -326,7 +303,11 @@ export const seededExaminationInProgress = {
 		decision: GATEWAY_3_DECISION_ID.PROCEED_TO_EXAMINATION,
 		completionDate: '2026-09-01T12:00:00.000Z'
 	},
-	examination: { examiningInspector1: 'inspector-1' }
+	examination: {
+		examiningInspectors: {
+			create: [{ examiningInspector: 'inspector-1', appointmentDate: '2026-09-01T12:00:00.000Z' }]
+		}
+	}
 } satisfies SeedCyOptions;
 
 export const examinationPause = {

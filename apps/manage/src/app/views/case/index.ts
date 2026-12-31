@@ -23,7 +23,6 @@ import {
 	issueGateway3Document,
 	redirectToFileUploaderQuestion,
 	redirectToChecks,
-	confirmExaminationInspectorAppointment,
 	preprocessQuestionProperties,
 	handleMulterFileSizeError,
 	journeyFileUploadQuestionConfigs,
@@ -102,6 +101,7 @@ import { EXAMINATION_STATUS_ID } from '@pins/local-plans-database/src/seed/stati
 import { TimetableTabHandler } from './overview-data-handlers/timetable-tab-handler.ts';
 import { sendGw2WorkshopSetUpNotifyEmail } from '../../notify/notify-helper.ts';
 import { registerAssessorJourney } from './assessor.ts';
+import { registerExaminingInspectorJourney } from './examining-inspector.ts';
 import { updateGateway2Status } from '@pins/local-plans-lib/status/gateway-2-status.ts';
 import { registerQaInspectorJourney } from './qa-inspector.ts';
 
@@ -567,7 +567,7 @@ export function caseRouter(service: ManageService): IRouter {
 
 	registerAssessorJourney(router, service, 'gateway-2');
 	registerAssessorJourney(router, service, 'gateway-3');
-
+	registerExaminingInspectorJourney(router, service);
 	registerQaInspectorJourney(router, service);
 
 	for (const config of CASE_JOURNEYS) {
@@ -656,10 +656,6 @@ function registerCaseJourney(
 	router.post(`/${path}/gateway-1/:question/check`, issueGateway1SLA(service, journeyId));
 	router.post(`/${path}/gateway-2/:question/check`, issueGateway2Document(service, journeyId));
 	router.post(`/${path}/outcome/:question/check`, issueExaminationReport(service, journeyId));
-	router.post(
-		`/${path}/inspectors/${questions.examiningInspectorAppointmentDate.url}/check`,
-		confirmExaminationInspectorAppointment(service, journeyId)
-	);
 	router.post(`/${path}/report/:question/check`, issueGateway2Report(service, journeyId));
 	router.post(`/${path}/gateway-2/gateway-2/:question/check`, issueGateway2Document(service, journeyId));
 	router.post(`/${path}/gateway-3-submission-*submissionId/:question/check`, issueGateway3Document(service));

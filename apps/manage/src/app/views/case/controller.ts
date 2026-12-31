@@ -24,11 +24,7 @@ import { OverviewSaveController } from './save/overview-save-controller.ts';
 import { Gateway1SaveController } from './save/gateway-1-save-controller.ts';
 import { Gateway2SaveController } from './save/gateway-2-save-controller.ts';
 import { Gateway3SaveController, saveGateway3Submissions } from './save/gateway-3-save-controller.ts';
-import {
-	ExaminationSaveController,
-	PENDING_EXAMINATION_INSPECTOR_NOTIFICATION,
-	type PendingExaminationInspectorNotification
-} from './save/examination-save-controller.ts';
+import { ExaminationSaveController } from './save/examination-save-controller.ts';
 import { formatDateToString } from '../../util/date.ts';
 import type { FileUploaderControllerOptions } from '@pins/local-plans-lib/forms/custom-components/file-uploader/upload-controller.ts';
 import { resolveSessionKey } from '@pins/local-plans-lib/forms/custom-components/file-uploader/upload-controller.ts';
@@ -46,8 +42,7 @@ import {
 	sendWorkshopReportUploadedNotifyEmail,
 	sendGw3AssessorAppointedNotifyEmail,
 	sendGw3PassNotifyEmail,
-	sendGw3ResubmissionNeededNotifyEmail,
-	sendExaminationNotifyEmail
+	sendGw3ResubmissionNeededNotifyEmail
 } from '../../../app/notify/notify-helper.ts';
 import { resolveAssessorDisplayName } from './assessor-helper.ts';
 import { refreshGateway2StatusIfWorkshopPassed } from '@pins/local-plans-lib/status/gateway-2-status.ts';
@@ -802,7 +797,14 @@ async function formatCaseHistoryEvent(
 	if (overrideLabel) {
 		return overrideLabel;
 	}
-	const label = Object.hasOwn(caseHistoryLabels, key) ? (caseHistoryLabels[key] ?? key) : key;
+
+	const isExaminingInspector = EXAMINING_INSPECTOR_FIELDS.includes(key as (typeof EXAMINING_INSPECTOR_FIELDS)[number]);
+
+	const label = isExaminingInspector
+		? 'Examining inspector'
+		: Object.hasOwn(caseHistoryLabels, key)
+			? (caseHistoryLabels[key] ?? key)
+			: key;
 
 	const formattedNewValue = await formatCaseHistoryValue(service, req, key, newValue);
 
@@ -868,7 +870,20 @@ async function formatCaseHistoryValue(service: ManageService, req: Request, ques
 		return qaInspectorLabels[String(value)] ?? String(value ?? '');
 	}
 
-	const entraUserQuestions = new Set(['caseOfficer', ...EXAMINING_INSPECTOR_FIELDS]);
+	const examiningInspectorQuestions = new Set<string>(EXAMINING_INSPECTOR_FIELDS);
+
+	const examiningInspectorLabels: Record<string, string> = {
+		'inspector-1': 'Inspector 1',
+		'inspector-2': 'Inspector 2',
+		'inspector-3': 'Inspector 3',
+		'inspector-4': 'Inspector 4'
+	};
+
+	if (examiningInspectorQuestions.has(question)) {
+		return examiningInspectorLabels[String(value)] ?? String(value ?? '');
+	}
+
+	const entraUserQuestions = new Set(['caseOfficer']);
 	if (entraUserQuestions.has(question)) {
 		const entraClient = service.getEntraClient(req.session as authSession.SessionWithAuth);
 		if (entraClient) {
@@ -1241,57 +1256,6 @@ export function issueExaminationReport(service: ManageService, journeyId: string
 		// After first time exam doc upload, go back to examination tab
 		res.redirect(`/case/${encodeURIComponent(caseReference)}/${encodeURIComponent(journeyId)}`);
 		return;
-	};
-}
-
-export function confirmExaminationInspectorAppointment(service: ManageService, journeyId: string): AsyncRequestHandler {
-	return async (req, res) => {
-		const caseReference = getParam(req.params.reference);
-		const session = req.session as typeof req.session & {
-			[PENDING_EXAMINATION_INSPECTOR_NOTIFICATION]?: PendingExaminationInspectorNotification;
-		};
-		const pending = session[PENDING_EXAMINATION_INSPECTOR_NOTIFICATION];
-		delete session[PENDING_EXAMINATION_INSPECTOR_NOTIFICATION];
-
-		if (!pending?.inspectorIds.length) {
-			pushAlertToSession(req, 'important', 'Examining inspector notification already sent');
-			res.redirect(`/case/${encodeURIComponent(caseReference)}/${encodeURIComponent(journeyId)}`);
-			return;
-		}
-
-		const caseRecord = await service.db.case.findUnique({
-			where: { reference: caseReference },
-			select: {
-				examinationInfo: {
-					select: {
-						examiningInspector1: true,
-						examiningInspector2: true,
-						examiningInspector3: true
-					}
-				}
-			}
-		});
-		const currentInspectorIds = new Set(
-			EXAMINING_INSPECTOR_FIELDS.map((field) => caseRecord?.examinationInfo?.[field]).filter((id): id is string =>
-				Boolean(id)
-			)
-		);
-		const inspectorIds = pending.inspectorIds.filter((id) => currentInspectorIds.has(id));
-
-		if (!inspectorIds.length) {
-			pushAlertToSession(req, 'important', 'No newly appointed inspectors remain to notify');
-			res.redirect(`/case/${encodeURIComponent(caseReference)}/${encodeURIComponent(journeyId)}`);
-			return;
-		}
-
-		await sendExaminationNotifyEmail(service, caseReference, 'appointedInspectorLpa', { request: req });
-		await sendExaminationNotifyEmail(service, caseReference, 'appointedInspector', {
-			request: req,
-			inspectorIds
-		});
-
-		pushAlertToSession(req, 'success', 'Examining inspector appointment confirmed and notification sent');
-		res.redirect(`/case/${encodeURIComponent(caseReference)}/${encodeURIComponent(journeyId)}`);
 	};
 }
 

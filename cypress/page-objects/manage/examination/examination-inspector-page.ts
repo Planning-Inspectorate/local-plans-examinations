@@ -1,22 +1,81 @@
 import { SmartLookupPage } from '../base/smart-lookup-page.ts';
-import { examiningInspector1, examiningInspector2, examiningInspector3 } from '../../../fixtures/manage/examination.ts';
+import { DateQuestionPage } from '../base/date-question-page.ts';
+import { GatewayBasePage } from '../base/gateway-page.ts';
+import { ExaminingInspectorAnswers } from '../../../fixtures/manage/examination.ts';
 
-const inspectorQuestionPath = (path: string) => new RegExp(`^/case/.+/examination/inspectors/${path}$`);
+const inspectorJourneyQuestionPath = (path: string) => new RegExp(`^/case/.+/examination/inspector/inspector/${path}$`);
 
-export const examiningInspector1Page = new SmartLookupPage(
-	inspectorQuestionPath(examiningInspector1.path),
-	examiningInspector1.fieldName,
-	examiningInspector1.heading
+export const examiningInspectorExamPage = new SmartLookupPage(
+	inspectorJourneyQuestionPath(ExaminingInspectorAnswers.InspectorName.path),
+	ExaminingInspectorAnswers.InspectorName.fieldName,
+	ExaminingInspectorAnswers.InspectorName.heading
 );
 
-export const examiningInspector2Page = new SmartLookupPage(
-	inspectorQuestionPath(examiningInspector2.path),
-	examiningInspector2.fieldName,
-	examiningInspector2.heading
+export const examiningInspectorDatePage = new DateQuestionPage(
+	inspectorJourneyQuestionPath(ExaminingInspectorAnswers.InspectorDate.path),
+	ExaminingInspectorAnswers.InspectorDate.fieldName,
+	ExaminingInspectorAnswers.InspectorDate.heading
 );
 
-export const examiningInspector3Page = new SmartLookupPage(
-	inspectorQuestionPath(examiningInspector3.path),
-	examiningInspector3.fieldName,
-	examiningInspector3.heading
-);
+export class ExaminingInspectorConfirmPage extends GatewayBasePage {
+	constructor() {
+		super(/^\/case\/.+\/examination\/inspector\/check$/);
+	}
+
+	get confirmButton() {
+		return cy.getByData('issue-document-notification');
+	}
+
+	verifyAppointmentDetails(inspectorName: string, dateDisplay: string) {
+		this.verifySummaryRowContains('Inspector', inspectorName);
+		this.verifySummaryRowContains('Date appointed', dateDisplay);
+	}
+
+	verifyLoaded() {
+		super.verifyLoaded();
+		this.verifyPath();
+		this.verifyHeading('Confirm and send notification');
+		this.verifyMainContains('Date appointed');
+		this.verifyMainContains('A notification will be sent to the inspector and the planning authority.');
+	}
+
+	changeAssessorDateLink() {
+		this.openActionLinkFor('Date appointed');
+	}
+
+	confirmInspector() {
+		this.confirmButton.click();
+	}
+}
+export const examiningInspectorConfirmPage = new ExaminingInspectorConfirmPage();
+
+export class RemoveExaminingInspectorPage extends GatewayBasePage {
+	constructor() {
+		super(/^\/case\/.+\/examination\/inspector\/remove\/.+$/);
+	}
+
+	get confirmButton() {
+		return cy.getByData('confirm-remove-examining-inspector');
+	}
+
+	get cancelButton() {
+		return cy.getByData('cancel-remove-examining-inspector');
+	}
+
+	verifyLoaded(inspectorName: string) {
+		this.verifyPath();
+		this.verifyHeading('Remove examining inspector?');
+		this.verifyMainContains(`This will remove ${inspectorName} from this examination.`);
+		this.confirmButton.should('be.visible');
+		this.cancelButton.should('be.visible');
+	}
+
+	confirmRemove() {
+		this.confirmButton.click();
+	}
+
+	cancelRemove() {
+		this.cancelButton.click();
+	}
+}
+export const removeExaminingInspectorPage = new RemoveExaminingInspectorPage();

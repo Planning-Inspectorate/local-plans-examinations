@@ -26,11 +26,7 @@ export function buildAssignedToMe(service: ManageService): AsyncRequestHandler {
 						{ gateway2Info: { additionalAssessors: { some: { assessorName: caseOfficer } } } },
 						{
 							examinationInfo: {
-								OR: [
-									{ examiningInspector1: caseOfficer },
-									{ examiningInspector2: caseOfficer },
-									{ examiningInspector3: caseOfficer }
-								]
+								examiningInspectors: { some: { examiningInspector: caseOfficer } }
 							}
 						}
 					]
