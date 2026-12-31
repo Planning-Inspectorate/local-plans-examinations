@@ -3,7 +3,12 @@
 import assert from 'node:assert';
 import { describe, it, mock } from 'node:test';
 import { configureNunjucks } from '../../nunjucks.ts';
-import { buildManageUsersPage, buildAddUserDetailsPage, buildSaveAddUserDetails } from './controller.ts';
+import {
+	buildManageUsersPage,
+	buildAddUserDetailsPage,
+	buildSaveAddUserDetails,
+	buildChangeUserDetailsPage
+} from './controller.ts';
 
 const templateData = {
 	config: { styleFile: 'style.css', headerTitle: '', footerLinks: [], primaryNavigationLinks: [] }
@@ -248,6 +253,19 @@ describe('enter the user details template', () => {
 		});
 		assert.ok(html.includes('Enter a first name'), 'expected the error message');
 	});
+
+	it('shows no error summary when there are no errors', () => {
+		const nunjucks = configureNunjucks();
+		const html = nunjucks.render('views/manage-users/enter-user-details.njk', {
+			...templateData,
+			pageTitle: "Enter the user's details",
+			pageHeading: "Enter the user's details",
+			formAction: '/manage-users/add-user',
+			backLinkUrl: '/manage-users',
+			values: {}
+		});
+		assert.ok(!html.includes('There is a problem'), 'expected no error summary box');
+	});
 });
 
 describe('manage users journeys', () => {
@@ -270,6 +288,7 @@ describe('manage users journeys', () => {
 		assert.equal(data.values.firstName, 'Ada');
 		assert.equal(data.values.lastName, 'Lovelace');
 		assert.equal(data.values.email, 'ada@lpa.gov.uk');
+		assert.ok(!('errors' in data), 'expected no errors data on the page');
 	});
 
 	it('saving valid add user details stores them in the session and moves on to the role question', async () => {
@@ -312,5 +331,29 @@ describe('manage users journeys', () => {
 		assert.ok(data.errors.email);
 		assert.equal(data.values.lastName, 'Lovelace');
 		assert.ok(data.errorSummary.some((error) => error.text === 'Enter a first name'));
+	});
+
+	it('a malformed user id in the change details url renders the not found page', async () => {
+		const res = {
+			render: mock.fn(async (view) => view),
+			redirect: mock.fn(async (path) => path),
+			status: mock.fn((code) => res)
+		};
+		const req = {
+			session: { isAuthenticated: true, authenticatedEmail: 'ada@lpa.gov.uk' },
+			params: { userId: 'not-a-guid' }
+		};
+		const adminService = {
+			db: {
+				portalUser: {
+					findUnique: mock.fn(async () => ({ lpaRoles: [{ lpaCode: 'LPA-1', role: 'admin' }] }))
+				}
+			}
+		};
+
+		await buildChangeUserDetailsPage(adminService)(req, res);
+
+		assert.strictEqual(res.status.mock.callCount(), 1);
+		assert.strictEqual(res.status.mock.calls[0].arguments[0], 404);
 	});
 });

@@ -19,6 +19,8 @@ import type { LpaPortalUser } from '@pins/local-plans-lib/services/portal-users.
 
 const MANAGE_USERS_PATH = '/manage-users';
 const ADD_USER_SESSION_KEY = 'manageUsersNewUser';
+/** A SQL Server uniqueidentifier, so malformed ids never reach the database query. */
+const USER_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type NewUserSession = { firstName: string; lastName: string; email: string };
 
@@ -57,17 +59,22 @@ function renderUserDetailsPage(
 		errors?: Record<string, { msg: string }>;
 	}
 ): void {
-	const errors = options.errors ?? {};
-	res.render('views/manage-users/enter-user-details.njk', {
+	const data: Record<string, unknown> = {
 		pageTitle: options.pageTitle,
 		pageHeading: options.pageTitle,
 		formAction: options.formAction,
 		backLinkUrl: options.backLinkUrl,
-		values: options.values ?? {},
-		errors,
-		errorSummaryTitle: 'There is a problem',
-		errorSummary: buildErrorSummary(errors)
-	});
+		values: options.values ?? {}
+	};
+	// only pass an errors object when there is something to show, otherwise the
+	// layout renders an empty error summary box
+	const errors = options.errors ?? {};
+	if (Object.keys(errors).length > 0) {
+		data.errors = errors;
+		data.errorSummaryTitle = 'There is a problem';
+		data.errorSummary = buildErrorSummary(errors);
+	}
+	res.render('views/manage-users/enter-user-details.njk', data);
 }
 
 type FieldErrors = Record<string, { msg: string }>;
@@ -226,9 +233,7 @@ export function buildAddUserRolePage(service: PortalService): AsyncRequestHandle
 			formAction: `${MANAGE_USERS_PATH}/add-user/role`,
 			backLinkUrl: `${MANAGE_USERS_PATH}/add-user`,
 			values: {},
-			roleItems: roleOptions(),
-			errors: {},
-			errorSummaryTitle: 'There is a problem'
+			roleItems: roleOptions()
 		});
 	};
 }
@@ -321,7 +326,11 @@ async function resolveTarget(
 	if (!actor.isAdmin) {
 		return { redirect: MANAGE_USERS_PATH };
 	}
-	const target = await getLpaPortalUser(service.db, actor.adminLpaCode!, String(req.params.userId));
+	const requestUserId = String(req.params.userId);
+	if (!USER_ID_PATTERN.test(requestUserId)) {
+		return { notFound: true };
+	}
+	const target = await getLpaPortalUser(service.db, actor.adminLpaCode!, requestUserId);
 	if (!target) {
 		return { notFound: true };
 	}
@@ -422,9 +431,7 @@ export function buildChangeUserRolePage(service: PortalService): AsyncRequestHan
 			formAction: `${MANAGE_USERS_PATH}/${outcome.target.id}/role`,
 			backLinkUrl: MANAGE_USERS_PATH,
 			values: { role: outcome.target.role },
-			roleItems: roleOptions(outcome.target.role),
-			errors: {},
-			errorSummaryTitle: 'There is a problem'
+			roleItems: roleOptions(outcome.target.role)
 		});
 	};
 }
