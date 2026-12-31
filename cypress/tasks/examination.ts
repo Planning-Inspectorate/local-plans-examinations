@@ -47,7 +47,9 @@ export async function seedExaminationReport({
 			data: {
 				caseId,
 				submissionForExaminationDate: new Date('2026-09-01T12:00:00.000Z'),
-				examiningInspector1: 'inspector-1',
+				examiningInspectors: {
+					create: [{ examiningInspector: 'inspector-1', appointmentDate: new Date('2026-09-01T12:00:00.000Z') }]
+				},
 				isSound: state === 'empty' ? null : soundUnsound.value,
 				soundUnsoundDate: state === 'issued' ? new Date(examinationReport.issuedDate) : null
 			}

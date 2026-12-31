@@ -510,9 +510,10 @@ describe('PortalService', () => {
 							adoptionDate: true,
 							soundUnsoundDate: true,
 							status: true,
-							examiningInspector1: true,
-							examiningInspector2: true,
-							examiningInspector3: true,
+							examiningInspectors: {
+								orderBy: [{ createdDate: 'asc' }, { id: 'asc' }],
+								select: { examiningInspector: true }
+							},
 							planPauseHistory: {
 								select: {
 									createdAt: true,
@@ -857,9 +858,7 @@ describe('PortalService', () => {
 					examinationInfo: {
 						status: EXAMINATION_STATUS_ID.SUBMITTED,
 						statusLookup: { displayName: 'Submitted' },
-						examiningInspector1: null,
-						examiningInspector2: 'inspector-id',
-						examiningInspector3: null,
+						examiningInspectors: [{ examiningInspector: 'inspector-id' }],
 						submissionForExaminationDate: new Date('2026-09-18')
 					}
 				})

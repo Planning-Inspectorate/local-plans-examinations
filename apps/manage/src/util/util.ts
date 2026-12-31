@@ -1,6 +1,5 @@
 import type { ManageService } from '#service';
 import type { AuthSession } from '#util/cached-entra-client.ts';
-import { EXAMINING_INSPECTOR_FIELDS } from '../app/classes/case-field-mappings.ts';
 import type { Request } from 'express';
 import type { PrismaClient } from '@pins/local-plans-database/src/client/client.ts';
 import {
@@ -67,9 +66,12 @@ export function isGateway3SubmissionReceived(
 export type examinationStatusWithPause = {
 	id: string | null;
 	submissionForExaminationDate: Date | null;
-	examiningInspector1: string | null;
-	examiningInspector2: string | null;
-	examiningInspector3: string | null;
+	examiningInspectors: {
+		id: string;
+		examiningInspector: string;
+		appointmentDate: Date;
+		createdDate: Date;
+	}[];
 	QADate: Date | null;
 	qaInspector1: string | null;
 	qaInspector2: string | null;
@@ -86,9 +88,15 @@ export const getExaminationStages = async (service: ManageService, caseId: strin
 		select: {
 			id: true,
 			submissionForExaminationDate: true,
-			examiningInspector1: true,
-			examiningInspector2: true,
-			examiningInspector3: true,
+			examiningInspectors: {
+				orderBy: [{ createdDate: 'asc' }, { id: 'asc' }],
+				select: {
+					id: true,
+					examiningInspector: true,
+					appointmentDate: true,
+					createdDate: true
+				}
+			},
 			QADate: true,
 			qaInspector1: true,
 			qaInspector2: true,
@@ -153,10 +161,13 @@ export async function getExaminingInspectorContacts(
 	const entraClient = service.getEntraClient(req.session);
 	if (!entraClient || !examinationInfo) return [];
 
-	const inspectorIds = EXAMINING_INSPECTOR_FIELDS.map((field) => examinationInfo[field]).filter(
-		(id): id is string =>
-			typeof id === 'string' && id.length > 0 && (!onlyInspectorIds || onlyInspectorIds.includes(id))
-	);
+	// LP-1018: all examining inspectors are in the ExaminingInspector table
+	const inspectorIds = ((examinationInfo.examiningInspectors ?? []) as { examiningInspector: string }[])
+		.map((inspector) => inspector.examiningInspector)
+		.filter(
+			(id): id is string =>
+				typeof id === 'string' && id.length > 0 && (!onlyInspectorIds || onlyInspectorIds.includes(id))
+		);
 
 	const emails = await Promise.all(
 		inspectorIds.map(async (id) => {

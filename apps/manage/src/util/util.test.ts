@@ -216,9 +216,22 @@ describe('getExaminationStages', () => {
 			select: {
 				id: true,
 				submissionForExaminationDate: true,
-				examiningInspector1: true,
-				examiningInspector2: true,
-				examiningInspector3: true,
+				examiningInspectors: {
+					orderBy: [
+						{
+							createdDate: 'asc'
+						},
+						{
+							id: 'asc'
+						}
+					],
+					select: {
+						appointmentDate: true,
+						createdDate: true,
+						examiningInspector: true,
+						id: true
+					}
+				},
 				QADate: true,
 				qaInspector1: true,
 				qaInspector2: true,
@@ -299,17 +312,14 @@ describe('getExaminingInspectorContacts', () => {
 		return { service, entraClient };
 	}
 
-	it('returns the trimmed email of each assigned examining inspector in field order', async () => {
+	it('returns the trimmed email of the first inspector and the additional inspectors in appointment order', async () => {
 		const { service, entraClient } = createService({
 			'inspector-1': ' one@example.com ',
 			'inspector-3': 'three@example.com'
 		});
 
 		const result = await getExaminingInspectorContacts(service as unknown as ManageService, request, {
-			examiningInspector3: 'inspector-3',
-			examiningInspector1: 'inspector-1',
-			examiningInspector2: null,
-			status: 'not-an-inspector'
+			examiningInspectors: [{ examiningInspector: 'inspector-1' }, { examiningInspector: 'inspector-3' }]
 		});
 
 		assert.deepStrictEqual(result, ['one@example.com', 'three@example.com']);
@@ -329,7 +339,9 @@ describe('getExaminingInspectorContacts', () => {
 		const result = await getExaminingInspectorContacts(
 			service as unknown as ManageService,
 			request,
-			{ examiningInspector1: 'inspector-1', examiningInspector2: 'inspector-2' },
+			{
+				examiningInspectors: [{ examiningInspector: 'inspector-1' }, { examiningInspector: 'inspector-2' }]
+			},
 			['inspector-2', 'not-an-examining-inspector']
 		);
 
@@ -344,9 +356,7 @@ describe('getExaminingInspectorContacts', () => {
 		const { service, entraClient } = createService();
 
 		const result = await getExaminingInspectorContacts(service as unknown as ManageService, request, {
-			examiningInspector1: '',
-			examiningInspector2: 123,
-			examiningInspector3: undefined
+			examiningInspectors: []
 		});
 
 		assert.deepStrictEqual(result, []);
@@ -362,9 +372,11 @@ describe('getExaminingInspectorContacts', () => {
 		});
 
 		const result = await getExaminingInspectorContacts(service as unknown as ManageService, request, {
-			examiningInspector1: 'inspector-1',
-			examiningInspector2: 'inspector-2',
-			examiningInspector3: 'inspector-3'
+			examiningInspectors: [
+				{ examiningInspector: 'inspector-1' },
+				{ examiningInspector: 'inspector-2' },
+				{ examiningInspector: 'inspector-3' }
+			]
 		});
 
 		assert.deepStrictEqual(result, ['three@example.com']);

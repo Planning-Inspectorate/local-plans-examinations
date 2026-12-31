@@ -12,6 +12,7 @@ import {
 } from '../../../classes/case-field-mappings.ts';
 import { EXAMINATION_STATUS_ID } from '@pins/local-plans-database/src/seed/static-data/ids/index.ts';
 import { syncPortalExaminationWebsite } from '../../../util/examination-website.ts';
+import { saveExaminingInspectorSlots } from '../examining-inspector-helper.ts';
 
 export class OverviewSaveController extends SaveController {
 	protected async prepareData(answers: Record<string, any>) {
@@ -97,10 +98,35 @@ export class OverviewSaveController extends SaveController {
 				caseRecordChange = await tx.case.update({ where: { reference: this.caseReference }, data: caseUpdate });
 				updated = true;
 			}
-			if (examiningInspectorAssigned && caseRecordChange) {
+
+			const examiningInspectorAnswers = EXAMINING_INSPECTOR_FIELDS.some((field) => answers[field] !== undefined);
+
+			let caseId = caseRecordChange?.id;
+
+			if (examiningInspectorAnswers) {
+				if (!caseId) {
+					const caseRecord = await tx.case.findUnique({
+						where: { reference: this.caseReference },
+						select: { id: true }
+					});
+
+					if (!caseRecord) {
+						throw new Error(`Case not found: ${this.caseReference}`);
+					}
+
+					caseId = caseRecord.id;
+				}
+				const inspectorsChanged = await this.saveExaminingInspectors(tx, caseId, answers);
+
+				if (inspectorsChanged) {
+					updated = true;
+				}
+			}
+
+			if (examiningInspectorAssigned && caseId) {
 				await tx.examinationInfo.updateMany({
 					where: {
-						caseId: caseRecordChange.id,
+						caseId: caseId,
 						status: EXAMINATION_STATUS_ID.SUBMITTED
 					},
 					data: { status: EXAMINATION_STATUS_ID.IN_EXAMINATION }
@@ -169,8 +195,13 @@ export class OverviewSaveController extends SaveController {
 		const nestedData: Partial<Record<CaseRelation, Record<string, unknown>>> = {};
 
 		for (const [key, value] of Object.entries(answers)) {
-			if (value === undefined || CONTACT_LPA_FIELDS.has(key as keyof CaseOverviewInput)) continue;
-
+			if (
+				value === undefined ||
+				CONTACT_LPA_FIELDS.has(key as keyof CaseOverviewInput) ||
+				EXAMINING_INSPECTOR_FIELDS.includes(key as (typeof EXAMINING_INSPECTOR_FIELDS)[number])
+			) {
+				continue;
+			}
 			const mapping = FIELD_RELATIONS[key as keyof CaseOverviewInput];
 			if (!mapping) {
 				caseFields[key] = value;
@@ -189,12 +220,33 @@ export class OverviewSaveController extends SaveController {
 
 		for (const [relation, fields] of Object.entries(nestedData) as [CaseRelation, Record<string, unknown>][]) {
 			const trigger = RELATION_APPOINTMENT_DATE_TRIGGERS[relation];
-			if (trigger.triggerFields.some((field) => field in fields)) {
+			if (trigger?.triggerFields.some((field) => field in fields)) {
 				fields[trigger.dateField] = new Date();
 			}
 			relationUpdates[relation] = { upsert: { create: fields, update: fields } };
 		}
 
 		return relationUpdates;
+	}
+
+	private async saveExaminingInspectors(
+		tx: Prisma.TransactionClient,
+		caseId: string,
+		answers: CaseOverviewInput
+	): Promise<boolean> {
+		const info = await tx.examinationInfo.findUnique({
+			where: { caseId },
+			select: { id: true }
+		});
+
+		if (!info) {
+			throw new Error(`Examination information not found for case ${caseId}`);
+		}
+
+		return saveExaminingInspectorSlots(tx, caseId, {
+			examiningInspector1: answers.examiningInspector1,
+			examiningInspector2: answers.examiningInspector2,
+			examiningInspector3: answers.examiningInspector3
+		});
 	}
 }

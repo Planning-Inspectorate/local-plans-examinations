@@ -17,6 +17,10 @@ export class ExaminationPage extends GatewayBasePage {
 		return cy.getByData('qa-inspectors-list');
 	}
 
+	get examiningInspectorsList() {
+		return cy.getByData('examining-inspectors-list');
+	}
+
 	get hearingsHeadings() {
 		return cy.getByData('hearing-heading');
 	}
@@ -39,6 +43,10 @@ export class ExaminationPage extends GatewayBasePage {
 
 	removeQALink(QANumber: string) {
 		return cy.getByData(`remove-qa-inspector-${QANumber}`);
+	}
+
+	removeExaminingInspectorLink(inspectorNumber: string) {
+		return cy.getByData(`remove-inspector-${inspectorNumber}`);
 	}
 
 	get pauseLink() {
@@ -110,18 +118,36 @@ export class ExaminationPage extends GatewayBasePage {
 			.click();
 	}
 
-	addInspector() {
+	addQAInspector() {
 		this.verifyLoaded();
 		this.addQALink.should('be.visible').and('have.text', 'Add QA inspector').click();
 	}
 
-	removeInspector(QANumber: string) {
+	removeQAInspector(QANumber: string) {
 		this.verifyLoaded();
 		this.removeQALink(QANumber).click();
 	}
 
+	get addExaminingInspectorLink() {
+		return cy.getByData('add-inspector');
+	}
+
+	addExaminingInspector() {
+		this.verifyLoaded();
+		this.addExaminingInspectorLink.should('be.visible').and('have.text', 'Add inspector').click();
+	}
+
+	removeExaminingInspector(inspectorNumber: string) {
+		this.verifyLoaded();
+		this.removeExaminingInspectorLink(inspectorNumber).click();
+	}
+
 	verifyNoQAInspectors() {
 		this.qaInspectorList.should('not.exist');
+	}
+
+	verifyNoExaminingInspectors() {
+		this.examiningInspectorsList.should('not.exist');
 	}
 
 	verifyNotificationBannerAbovePlanTitle(message: string) {

@@ -281,10 +281,6 @@ model ExaminationInfo {
   expectedSubmissionForExaminationDate DateTime?            @db.DateTime2
   submissionForExaminationDate         DateTime?            @db.DateTime2
   submissionForExaminationBy           String?              @db.NVarChar(320)
-  examiningInspector1                  String?
-  examiningInspector2                  String?
-  examiningInspector3                  String?
-  examiningInspectorAppointmentDate    DateTime?            @db.DateTime2
   examinationWebsite                   String?
   letterSentToMHCLGDate                DateTime?            @db.DateTime2
   letterIssueDate                      DateTime?            @db.DateTime2
@@ -308,11 +304,22 @@ model ExaminationInfo {
   adoptionDate                         DateTime?            @db.DateTime2
   approvedForCILDate                   DateTime?            @db.DateTime2
   hearings                             ExaminationHearing[]
+  examiningInspectors                  ExaminingInspector[]
   qaInspectors                         QaInspector[]
 
   @@index([status])
 }
 
+model ExaminingInspector {
+  id                 String          @id @default(uuid()) @db.UniqueIdentifier
+  examinationInfo    ExaminationInfo @relation(fields: [examinationInfoId], references: [id], onDelete: Cascade)
+  examinationInfoId  String          @db.UniqueIdentifier
+  examiningInspector String
+  appointmentDate    DateTime        @db.DateTime2
+  createdDate        DateTime        @default(now())
+}
+
+/// QA inspectors assigned through the examination journey (LPBO-478).
 model QaInspector {
   id                String          @id @default(uuid()) @db.UniqueIdentifier
   examinationInfo   ExaminationInfo @relation(fields: [examinationInfoId], references: [id], onDelete: Cascade)

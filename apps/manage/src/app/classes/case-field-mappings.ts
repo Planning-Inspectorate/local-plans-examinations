@@ -31,9 +31,6 @@ export const FIELD_RELATIONS: Partial<
 	programmeOfficerLastName: { relation: COMMON_CONSTS.GATEWAY_3_INFO },
 	programmeOfficerEmail: { relation: COMMON_CONSTS.GATEWAY_3_INFO },
 	examinationWebsite: { relation: COMMON_CONSTS.EXAMINATION_INFO },
-	examiningInspector1: { relation: COMMON_CONSTS.EXAMINATION_INFO },
-	examiningInspector2: { relation: COMMON_CONSTS.EXAMINATION_INFO },
-	examiningInspector3: { relation: COMMON_CONSTS.EXAMINATION_INFO },
 	qaInspector1: { relation: COMMON_CONSTS.EXAMINATION_INFO },
 	qaInspector2: { relation: COMMON_CONSTS.EXAMINATION_INFO },
 	qaInspector3: { relation: COMMON_CONSTS.EXAMINATION_INFO }
@@ -59,9 +56,5 @@ export const RELATION_APPOINTMENT_DATE_TRIGGERS: Record<
 	{ triggerFields: readonly string[]; dateField: string }
 > = {
 	[COMMON_CONSTS.GATEWAY_2_INFO]: { triggerFields: ['assessorName'], dateField: 'assessorAppointmentDate' },
-	[COMMON_CONSTS.GATEWAY_3_INFO]: { triggerFields: ['assessorName'], dateField: 'assessorAppointmentDate' },
-	[COMMON_CONSTS.EXAMINATION_INFO]: {
-		triggerFields: EXAMINING_INSPECTOR_FIELDS,
-		dateField: 'examiningInspectorAppointmentDate'
-	}
+	[COMMON_CONSTS.GATEWAY_3_INFO]: { triggerFields: ['assessorName'], dateField: 'assessorAppointmentDate' }
 };

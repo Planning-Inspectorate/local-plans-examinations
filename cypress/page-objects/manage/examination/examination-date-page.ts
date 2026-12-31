@@ -8,7 +8,6 @@ import {
 	letterSentToMHCLGDate,
 	expectedSubmissionDate,
 	actualSubmissionDate,
-	examiningInspectorAppointmentDate,
 	QADateAnswers,
 	soundUnsoundDate
 } from '../../../fixtures/manage/examination.ts';
@@ -17,7 +16,6 @@ import { DateQuestionPage } from '../base/index.ts';
 const lettersQuestionPath = (path: string) => new RegExp(`^/case/.+/examination/letters/${path}$`);
 const factCheckQuestionPath = (path: string) => new RegExp(`^/case/.+/examination/fact-check/${path}$`);
 const examinationQuestionPath = (path: string) => new RegExp(`^/case/.+/examination/examination/${path}$`);
-const inspectorQuestionPath = (path: string) => new RegExp(`^/case/.+/examination/inspectors/${path}$`);
 const QADateQuestionPath = (path: string) => new RegExp(`^/case/.+/examination/QA/${path}$`);
 const importantDatesQuestionPath = (path: string) =>
 	new RegExp(`^/case/.+/examination/(?:important-dates|outcome)/${path}$`);
@@ -32,12 +30,6 @@ export const actualSubmissionDatePage = new DateQuestionPage(
 	examinationQuestionPath(actualSubmissionDate.path),
 	actualSubmissionDate.fieldName,
 	actualSubmissionDate.heading
-);
-
-export const examiningInspectorAppointmentDatePage = new DateQuestionPage(
-	inspectorQuestionPath(examiningInspectorAppointmentDate.path),
-	examiningInspectorAppointmentDate.fieldName,
-	examiningInspectorAppointmentDate.heading
 );
 
 export const letterSentToMHCLGDatePage = new DateQuestionPage(

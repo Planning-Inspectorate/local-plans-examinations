@@ -14,7 +14,6 @@ import {
 	issueGateway3Document,
 	issueGateway2WorkshopDocuments,
 	issueExaminationReport,
-	confirmExaminationInspectorAppointment,
 	issueMiqs,
 	fileUploaderCaseSessionKeyForField,
 	redirectToFileUploaderQuestion,
@@ -145,6 +144,13 @@ function createService(): any {
 			updateMany: mock.fn(async () => ({ count: 1 })),
 			findUnique: mock.fn(async () => null),
 			findFirst: mock.fn(async () => null)
+		},
+		examiningInspector: {
+			findMany: mock.fn(async () => []),
+			findUnique: mock.fn(async () => null),
+			create: mock.fn(async () => ({})),
+			update: mock.fn(async () => ({})),
+			delete: mock.fn(async () => ({}))
 		},
 		documentSet: {
 			upsert: mock.fn(async () => ({})),
@@ -423,6 +429,8 @@ describe('updateCaseField', () => {
 	describe('case update (default action)', () => {
 		it('updates overview fields by answer key across Case and related models', async () => {
 			const service = createService();
+			// the save reads the examination row through the transaction
+			service.db.examinationInfo.findUnique.mock.mockImplementation(async () => ({ id: CASE_ID }));
 			const handler = updateCaseField(service);
 			const context = createSaveContext({
 				url: '/overview',
@@ -455,9 +463,21 @@ describe('updateCaseField', () => {
 			assert.equal(args.data.gateway3Info.upsert.create.assessorName, 'Alex Inspector');
 			assert.equal(args.data.gateway3Info.upsert.create.programmeOfficerFirstName, 'Pat');
 			assert.equal(args.data.examinationInfo.upsert.create.examinationWebsite, 'https://example.com');
-			assert.equal(args.data.examinationInfo.upsert.create.examiningInspector1, 'Insp One');
+			// LP-1018: inspector answers are written to the ExaminingInspector table
+			const inspectorCalls = service.db.examiningInspector.create.mock.calls.map(
+				(call) => (call.arguments[0] as { data: unknown }).data
+			);
+			const inspectorData = inspectorCalls[0] as { appointmentDate?: unknown };
+			assert.deepEqual(
+				{ ...inspectorData, appointmentDate: undefined },
+				{
+					examinationInfoId: CASE_ID,
+					examiningInspector: 'Insp One',
+					appointmentDate: undefined
+				}
+			);
+			assert.ok(inspectorData.appointmentDate instanceof Date);
 			assert.equal(args.data.examinationInfo.upsert.create.qaInspector1, 'QA One');
-			assert.ok(args.data.examinationInfo.upsert.create.examiningInspectorAppointmentDate instanceof Date);
 			assert.deepEqual(service.db.examinationInfo.updateMany.mock.calls[0].arguments[0], {
 				where: {
 					caseId: CASE_ID,
@@ -835,11 +855,21 @@ describe('updateCaseHistory', () => {
 
 		await updateCaseHistory(service, context.req, service.db, previousValues, newValues, REFERENCE, CURRENT_USER);
 
+		// LP-1018: the legacy inspector field names are labelled 'Examining inspector'
+		const labelOverrides: Record<string, string> = {
+			examiningInspector1: 'Examining inspector',
+			examiningInspector2: 'Examining inspector',
+			examiningInspector3: 'Examining inspector'
+		};
 		const entries = service.db.case.update.mock.calls[0].arguments[0].data.caseHistories.create;
 		for (const [index, fieldName] of [...fieldNames].entries()) {
 			const label = entries[index].event.split(' updated from ')[0];
 			const question = configuredFields.findLast((question) => question.fieldName === fieldName);
-			assert.equal(label, question?.title ?? fieldName, `Incorrect label for ${fieldName}`);
+			assert.equal(
+				label,
+				labelOverrides[fieldName] ?? question?.title ?? fieldName,
+				`Incorrect label for ${fieldName}`
+			);
 			assert.notEqual(label, 'undefined', `Missing label for ${fieldName}`);
 		}
 	});
@@ -1217,9 +1247,22 @@ describe('buildGetJourneyMiddleware', () => {
 				},
 				examinationInfo: {
 					select: {
-						examiningInspector1: true,
-						examiningInspector2: true,
-						examiningInspector3: true,
+						examiningInspectors: {
+							orderBy: [
+								{
+									createdDate: 'asc'
+								},
+								{
+									id: 'asc'
+								}
+							],
+							select: {
+								appointmentDate: true,
+								createdDate: true,
+								examiningInspector: true,
+								id: true
+							}
+						},
 						examinationWebsite: true,
 						examinationWebsiteUrl: true,
 						status: true,
@@ -2482,82 +2525,6 @@ describe('issueExaminationReport', () => {
 	});
 });
 
-describe('confirmExaminationInspectorAppointment', () => {
-	const templateIds = {
-		appointedInspector: 'appointed-inspector-template',
-		appointedInspectorLpa: 'appointed-inspector-lpa-template'
-	};
-
-	it('sends the LPA and newly appointed inspector notifications only on confirmation', async () => {
-		process.env.GOV_NOTIFY_DISABLED = 'false';
-		process.env.PORTAL_URL = 'https://portal.example.com';
-		process.env.GOV_NOTIFY_API_KEY = 'test-key';
-		process.env.GOV_NOTIFY_WEBHOOK_TOKEN = 'test-token';
-		process.env.GOV_NOTIFY_APPOINTED_INSPECTOR_TEMPLATE_ID = templateIds.appointedInspector;
-		process.env.GOV_NOTIFY_APPOINTED_INSPECTOR_LPA_TEMPLATE_ID = templateIds.appointedInspectorLpa;
-		resetGovNotifyConfig();
-
-		try {
-			const service = createService();
-			const sendEmail = mock.fn(async () => ({}));
-			const examinationInfo = {
-				examiningInspector1: 'inspector-1',
-				examiningInspector2: 'inspector-2',
-				examiningInspector3: null
-			};
-			service.notifyClient = { sendEmail };
-			service.localPlansTeamEmail = 'team@example.com';
-			service.db.case.findUnique.mock.mockImplementation(async () => ({
-				id: CASE_ID,
-				examinationInfo,
-				lpas: [{ lpaName: 'Test Council' }],
-				planType: 'local-plan',
-				contacts: [{ email: 'lpa@example.com' }]
-			}));
-			service.db.examinationInfo.findUnique.mock.mockImplementation(async () => examinationInfo);
-			const entraClient = {
-				getUserName: mock.fn(async (id: string) => ({
-					givenName: id === 'inspector-1' ? 'Jane' : 'Alex',
-					surname: id === 'inspector-1' ? 'Smith' : 'Jones'
-				})),
-				getUserEmailFromId: mock.fn(async (id: string) => `${id}@example.com`)
-			};
-			service.getEntraClient.mock.mockImplementation(() => entraClient);
-			const req = {
-				params: { reference: REFERENCE },
-				session: {
-					pendingExaminationInspectorNotification: { inspectorIds: ['inspector-2', 'removed-inspector'] }
-				}
-			} as unknown as Request;
-			const redirect = mock.fn();
-			const res = { redirect } as unknown as Response;
-
-			await confirmExaminationInspectorAppointment(service, 'examination')(req, res, mock.fn());
-
-			assert.deepEqual(
-				sendEmail.mock.calls.map(({ arguments: args }) => args.slice(0, 2)),
-				[
-					[templateIds.appointedInspectorLpa, 'lpa@example.com'],
-					[templateIds.appointedInspector, 'inspector-2@example.com']
-				]
-			);
-			assert.equal((req.session as any).pendingExaminationInspectorNotification, undefined);
-			assert.equal(redirect.mock.calls[0].arguments[0], `/case/${REFERENCE}/examination`);
-
-			await confirmExaminationInspectorAppointment(service, 'examination')(req, res, mock.fn());
-			assert.equal(sendEmail.mock.callCount(), 2);
-		} finally {
-			process.env.GOV_NOTIFY_DISABLED = 'true';
-			delete process.env.PORTAL_URL;
-			delete process.env.GOV_NOTIFY_API_KEY;
-			delete process.env.GOV_NOTIFY_WEBHOOK_TOKEN;
-			delete process.env.GOV_NOTIFY_APPOINTED_INSPECTOR_TEMPLATE_ID;
-			delete process.env.GOV_NOTIFY_APPOINTED_INSPECTOR_LPA_TEMPLATE_ID;
-			resetGovNotifyConfig();
-		}
-	});
-});
-
 describe('buildCheckReportMiddleware', () => {
 	const service = createService();
 	const caseId = 'some-case-id';
@@ -2812,61 +2779,6 @@ describe('buildCheckReportMiddleware', () => {
 			}
 		];
 		assert.deepEqual(res.render.mock.calls[0].arguments, expected_call_args);
-	});
-	it('renders an examining inspector appointment confirmation page', async () => {
-		const res = { render: mock.fn(() => {}) };
-		const appointmentDate = new Date('2026-11-20T00:00:00.000Z');
-		service.db.examinationInfo.findUnique.mock.mockImplementation(async () => ({
-			examiningInspector1: 'inspector-1',
-			examiningInspector2: 'inspector-2',
-			examiningInspector3: null,
-			examiningInspectorAppointmentDate: appointmentDate
-		}));
-		service.getEntraClient.mock.mockImplementation(() => ({
-			getUserDisplayName: mock.fn(async (id: string) => (id === 'inspector-1' ? 'Jane Smith' : 'Alex Jones'))
-		}));
-		const req = {
-			session: {},
-			params: {
-				reference: caseReference,
-				question: questions.examiningInspectorAppointmentDate.url,
-				section: 'inspectors'
-			},
-			originalUrl: `/case/${caseReference}/${journeyId}/inspectors/${questions.examiningInspectorAppointmentDate.url}/check`
-		} as unknown as Request;
-
-		await buildCheckReportMiddleware(service, journeyId)(req, res as unknown as Response);
-
-		assert.deepEqual(res.render.mock.calls[0].arguments, [
-			'views/layouts/submit-documents-check-your-answers',
-			{
-				titleHeading: 'Confirm and send notification',
-				answersToReview: [
-					{
-						name: 'Examining Inspector 1',
-						value: 'Jane Smith',
-						url: `/case/${caseReference}/${journeyId}/inspectors/${questions.examiningInspector1.url}?returnTo=check`
-					},
-					{
-						name: 'Examining Inspector 2',
-						value: 'Alex Jones',
-						url: `/case/${caseReference}/${journeyId}/inspectors/${questions.examiningInspector2.url}?returnTo=check`
-					},
-					{
-						name: questions.examiningInspectorAppointmentDate.title,
-						value: '20 November 2026',
-						url: `/case/${caseReference}/${journeyId}/inspectors/${questions.examiningInspectorAppointmentDate.url}?returnTo=check`
-					}
-				],
-				caseReference,
-				journeyId,
-				section: 'inspectors',
-				question: questions.examiningInspectorAppointmentDate.url,
-				backLink: `/case/${caseReference}/${journeyId}/inspectors/${questions.examiningInspectorAppointmentDate.url}`,
-				submitButtonText: 'Confirm and send',
-				notificationTextLPA: 'A notification will be sent to the examining inspectors and the planning authority.'
-			}
-		]);
 	});
 	it('rejects when there is an unexpected question', async () => {
 		const res = {
