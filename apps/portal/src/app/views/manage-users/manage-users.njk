@@ -1,0 +1,65 @@
+{% extends "views/layouts/main.njk" %}
+
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+
+{% block pageContent %}
+	<div class="govuk-grid-row">
+		<div class="govuk-grid-column-two-thirds">
+			<p class="govuk-body">{{ addCopy }}</p>
+
+			{% if showAddUser %}
+				{{ govukButton({
+					text: "Add user",
+					href: "/manage-users/add-user",
+					attributes: { "data-cy": "add-user-button" }
+				}) }}
+			{% endif %}
+		</div>
+	</div>
+
+	{% for user in cards %}
+		<div class="govuk-summary-card" data-cy="user-card">
+			<div class="govuk-summary-card__title-wrapper">
+				<h2 class="govuk-summary-card__title">{{ user.fullName }}{% if user.isSelf %} (you){% endif %}</h2>
+				{% if user.canRemove %}
+					<ul class="govuk-summary-card__actions">
+						<li class="govuk-summary-card__action">
+							<a class="govuk-link" href="/manage-users/{{ user.userId }}/remove" data-cy="remove-user-link">Remove</a>
+						</li>
+					</ul>
+				{% endif %}
+			</div>
+			<div class="govuk-summary-card__content">
+				{% if user.canChangeDetails %}
+					{% set detailsChange = [{ href: "/manage-users/" ~ user.userId ~ "/details", text: "Change", visuallyHiddenText: "name" }] %}
+				{% else %}
+					{% set detailsChange = [] %}
+				{% endif %}
+				{% if user.canChangeRole %}
+					{% set roleChange = [{ href: "/manage-users/" ~ user.userId ~ "/role", text: "Change", visuallyHiddenText: "role" }] %}
+				{% else %}
+					{% set roleChange = [] %}
+				{% endif %}
+				{% set rows = [
+					{
+						key: { text: "Name" },
+						value: { text: user.fullName },
+						actions: { items: detailsChange }
+					},
+					{
+						key: { text: "Email address" },
+						value: { text: user.email },
+						actions: { items: detailsChange }
+					},
+					{
+						key: { text: "Role" },
+						value: { text: user.roleDisplay },
+						actions: { items: roleChange }
+					}
+				] %}
+				{{ govukSummaryList({ rows: rows }) }}
+			</div>
+		</div>
+	{% endfor %}
+{% endblock %}

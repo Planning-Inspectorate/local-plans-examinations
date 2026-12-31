@@ -8,16 +8,27 @@ import {
 	countAdminUsers,
 	getPortalUserByEmail,
 	getPortalUserRoleOnLpa,
+	getLpaPortalUser,
 	isPortalRole,
+	listLpaPortalUsers,
 	MAXIMUM_ADMIN_ADMINS,
 	PortalUserPermissionError,
 	removePortalUser,
-	updatePortalUserRole
+	updatePortalUserDetails,
+	updatePortalUserRole,
+	portalUserFullName
 } from './portal-users.service.ts';
 
-type RoleRow = { id: string; lpaCode: string; role: string; userEmail: string };
+type RoleRow = { id: string; lpaCode: string; role: string; userEmail: string; createdDate: Date };
 
-type UserRow = { id: string; email: string; createdBy: string | null; createdDate: Date };
+type UserRow = {
+	id: string;
+	email: string;
+	firstName: string | null;
+	lastName: string | null;
+	createdBy: string | null;
+	createdDate: Date;
+};
 
 let rowCounter = 0;
 
@@ -32,6 +43,8 @@ function createDb(initialRoles: { email: string; lpaCode: string; role: string }
 			user = {
 				id: `user-${++rowCounter}`,
 				email,
+				firstName: null,
+				lastName: null,
 				createdBy: null,
 				createdDate: new Date()
 			};
@@ -41,17 +54,23 @@ function createDb(initialRoles: { email: string; lpaCode: string; role: string }
 			id: `membership-${++rowCounter}`,
 			lpaCode: initialRole.lpaCode,
 			role: initialRole.role,
-			userEmail: email
+			userEmail: email,
+			createdDate: new Date()
 		});
 	}
+
+	const findUserByEmail = ({ where }: { where: { email?: string; id?: string } }) =>
+		where.email
+			? users.find((item) => item.email === where.email?.toLowerCase())
+			: users.find((item) => item.id === where.id);
 
 	const db = {
 		portalUser: {
 			count: mock.fn(async () => users.length),
-			findUnique: mock.fn(async ({ where, select }: { where: { email: string }; select?: unknown }) => {
-				const user = users.find((item) => item.email === where.email.toLowerCase());
+			findUnique: mock.fn(async (args: { where: { email?: string; id?: string }; select?: unknown }) => {
+				const user = findUserByEmail(args);
 				if (!user) return null;
-				if (select) {
+				if (args.select) {
 					return {
 						...user,
 						lpaRoles: memberships.filter((membership) => membership.userEmail === user.email)
@@ -66,13 +85,15 @@ function createDb(initialRoles: { email: string; lpaCode: string; role: string }
 					create
 				}: {
 					where: { email: string };
-					create: { email: string; createdBy?: string | null };
+					create: { email: string; firstName?: string; lastName?: string; createdBy?: string | null };
 				}) => {
 					const existing = users.find((item) => item.email === where.email.toLowerCase());
 					if (existing) return existing;
 					const user: UserRow = {
 						id: `user-${++rowCounter}`,
 						email: (create.email as string).toLowerCase(),
+						firstName: create.firstName ?? null,
+						lastName: create.lastName ?? null,
 						createdBy: (create.createdBy as string | null) ?? null,
 						createdDate: new Date()
 					};
@@ -80,6 +101,18 @@ function createDb(initialRoles: { email: string; lpaCode: string; role: string }
 					return user;
 				}
 			),
+			update: mock.fn(async ({ where, data }: { where: { id: string }; data: Partial<UserRow> }) => {
+				const user = users.find((item) => item.id === where.id);
+				if (!user) throw new Error('record not found');
+				const previousEmail = user.email;
+				Object.assign(user, data);
+				// keep memberships pointing at the user, the way a real FK would
+				const membershipsOfUser = memberships.filter((membership) => membership.userEmail === previousEmail);
+				for (const membership of membershipsOfUser) {
+					membership.userEmail = user.email;
+				}
+				return user;
+			}),
 			delete: mock.fn(async ({ where }: { where: { id: string } }) => {
 				const index = users.findIndex((user) => user.id === where.id);
 				if (index === -1) throw new Error('record not found');
@@ -117,18 +150,50 @@ function createDb(initialRoles: { email: string; lpaCode: string; role: string }
 						id: `membership-${++rowCounter}`,
 						lpaCode: data.lpa?.connect.lpaCode ?? '',
 						role: data.role,
-						userEmail: user.email
+						userEmail: user.email,
+						createdDate: new Date()
 					};
 					memberships.push(membership);
 					return membership;
 				}
 			),
 			findFirst: mock.fn(
-				async ({ where }: { where: { lpaCode: string; portalUserLink: { email: string } } }) =>
-					memberships.find(
+				async ({
+					where
+				}: {
+					where: {
+						lpaCode: string;
+						portalUserLink: { email?: string; id?: string };
+						select?: { portalUserLink?: { select?: Record<string, boolean> } };
+					};
+				}) => {
+					const membership = memberships.find(
 						(membership) =>
-							membership.lpaCode === where.lpaCode && membership.userEmail === where.portalUserLink.email.toLowerCase()
-					) ?? null
+							membership.lpaCode === where.lpaCode &&
+							((where.portalUserLink.email && membership.userEmail === where.portalUserLink.email.toLowerCase()) ||
+								(where.portalUserLink.id &&
+									users.find((user) => user.id === where.portalUserLink.id)?.email === membership.userEmail))
+					);
+					if (!membership) return null;
+					return {
+						...membership,
+						portalUserLink: users.find((user) => user.email === membership.userEmail)
+					};
+				}
+			),
+			findMany: mock.fn(
+				async ({ where, orderBy }: { where?: { lpaCode?: string }; orderBy?: { createdDate?: string } } = {}) =>
+					memberships
+						.filter((membership) => !where?.lpaCode || membership.lpaCode === where.lpaCode)
+						.map((membership) => ({
+							...membership,
+							portalUserLink: users.find((user) => user.email === membership.userEmail)
+						}))
+						.sort((a, b) =>
+							orderBy?.createdDate === 'asc'
+								? a.createdDate.getTime() - b.createdDate.getTime()
+								: b.createdDate.getTime() - a.createdDate.getTime()
+						)
 			),
 			update: mock.fn(async ({ where, data }: { where: { id: string }; data: { role: string } }) => {
 				const membership = memberships.find((item) => item.id === where.id);
@@ -356,5 +421,124 @@ describe('portal roles (LP-1025)', () => {
 				.map((membership) => membership.lpaCode),
 			['LPA-2']
 		);
+	});
+});
+
+describe('portal user details (LP-1024)', () => {
+	it('lists the users of an LPA with the role each holds on it', async () => {
+		const { db } = createDb([
+			{ email: 'admin@lpa.gov.uk', lpaCode: LPA, role: ADMIN_ROLE },
+			{ email: 'editor@lpa.gov.uk', lpaCode: LPA, role: 'editor' },
+			{ email: 'elsewhere@lpa.gov.uk', lpaCode: 'LPA-OTHER', role: ADMIN_ROLE }
+		]);
+
+		const users = await listLpaPortalUsers(db as never, LPA);
+		assert.deepEqual(
+			users.map((user) => ({ email: user.email, role: user.role })),
+			[
+				{ email: 'admin@lpa.gov.uk', role: ADMIN_ROLE },
+				{ email: 'editor@lpa.gov.uk', role: 'editor' }
+			]
+		);
+		assert.equal(users[0].firstName, null);
+		assert.equal(users[0].lastName, null);
+	});
+
+	it('gets one user of the LPA by id, and null for a user who is not on the LPA', async () => {
+		const { db, users } = createDb([{ email: 'admin@lpa.gov.uk', lpaCode: LPA, role: ADMIN_ROLE }]);
+
+		const found = await getLpaPortalUser(db as never, LPA, users[0].id);
+		assert.equal(found?.email, 'admin@lpa.gov.uk');
+		assert.equal(found?.role, ADMIN_ROLE);
+		assert.deepEqual(await getLpaPortalUser(db as never, 'LPA-OTHER', users[0].id), null);
+	});
+
+	it('stores the name of a user added for their first LPA', async () => {
+		const { db, users } = createDb();
+
+		await addPortalUser(db as never, {
+			email: 'New.User@lpa.gov.uk',
+			lpaCode: LPA,
+			firstName: 'New',
+			lastName: 'User'
+		});
+
+		assert.equal(users[0].email, 'new.user@lpa.gov.uk');
+		assert.equal(users[0].firstName, 'New');
+		assert.equal(users[0].lastName, 'User');
+	});
+
+	it('an admin of the LPA can update another user’s name and email', async () => {
+		const { db, memberships, users } = createDb([
+			{ email: 'admin@lpa.gov.uk', lpaCode: LPA, role: ADMIN_ROLE },
+			{ email: 'editor@lpa.gov.uk', lpaCode: LPA, role: 'editor' }
+		]);
+		const target = users.find((user) => user.email === 'editor@lpa.gov.uk');
+
+		await updatePortalUserDetails(db as never, {
+			actorEmail: 'admin@lpa.gov.uk',
+			lpaCode: LPA,
+			userId: target?.id ?? '',
+			firstName: ' Edith ',
+			lastName: 'Editor',
+			email: '  Edith@LPA.gov.uk '
+		});
+
+		assert.deepEqual(
+			memberships.map((membership) => membership.userEmail),
+			['admin@lpa.gov.uk', 'edith@lpa.gov.uk']
+		);
+		assert.deepEqual(
+			{ ...target, createdDate: undefined },
+			{
+				id: target?.id,
+				email: 'edith@lpa.gov.uk',
+				firstName: 'Edith',
+				lastName: 'Editor',
+				createdBy: null,
+				createdDate: undefined
+			}
+		);
+	});
+
+	it('only admins of the LPA can update a user’s details', async () => {
+		const { db, users } = createDb([
+			{ email: 'admin@lpa.gov.uk', lpaCode: LPA, role: ADMIN_ROLE },
+			{ email: 'editor@lpa.gov.uk', lpaCode: LPA, role: 'editor' }
+		]);
+		const target = users.find((user) => user.email === 'admin@lpa.gov.uk');
+
+		await assert.rejects(
+			() =>
+				updatePortalUserDetails(db as never, {
+					actorEmail: 'editor@lpa.gov.uk',
+					lpaCode: LPA,
+					userId: target?.id ?? '',
+					firstName: 'Changed'
+				}),
+			permissionError('not-admin')
+		);
+	});
+
+	it('refuses to update the details of a user who does not exist', async () => {
+		const { db } = createDb([{ email: 'admin@lpa.gov.uk', lpaCode: LPA, role: ADMIN_ROLE }]);
+
+		await assert.rejects(
+			() =>
+				updatePortalUserDetails(db as never, {
+					actorEmail: 'admin@lpa.gov.uk',
+					lpaCode: LPA,
+					userId: 'missing-user',
+					firstName: 'Changed'
+				}),
+			/Portal user not found/
+		);
+	});
+
+	it('the full name skips missing parts', () => {
+		assert.equal(portalUserFullName({ firstName: 'Ada', lastName: 'Lovelace' }), 'Ada Lovelace');
+		assert.equal(portalUserFullName({ firstName: null, lastName: 'Lovelace' }), 'Lovelace');
+		assert.equal(portalUserFullName({ firstName: '', lastName: null }), '');
+		assert.equal(portalUserFullName({ firstName: undefined, lastName: undefined }), '');
 	});
 });

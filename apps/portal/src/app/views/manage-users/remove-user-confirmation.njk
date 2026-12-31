@@ -1,0 +1,28 @@
+{% extends "views/layouts/main.njk" %}
+
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/warning-text/macro.njk" import govukWarningText %}
+
+{% block pageContent %}
+	<div class="govuk-grid-row">
+		<div class="govuk-grid-column-two-thirds">
+			<p class="govuk-body">Are you sure you want to remove {{ userName }}?</p>
+
+			{{ govukWarningText({
+				text: "They will lose access to this LPA's plans",
+				iconFallbackText: "Warning"
+			}) }}
+
+			<form action="{{ formAction }}" method="post" novalidate>
+				<input type="hidden" name="_csrf" value="{{ _csrf }}">
+				{{ govukButton({
+					text: "Remove user",
+					type: "submit",
+					attributes: { "data-cy": "button-confirm-remove-user" }
+				}) }}
+			</form>
+
+			<p class="govuk-body"><a class="govuk-link" href="{{ backLinkUrl }}" data-cy="cancel-remove-user">Cancel</a></p>
+		</div>
+	</div>
+{% endblock %}

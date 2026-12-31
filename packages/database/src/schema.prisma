@@ -561,6 +561,8 @@ model DocumentVersionAvScan {
 model PortalUser {
   id          String          @id @default(uuid()) @db.UniqueIdentifier
   email       String          @unique @db.NVarChar(320)
+  firstName   String?         @db.NVarChar(100)
+  lastName    String?         @db.NVarChar(100)
   createdBy   String?         @db.NVarChar(320)
   createdDate DateTime        @default(now())
   lpaRoles    PortalUserLpa[]

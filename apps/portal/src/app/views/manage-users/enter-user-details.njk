@@ -1,0 +1,60 @@
+{% extends "views/layouts/main.njk" %}
+
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/input/macro.njk" import govukInput %}
+
+{% block pageContent %}
+	<div class="govuk-grid-row">
+		<div class="govuk-grid-column-two-thirds">
+			<form action="{{ formAction }}" method="post" novalidate>
+				<input type="hidden" name="_csrf" value="{{ _csrf }}">
+
+				{{ govukInput({
+					id: "first-name",
+					name: "firstName",
+					label: {
+						text: "First name",
+						classes: "govuk-label--m"
+					},
+					classes: "govuk-input--width-20",
+					value: values.firstName,
+					attributes: { "data-cy": "user-first-name" },
+					errorMessage: errors.firstName and { text: errors.firstName.msg }
+				}) }}
+
+				{{ govukInput({
+					id: "last-name",
+					name: "lastName",
+					label: {
+						text: "Last name",
+						classes: "govuk-label--m"
+					},
+					classes: "govuk-input--width-20",
+					value: values.lastName,
+					attributes: { "data-cy": "user-last-name" },
+					errorMessage: errors.lastName and { text: errors.lastName.msg }
+				}) }}
+
+				{{ govukInput({
+					id: "email",
+					name: "email",
+					type: "email",
+					label: {
+						text: "Email address",
+						classes: "govuk-label--m"
+					},
+					classes: "govuk-input--width-20",
+					value: values.email,
+					attributes: { "data-cy": "user-email" },
+					errorMessage: errors.email and { text: errors.email.msg }
+				}) }}
+
+				{{ govukButton({
+					text: "Continue",
+					type: "submit",
+					attributes: { "data-cy": "button-save-and-continue" }
+				}) }}
+			</form>
+		</div>
+	</div>
+{% endblock %}

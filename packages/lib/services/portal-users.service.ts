@@ -95,9 +95,33 @@ export type PortalUserDb = Pick<PrismaClient, 'portalUser' | 'portalUserLpa' | '
 export type PortalUser = {
 	id: string;
 	email: string;
+	firstName?: string | null;
+	lastName?: string | null;
 	createdBy: string | null;
 	createdDate: Date;
 };
+
+/** A portal user with the role they hold on one LPA. */
+export type LpaPortalUser = {
+	id: string;
+	email: string;
+	firstName: string | null;
+	lastName: string | null;
+	role: string;
+};
+
+const MEMBERSHIP_SELECT = {
+	portalUserLink: { select: { id: true, email: true, firstName: true, lastName: true } },
+	role: true
+} as const;
+
+/** The user's full name, skipping missing parts. */
+export function portalUserFullName(user: { firstName?: string | null; lastName?: string | null }): string {
+	return [user.firstName, user.lastName]
+		.map((part) => (typeof part === 'string' ? part.trim() : ''))
+		.filter(Boolean)
+		.join(' ');
+}
 
 /** Count of users holding the admin role on an LPA, optionally excluding one user. */
 export async function countAdminUsers(dbClient: PortalUserDb, lpaCode: string, excludeEmail?: string): Promise<number> {
@@ -120,6 +144,46 @@ export async function listPortalUsers(dbClient: PortalUserDb): Promise<PortalUse
 	return dbClient.portalUser.findMany({ orderBy: { createdDate: 'asc' } });
 }
 
+/**
+ * List the portal users of an LPA with the role each holds on it, in the order
+ * the memberships were added.
+ */
+export async function listLpaPortalUsers(dbClient: PortalUserDb, lpaCode: string): Promise<LpaPortalUser[]> {
+	const memberships = await dbClient.portalUserLpa.findMany({
+		where: { lpaCode },
+		select: MEMBERSHIP_SELECT,
+		orderBy: { createdDate: 'asc' }
+	});
+	return memberships.map((membership) => ({
+		id: membership.portalUserLink.id,
+		email: membership.portalUserLink.email,
+		firstName: membership.portalUserLink.firstName ?? null,
+		lastName: membership.portalUserLink.lastName ?? null,
+		role: membership.role
+	}));
+}
+
+/** Get one portal user of an LPA with the role they hold on it, or null. */
+export async function getLpaPortalUser(
+	dbClient: PortalUserDb,
+	lpaCode: string,
+	userId: string
+): Promise<LpaPortalUser | null> {
+	const membership = await dbClient.portalUserLpa.findFirst({
+		where: { lpaCode, portalUserLink: { id: userId } },
+		select: MEMBERSHIP_SELECT
+	});
+	return membership
+		? {
+				id: membership.portalUserLink.id,
+				email: membership.portalUserLink.email,
+				firstName: membership.portalUserLink.firstName ?? null,
+				lastName: membership.portalUserLink.lastName ?? null,
+				role: membership.role
+			}
+		: null;
+}
+
 /** The LPA role a user holds, or null when they have none on that LPA. */
 export async function getPortalUserRoleOnLpa(
 	dbClient: PortalUserDb,
@@ -133,6 +197,18 @@ export async function getPortalUserRoleOnLpa(
 	return user?.lpaRoles.find((item) => item.lpaCode === lpaCode)?.role ?? null;
 }
 
+/** The LPA memberships of a user: the LPA codes with the role held on each. */
+export async function getPortalUserMemberships(
+	dbClient: PortalUserDb,
+	email: string
+): Promise<{ lpaCode: string; role: string }[]> {
+	const user = await dbClient.portalUser.findUnique({
+		where: { email: normaliseEmail(email) },
+		select: { lpaRoles: { select: { role: true, lpaCode: true } } }
+	});
+	return user?.lpaRoles.map((item) => ({ lpaCode: item.lpaCode, role: item.role })) ?? [];
+}
+
 /**
  * Adds a user to the LPA's portal users. The first three users added through the
  * back office for an LPA are automatically assigned the Admin role; after that the
@@ -144,11 +220,15 @@ export async function addPortalUser(
 		email,
 		lpaCode,
 		role = EDITOR_ROLE,
+		firstName,
+		lastName,
 		createdBy
 	}: {
 		email: string;
 		lpaCode: string;
 		role?: string;
+		firstName?: string;
+		lastName?: string;
 		createdBy?: string;
 	}
 ): Promise<void> {
@@ -166,7 +246,12 @@ export async function addPortalUser(
 	const user = await dbClient.portalUser.upsert({
 		where: { email: normalisedEmail },
 		update: {},
-		create: { email: normalisedEmail, createdBy }
+		create: {
+			email: normalisedEmail,
+			firstName: firstName?.trim() || undefined,
+			lastName: lastName?.trim() || undefined,
+			createdBy
+		}
 	});
 	const alreadyOnLpa = await dbClient.portalUserLpa.findFirst({
 		where: { lpaCode, portalUserLink: { email: normalisedEmail } }
@@ -240,6 +325,57 @@ export async function updatePortalUserRole(
 		where: { id: membership.id },
 		data: { role: newRole }
 	});
+}
+
+/**
+ * Updates a portal user's details (name and email address). Only admins of the
+ * LPA can do this. The email address is the user's sign-in identity and must
+ * stay unique.
+ */
+export async function updatePortalUserDetails(
+	dbClient: PortalUserDb,
+	{
+		actorEmail,
+		lpaCode,
+		userId,
+		firstName,
+		lastName,
+		email
+	}: {
+		/** The email of the user attempting the change — must be an admin of the LPA. */
+		actorEmail: string;
+		lpaCode: string;
+		/** The id of the user whose details are being changed. */
+		userId: string;
+		firstName?: string;
+		lastName?: string;
+		email?: string;
+	}
+): Promise<void> {
+	if (!canManageUsers(await actorRole(dbClient, actorEmail, lpaCode))) {
+		throw new PortalUserPermissionError('not-admin');
+	}
+	const target = await dbClient.portalUser.findUnique({ where: { id: userId } });
+	if (!target) {
+		throw new Error('Portal user not found');
+	}
+	const data: { firstName?: string | null; lastName?: string | null; email?: string } = {};
+	if (firstName !== undefined) {
+		data.firstName = firstName.trim() || null;
+	}
+	if (lastName !== undefined) {
+		data.lastName = lastName.trim() || null;
+	}
+	if (email !== undefined) {
+		const normalisedEmail = normaliseEmail(email);
+		if (normalisedEmail !== target.email) {
+			data.email = normalisedEmail;
+		}
+	}
+	if (Object.keys(data).length === 0) {
+		return;
+	}
+	await dbClient.portalUser.update({ where: { id: userId }, data });
 }
 
 type PortalUserWithMemberships = {
